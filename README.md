@@ -98,7 +98,7 @@ open the same loopback URL on the client. Keep access limited to trusted
 operators. Any future external ingestion needs its own installation
 credential, separate from the application key.
 
-Developers with Compose installed can run `python3 tests/deployment.py`
+Developers with Compose installed can run `python3 -B tests/deployment.py`
 after `./setup` to exercise the resolved configuration, migration failure,
 health and privacy against a native build with disposable SQLite storage.
 These checks do not require daemon access or touch the installation.
