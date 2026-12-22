@@ -1,5 +1,9 @@
 # Home Automation Analytics
 
+Compare automation strategies across conditions and see how the rankings
+change under different definitions of success. See the [project goals](PROJECT.md),
+[domain glossary](GLOSSARY.md) and [port guide](docs/port.md).
+
 This repository starts from [Laravel for Rust at 8b885b9](https://github.com/laravel/rust/tree/8b885b91778d23800fe3cc73508d0e48315ad3b5).
 The starter still displays the Laravel welcome page.
 
@@ -56,7 +60,7 @@ Laravel for Rust has extensive and thorough [documentation](https://laravel.com/
 
 ## Contributing
 
-We welcome bug reports and feature ideas as [issues](https://github.com/laravel/rust/issues). This repository doesn't accept pull requests from outside contributors. Instead, once the Laravel team approves an issue, an agent makes the change and opens the pull request. To learn what makes a good issue and what happens after you open one, check out the [contribution guide](CONTRIBUTING.md).
+We welcome bug reports and feature ideas as [issues](https://github.com/laravel/rust/issues). This repository doesn't accept pull requests from outside contributors. Instead, once the Laravel team approves an issue, an agent makes the change and opens the pull request. To learn what makes a good issue and what happens after you open one, check out the [contribution guide](https://github.com/laravel/rust/blob/8b885b91778d23800fe3cc73508d0e48315ad3b5/CONTRIBUTING.md).
 
 ## Code of Conduct
 

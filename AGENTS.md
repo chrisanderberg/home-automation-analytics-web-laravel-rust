@@ -1,4 +1,29 @@
-# Laravel for Rust Application
+# Home Automation Analytics
+
+Read [PROJECT.md](PROJECT.md) for the operator's goals and [GLOSSARY.md](GLOSSARY.md)
+for the agreed language. Both describe the intended product. Check the current
+Rust code, tests and feature spec before claiming a behavior is implemented.
+See the [port guide](docs/port.md) for the Go reference and open decisions.
+
+Use synthetic examples only. Keep raw events, household observations and
+request logs out of the application. Exclude credentials, databases, request
+payloads and household data from reviews. Keep review output local.
+
+## Project workflow
+
+- Use Matt Pocock's `grill-with-docs` to clarify behavior and `domain-modeling`
+  to keep one glossary. Follow the [domain guide](docs/agents/domain.md).
+- Use `to-spec` and `to-tickets` for agreed work. Follow the
+  [local Markdown tracker](docs/agents/issue-tracker.md) and
+  [triage labels](docs/agents/triage-labels.md). Create Rust specs and
+  tickets under `.scratch/<feature>/` as work is agreed.
+- Use `implement-spec` and `tdd` for implementation. Start each behavior
+  with a failing test at its public boundary, then make it pass and refactor.
+- Use `code-review` for reviews. Run the [Rust project's checks](README.md#verification).
+  The Go project's CodeRabbit gate has yet to be configured here. Report
+  review coverage explicitly, including any checks that remain pending.
+
+## Laravel for Rust application
 
 This is a full-stack Laravel for Rust application with an Inertia + React + TypeScript + Tailwind frontend.
 
