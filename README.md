@@ -53,9 +53,9 @@ Full verification also builds production assets and runs the [Chromium journey](
 Verification stops at the first failed check and names it for reruns.
 
 Run `./verify docker` for deployment changes and every main candidate. It
-requires a local Docker Engine 28+ and Compose v2.24.4+ for the test port
-override. The check rebuilds without cached layers and runs Chromium on a
-Docker-assigned loopback port. It checks migrations, production settings,
+requires Docker Engine 28+ on a local Unix socket and Compose v2.24.4+.
+The check rebuilds without cached layers and runs Chromium on a loopback
+port assigned by Docker. It checks migrations, production settings,
 health, logs and error diagnostics, replaces the container, then restores
 a synthetic SQLite record into a fresh volume. It also runs the deployment
 and recovery suites below. Generated keys, backups and Compose resources

@@ -1,8 +1,12 @@
 """Rehearse an upgrade in a private, disposable deployment."""
+from contextlib import suppress
 from http.client import HTTPConnection
+import os
 import signal
+import socket
 import subprocess
 import sys
+import time
 import unittest
 
 from recovery import Installation, ROOT
@@ -11,6 +15,39 @@ from recovery import Installation, ROOT
 def check_private(output, markers):
     if any(marker in output for marker in markers):
         raise AssertionError("Disclosure in deployment diagnostics")
+
+
+def run_browser(address, timeout=60, output=None):
+    command = ["./verify", "focused", "browser", "welcome", "--url", f"http://{address}"]
+    with subprocess.Popen(command, cwd=ROOT, start_new_session=True,
+                          stdout=output, stderr=output) as browser:
+        try:
+            status = browser.wait(timeout=timeout)
+        except BaseException:
+            # Give Playwright time to close its detached Chromium process.
+            with suppress(ProcessLookupError):
+                os.killpg(browser.pid, signal.SIGTERM)
+                time.sleep(1)
+                os.killpg(browser.pid, signal.SIGKILL)
+            raise
+        if status:
+            raise subprocess.CalledProcessError(status, command)
+
+
+class BrowserTimeout(unittest.TestCase):
+    def test_timeout_closes_stalled_chromium_connection(self):
+        with socket.socket() as server:
+            server.bind(("127.0.0.1", 0))
+            server.listen()
+            server.settimeout(2)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                run_browser(f"127.0.0.1:{server.getsockname()[1]}", timeout=3, output=subprocess.DEVNULL)
+            connection, _ = server.accept()
+            with connection:
+                connection.settimeout(1)
+                self.assertTrue(connection.recv(4096))
+                while connection.recv(4096):
+                    pass
 
 
 class Privacy(unittest.TestCase):
@@ -72,8 +109,7 @@ class Lifecycle(Installation):
             self.check_diagnostics(response.read())
         finally:
             connection.close()
-        subprocess.run(["./verify", "focused", "browser", "welcome", "--url", f"http://{address}"],
-                       cwd=ROOT, check=True, timeout=60)
+        run_browser(address)
         return container
 
     def stop_and_check_logs(self, container):

@@ -7,10 +7,47 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def docker_environment():
+    names = ("PATH", "HOME", "DOCKER_CONFIG", "DOCKER_HOST", "DOCKER_CONTEXT")
+    env = {name: os.environ[name] for name in names if name in os.environ}
+    endpoint = subprocess.run(
+        ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+        env=env, capture_output=True, text=True, timeout=10,
+    )
+    if endpoint.returncode or not endpoint.stdout.strip().startswith("unix:///"):
+        raise RuntimeError("Docker verification requires a local Unix socket")
+    env["HAA_APP_KEY"] = "base64:" + base64.b64encode(os.urandom(32)).decode()
+    return env
+
+
+class DockerConnection(unittest.TestCase):
+    def test_local_socket_and_context_survive_application_reset(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, DOCKER_CONFIG=directory, DOCKER_HOST="unix:///tmp/synthetic.sock",
+            DOCKER_CONTEXT="default", HAA_APP_KEY="unrelated", COMPOSE_FILE="unrelated",
+        ):
+            env = docker_environment()
+            self.assertEqual(env["DOCKER_HOST"], "unix:///tmp/synthetic.sock")
+            self.assertEqual(env["DOCKER_CONTEXT"], "default")
+            self.assertNotIn("COMPOSE_FILE", env)
+            self.assertNotEqual(env["HAA_APP_KEY"], "unrelated")
+
+    def test_remote_context_refused_before_project_creation(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, DOCKER_CONFIG=directory, DOCKER_HOST="", DOCKER_CONTEXT="",
+        ):
+            subprocess.run(["docker", "context", "create", "synthetic", "--docker",
+                            "host=ssh://synthetic.invalid"], check=True, capture_output=True)
+            os.environ["DOCKER_CONTEXT"] = "synthetic"
+            with self.assertRaisesRegex(RuntimeError, "local"):
+                docker_environment()
 
 
 class Installation(unittest.TestCase):
@@ -20,8 +57,7 @@ class Installation(unittest.TestCase):
         self.root = Path(directory.name)
         self.archive = self.root / "snapshot.zip"
         self.project = "recovery" + uuid.uuid4().hex
-        self.env = {name: os.environ[name] for name in ("PATH", "HOME", "DOCKER_CONFIG") if name in os.environ}
-        self.env["HAA_APP_KEY"] = "base64:" + base64.b64encode(os.urandom(32)).decode()
+        self.env = docker_environment()
         self.compose = ["docker", "compose", "-p", self.project, "--env-file", "/dev/null",
                         "-f", "compose.yaml"]
         self.addCleanup(self.command, *self.compose, "down", "-v", "--rmi", "local")

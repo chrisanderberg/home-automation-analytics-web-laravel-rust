@@ -43,3 +43,20 @@ migration history before Chromium on initial startup, replacement and
 restoration. ./verify full passed with both viewports and 39 tooling tests.
 ./verify docker passed two lifecycle and privacy tests, five deployment
 probes and four recovery tests. Fresh reviews and integration remain pending.
+
+Standards and Spec reviews of 7ae90f4 reported zero findings. CodeRabbit
+blocked on two minor issues. Focused tests reproduced lost DOCKER_HOST,
+missing remote context rejection and Chromium holding a stalled loopback
+connection open after timeout. Docker checks now preserve DOCKER_HOST and
+DOCKER_CONTEXT, require a local Unix socket and keep application settings
+isolated. Verified the local daemon through a temporary socket alias and a
+named context. The browser runs in a new process group with graceful
+termination followed by forced cleanup on interruption. The stalled
+connection closed on timeout. A separate observer counted 11 descendants
+and zero live descendants after the test.
+
+./verify full passed with 39 tooling tests and both Chromium viewports.
+The first clean Compose build returned exit 1 without a specific cause.
+An isolated diagnostic rebuild and ./verify docker both passed on retry
+with three lifecycle and privacy tests, five deployment probes and six
+connection and recovery tests. Fresh reviews and integration remain pending.
