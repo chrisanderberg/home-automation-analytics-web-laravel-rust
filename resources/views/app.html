@@ -11,6 +11,9 @@
         {{ inertia_head }}
     </head>
     <body class="antialiased">
+        {% if page.props.trial %}
+        <aside class="bg-amber-200 p-3 text-center font-semibold text-black">{{ page.props.trial }}</aside>
+        {% endif %}
         {{ inertia }}
     </body>
 </html>

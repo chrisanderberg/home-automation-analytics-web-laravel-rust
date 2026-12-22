@@ -1,0 +1,100 @@
+from contextlib import contextmanager
+from http.client import HTTPConnection
+import ipaddress
+import os
+import select
+import shutil
+import subprocess
+import unittest
+from urllib.parse import urlsplit
+
+import test_setup
+import test_sqlite
+
+
+class Trial(unittest.TestCase):
+    def setUp(self):
+        fixture = test_setup.Setup()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        self.root = fixture.root
+        for name in ("trial", "dev"):
+            shutil.copy(test_setup.ROOT / name, self.root)
+        fixture.built_checkout()
+        self.env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}")
+
+    @contextmanager
+    def start(self, name, *args):
+        process = subprocess.Popen(
+            ["./trial", "start", name, *args], cwd=self.root, env=self.env,
+            stdout=subprocess.PIPE, text=True,
+        )
+        try:
+            self.assertTrue(select.select([process.stdout], [], [], 30)[0])
+            guide = process.stdout.readline()
+            self.assertIn(f"./trial reset {name}", guide)
+            self.assertIn("Expect", guide)
+            url = urlsplit(guide.split()[0])
+            self.assertTrue(ipaddress.ip_address(url.hostname).is_loopback)
+            yield url, guide
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+            process.stdout.close()
+
+    def get(self, url, headers=None):
+        connection = HTTPConnection(url.netloc, timeout=5)
+        try:
+            connection.request("GET", "/", headers=headers or {})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            return response.read().decode(), response.headers
+        finally:
+            connection.close()
+
+    def test_identifiable_trial(self):
+        with self.start("alpha") as (url, guide):
+            html, _ = self.get(url)
+            self.assertIn("Synthetic trial alpha", guide)
+            self.assertIn("<aside", html)
+            self.assertIn("Synthetic trial alpha", html)
+            self.assertIn("Evening lighting", html)
+            self.assertIn("Sunset", html)
+
+    def command(self, *args):
+        return subprocess.run(["./trial", *args], cwd=self.root, env=self.env,
+                              text=True, capture_output=True, timeout=10)
+
+    def test_restart_reset_and_retirement_are_scoped(self):
+        development = self.root / "development.sqlite"
+        development.touch()
+        self.env.update(DB_WRITE_URL=f"sqlite://{development}", APP_BASE_PATH=str(self.root))
+        with self.start("beta", "--model", "fixed") as (other, _):
+            with self.start("alpha", "--model", "fixed") as (url, _):
+                self.assertNotEqual(url.hostname, other.hostname)
+                self.assertIn("Fixed time", self.get(url)[0])
+                for action in ("retire", "reset"):
+                    self.assertNotEqual(self.command(action, "alpha").returncode, 0)
+            with test_sqlite.disposable_database(self.root / test_setup.APP):
+                pass
+            with self.start("alpha") as (url, _):
+                self.assertIn("Fixed time", self.get(url)[0])
+            self.assertEqual(self.command("reset", "alpha").returncode, 0)
+            with self.start("alpha") as (url, _):
+                self.assertIn("Sunset", self.get(url)[0])
+            self.assertEqual(self.command("retire", "alpha").returncode, 0)
+            self.assertNotEqual(self.command("retire", "alpha").returncode, 0)
+            self.assertIn("Fixed time", self.get(other)[0])
+        self.assertEqual(development.stat().st_size, 0)
+
+    def test_protected_proxy_opt_in(self):
+        for invalid in ("http://trial.invalid", "https://user@trial.invalid", "https://trial.invalid/path"):
+            self.assertNotEqual(self.command("start", "alpha", "--protected-origin", invalid).returncode, 0)
+        origin = "https://trial.invalid"
+        with self.start("alpha", "--protected-origin", origin) as (backend, guide):
+            self.assertIn(origin, guide)
+            cookies = self.get(backend, {"Host": "trial.invalid"})[1].get_all("Set-Cookie")
+            self.assertTrue(all("secure" in cookie.lower() for cookie in cookies))
+        with self.start("alpha") as (url, guide):
+            self.assertNotIn(origin, guide)
+            self.assertFalse(any("secure" in cookie.lower() for cookie in self.get(url)[1].get_all("Set-Cookie")))
