@@ -42,7 +42,10 @@ def configure_checkout():
 def needs_app_key(env):
     configured = env.read_text(encoding="utf-8-sig") if env.exists() else ""
     key = re.search(r"(?m)^[ \t]*(?:export[ \t]+)?APP_KEY[ \t]*=(.*)$", configured)
-    return not key or key[1].strip() in ("", "''", '""') or key[1].lstrip().startswith("#")
+    if not key:
+        return True
+    value = re.sub(r"(?:^|[ \t]+)#.*$", "", key[1]).strip()
+    return value in ("", "''", '""')
 
 
 def build_app():

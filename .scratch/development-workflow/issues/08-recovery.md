@@ -46,3 +46,12 @@ of a new archive and retention of a changed live row after each refusal.
 Passed ./verify full (36 tooling tests and both browser viewports), all
 four disposable recovery tests under strace and five deployment probes.
 Fresh reviews and integration remain pending.
+
+Standards and Spec reviews of a568a42 reported zero findings. CodeRabbit
+reported one minor issue with quoted empty keys and trailing comments in
+the shared setup and trial helper. Both quote styles reproduced HTTP 500
+during setup. The helper now ignores trailing comments when checking
+for empty keys. ./verify focused tooling commented_quoted_keys passed,
+including byte-for-byte preservation of valid quoted keys on rerun.
+./verify full passed both Chromium viewports and 37 tooling tests.
+Fresh reviews and integration remain pending.
