@@ -89,3 +89,10 @@ passed both Chromium viewports and 41 tooling tests. All five native
 deployment probes passed. Production files are unchanged from ticket 07.
 Review retains original base 3e58908 against target f16bd11. Fresh
 independent reviews and live CodeRabbit remain pending with the coordinator.
+
+Merged feature/development-workflow at 2c31701 into workflow/10 at
+950e983. The merged trial patch matches the incoming change, including
+the shared loopback identity and browser shutdown helper. ./verify full
+passed both Chromium viewports and 47 tooling tests. All five native
+deployment probes passed. Review retains original base 3e58908 against
+target 2c31701. Fresh independent reviews and live CodeRabbit remain pending.
