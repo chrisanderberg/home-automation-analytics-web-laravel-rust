@@ -4,7 +4,7 @@
 
 Blocked by: 07
 
-Status: ready-for-agent
+Status: claimed
 
 - [ ] Produce a consistent SQLite backup outside the live volume and verify integrity. Document upgrade, key retention and recovery.
 - [ ] Restore to an empty disposable volume and compare synthetic records. Reject damaged backups without altering existing data.
