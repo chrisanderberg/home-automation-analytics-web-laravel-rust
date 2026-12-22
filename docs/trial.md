@@ -1,0 +1,53 @@
+# Synthetic operator trials
+
+Run `./setup --parallel` in a dedicated Linux checkout of the candidate.
+Run `./verify full` and finish review before using that revision for
+acceptance. Keep the checkout frozen during acceptance. The launcher
+builds the Rust binary and copies the checkout's production frontend
+build and views on each start.
+
+1. Run `./trial start lamp`. Open the printed loopback URL. Expect a
+   **Synthetic trial lamp** banner showing **Evening lighting** and
+   **Sunset** above the welcome page.
+2. Stop with Ctrl+C. Run `./trial start lamp --model fixed` and look
+   for **Fixed time**. Stop and run `./trial start lamp` again. The
+   selection persists. The trial reuses its URL when the port is free.
+   If the port is busy, it prints a new URL and remembers it for the
+   next restart.
+3. In another terminal run `./trial start comparison`. Expect **Sunset**
+   there while **lamp** still shows **Fixed time**.
+4. Stop **lamp** and run `./trial reset lamp`, then `./trial start lamp`.
+   Expect **Sunset** with a fresh database and session. Check that
+   **comparison** still works.
+5. Stop both and run `./trial retire lamp` and `./trial retire comparison`
+   to remove their data permanently.
+
+Each trial owns its key, database, saved example and assets under
+`storage/app/trials/<name>`. Keep this directory private. A stopped
+trial is retained until retirement. Reset keeps the preferred port,
+clears the trial data and restores the original example. Retirement
+removes the port preference too. Use only synthetic examples.
+This walkthrough checks isolation and recovery. Interactive lighting
+analysis belongs to the later landing-page rehearsal.
+
+## Optional LAN access
+
+Use a dedicated HTTPS origin on an operator-managed reverse proxy on the
+same host. Require authentication before forwarding any request, disable
+request logging and restrict access to the private network. Use a separate
+hostname for each trial. The launcher cannot verify the proxy configuration.
+
+Run `./trial start lamp --protected-origin https://lamp.example.invalid`
+with your authenticated origin substituted. Forward to the printed loopback
+URL, preserving the origin's Host header. Confirm unauthenticated requests
+are denied before opening the HTTPS URL on the other device. The application
+still binds only to loopback and marks cookies Secure. Disable the proxy
+route before stopping the trial. Repeat the option and update the upstream
+on each restart. Without this option the launcher uses local HTTP.
+
+## Startup failures
+
+The launcher reports the failed step, trial directory and a suggested
+check on stderr. Key generation and migration each have a 30-second
+timeout. The server has 15 seconds to respond to the readiness check.
+The launcher discards child output, so no diagnostic log needs cleanup.

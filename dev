@@ -40,10 +40,10 @@ def port(host, preferred, leases):
     sys.exit(f"Could not allocate a port on {host}. Check loopback configuration.")
 
 
-def ready(host, number, path):
+def ready(host, number, path, headers=None):
     connection = HTTPConnection(host, number, timeout=3)
     try:
-        connection.request("GET", path)
+        connection.request("GET", path, headers=headers or {})
         return connection.getresponse().status == 200
     except OSError:
         return False
@@ -51,11 +51,16 @@ def ready(host, number, path):
         connection.close()
 
 
-def serve(app, leases):
+def loopback_identity(root):
     # Browsers share cookies (including Laravel’s XSRF-TOKEN) across ports.
-    identity = hashlib.sha256(os.fsencode(Path.cwd())).digest()
+    identity = hashlib.sha256(os.fsencode(root)).digest()
     host = "127." + ".".join(map(str, identity[:2] + bytes([2 + identity[2] % 253])))
-    os.environ.update(SESSION_COOKIE="haa_" + identity.hex()[:16], SESSION_DOMAIN="",
+    return host, "haa_" + identity.hex()[:16]
+
+
+def serve(app, leases):
+    host, cookie = loopback_identity(Path.cwd())
+    os.environ.update(SESSION_COOKIE=cookie, SESSION_DOMAIN="",
                       SESSION_DRIVER="database", QUEUE_CONNECTION="database",
                       DB_QUEUE_CONNECTION="sqlite", SESSION_CONNECTION="sqlite",
                       DB_QUEUE_FAILED_CONNECTION="sqlite", CACHE_STORE="database",
