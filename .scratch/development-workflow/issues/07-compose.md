@@ -33,3 +33,23 @@ Docker build blocked by permission denied on /var/run/docker.sock. Image,
 volume ownership, runtime behavior and replacement remain unverified.
 Keep acceptance open pending Docker access and coordinator reviews.
 Chromium, lifecycle coverage and independent CI await bootstrap tickets.
+
+Docker access restored. Merged feature tip 439ba33 at 4465951 and reran
+./verify full (all available checks passed, including 18 tooling tests)
+and python3 tests/deployment.py (four passed).
+
+Built a clean git archive with Docker Engine 29.1.3 and Compose 2.40.3
+in a disposable project. The generated runtime key enabled healthy startup
+on 127.0.0.1:8000. The native app, data directory and SQLite file used
+UID/GID 10001. Node and the production environment file were absent.
+Confirmed production, debug, logging and telemetry settings. The home
+page and compiled JavaScript returned 200. Synthetic query, user agent
+and missing route markers stayed out of container logs. Forced replacement
+preserved the volume marker and byte-identical SQLite file with four
+migrations and two synthetic sessions. A malformed key and a damaged
+SQLite file each caused exit 1 without leaking their markers.
+
+Removed the disposable containers, image, volume, network and scratch
+files. Coordinator reviews and integration remain pending. Chromium,
+backup and restore, automated lifecycle coverage and independent local CI
+await their bootstrap tickets.
