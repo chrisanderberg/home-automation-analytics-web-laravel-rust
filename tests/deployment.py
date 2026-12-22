@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+from tooling.application import ROOT, build_artifact
 
 
 def compose(key):
@@ -27,6 +27,10 @@ def compose(key):
 
 
 class Deployment(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.executable = build_artifact()["executable"]
+
     def start(self, corrupt=False, key=None):
         key = key or "base64:" + base64.b64encode(os.urandom(32)).decode()
         app = json.loads(compose(key).stdout)["services"]["app"]
@@ -34,7 +38,7 @@ class Deployment(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
-        (root / "app").symlink_to(ROOT / "target/debug/laravel-rust-skeleton")
+        (root / "app").symlink_to(self.executable)
         (root / "docker-entrypoint").symlink_to(ROOT / "docker-entrypoint")
         (root / "public").symlink_to(ROOT / "public")
         (root / "resources").symlink_to(ROOT / "resources", target_is_directory=True)

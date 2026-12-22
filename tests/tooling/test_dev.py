@@ -34,6 +34,14 @@ class Development(unittest.TestCase):
         (root / "node_modules").symlink_to(test_setup.ROOT / "node_modules")
         return root
 
+    def nested_checkout(self, ancestor):
+        parent = tempfile.TemporaryDirectory()
+        self.addCleanup(parent.cleanup)
+        nested = Path(parent.name) / ancestor
+        nested.mkdir(parents=True)
+        with patch.object(tempfile, "tempdir", str(nested)):
+            return self.checkout()
+
     def launch(self, root):
         process = subprocess.Popen(
             ["./dev"], cwd=root, stdout=subprocess.PIPE, text=True,
@@ -80,7 +88,7 @@ class Development(unittest.TestCase):
             connection.close()
 
     def test_simultaneous_checkouts_and_independent_shutdown(self):
-        first, second = self.checkout(), self.checkout()
+        first, second = self.nested_checkout("storage"), self.nested_checkout("target")
         one, two = self.launch(first), self.launch(second)
         app1, vite1 = self.ready(one)
         app2, vite2 = self.ready(two)
@@ -130,16 +138,18 @@ class Development(unittest.TestCase):
             self.assertEqual(vite, urls[1])
             self.assertIn(vite, self.get(app)[0])
 
-    def test_vite_does_not_serve_private_storage(self):
-        root = self.checkout()
-        (root / "storage/app/synthetic.txt").write_text("private")
+    def test_vite_does_not_serve_private_files(self):
+        root = self.nested_checkout("storage/target/[worktrees]")
         _, vite = self.ready(self.launch(root))
-        connection = HTTPConnection(urlsplit(vite).netloc, timeout=10)
-        try:
-            connection.request("GET", "/storage/app/synthetic.txt")
-            self.assertIn(connection.getresponse().status, (403, 404))
-        finally:
-            connection.close()
+        for path in ("storage/app/synthetic.txt", "target/synthetic.txt", ".env.synthetic"):
+            (root / path).write_text("private")
+            with self.subTest(path=path):
+                connection = HTTPConnection(urlsplit(vite).netloc, timeout=10)
+                try:
+                    connection.request("GET", "/" + path)
+                    self.assertIn(connection.getresponse().status, (403, 404))
+                finally:
+                    connection.close()
 
     def test_environment_cannot_redirect_setup_or_development_writes(self):
         with tempfile.TemporaryDirectory() as directory:
