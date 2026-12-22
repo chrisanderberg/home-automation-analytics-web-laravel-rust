@@ -4,7 +4,7 @@
 
 Blocked by: 01
 
-Status: ready-for-agent
+Status: claimed
 
 - [ ] Allocate distinct application and Vite ports, display usable URLs and verify asset refresh in each instance.
 - [ ] Reuse available assignments after restart and recover from occupied ports and simultaneous launches.
@@ -12,3 +12,4 @@ Status: ready-for-agent
 - [ ] Bind to loopback by default and verify that starting development never exposes a trial.
 
 ## Comments
+Claimed by workflow/02 at bac876d.
