@@ -41,3 +41,12 @@ strict locked Clippy, locked Rust tests, frontend type and style checks,
 production build and all 23 tooling tests. Chromium remains unavailable
 until ticket 05. Independent local CI and review enforcement remain
 bootstrap work. Reviews and integration are pending.
+
+Standards and Spec reviews of df7579f identified inherited DB_WRITE_URL
+during setup. The extended isolation test failed when setup changed a
+synthetic trial database. Setup now pins SQLite writes to the checkout
+and clears DB_READ_HOSTS. The focused test passed with the synthetic
+database byte-for-byte unchanged after setup and launch. SQLite tooling
+already uses a clean migration environment. `./verify full` passed again
+including all 23 tooling tests. Chromium awaits ticket 05. Fresh reviews
+and integration remain pending.

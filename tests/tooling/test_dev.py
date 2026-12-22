@@ -1,10 +1,14 @@
+from contextlib import closing
 from http.client import HTTPConnection
 import ipaddress
 import os
+from pathlib import Path
 import select
 import shutil
 import socket
+import sqlite3
 import subprocess
+import tempfile
 import time
 import unittest
 from unittest.mock import patch
@@ -137,10 +141,14 @@ class Development(unittest.TestCase):
         finally:
             connection.close()
 
-    def test_environment_cannot_redirect_development_writes(self):
-        root = self.checkout()
-        trial = root / "trial.sqlite"
-        with patch.dict(os.environ, DB_WRITE_URL=f"sqlite://{trial}?mode=rwc"):
-            process = self.launch(root)
-        self.ready(process)
-        self.assertFalse(trial.exists())
+    def test_environment_cannot_redirect_setup_or_development_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            trial = Path(directory) / "trial.sqlite"
+            with closing(sqlite3.connect(trial)) as db:
+                db.execute("CREATE TABLE synthetic (id INTEGER)")
+            before = trial.read_bytes()
+            with patch.dict(os.environ, DB_WRITE_URL=f"sqlite://{trial}?mode=rwc"):
+                root = self.checkout()
+                self.assertEqual(trial.read_bytes(), before)
+                self.ready(self.launch(root))
+                self.assertEqual(trial.read_bytes(), before)

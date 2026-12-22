@@ -106,9 +106,10 @@ if __name__ == "__main__":
         subprocess.run(["npm", "run", "build"], check=True)
         app = build_app()
         os.umask(0o077)
+        database = "sqlite://storage/app/database.sqlite?mode=rwc"
         os.environ.update(
             APP_ENV="local", DB_CONNECTION="sqlite",
-            DATABASE_URL="sqlite://storage/app/database.sqlite?mode=rwc",
+            DATABASE_URL=database, DB_WRITE_URL=database, DB_READ_HOSTS="",
         )
         os.environ.pop("APP_KEY", None)
         Path("storage/app").mkdir(parents=True, exist_ok=True)
