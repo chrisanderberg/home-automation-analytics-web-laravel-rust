@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Run local Laravel, queue and Vite processes until interrupted."""
+
+import argparse
+import fcntl
+import hashlib
+from contextlib import ExitStack
+from http.client import HTTPConnection
+import os
+from pathlib import Path
+import runpy
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+
+def port(host, preferred, leases):
+    # Reserve each port on the common loopback address across worktrees.
+    for number in [preferred] + [0] * 20:
+        lease = socket.socket()
+        try:
+            lease.bind(("127.0.0.1", number))
+            number = lease.getsockname()[1]
+            with socket.socket() as probe:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                probe.bind((host, number))
+                probe.listen()
+            leases.enter_context(lease)
+            return number
+        except OSError:
+            lease.close()
+    sys.exit(f"Could not allocate a port on {host}. Check loopback configuration.")
+
+
+def ready(host, number, path):
+    connection = HTTPConnection(host, number, timeout=3)
+    try:
+        connection.request("GET", path)
+        return connection.getresponse().status == 200
+    except OSError:
+        return False
+    finally:
+        connection.close()
+
+
+def serve(app, leases):
+    # Browsers share cookies (including Laravel’s XSRF-TOKEN) across ports.
+    identity = hashlib.sha256(os.fsencode(Path.cwd())).digest()
+    host = "127." + ".".join(map(str, identity[:2] + bytes([2 + identity[2] % 253])))
+    os.environ.update(SESSION_COOKIE="haa_" + identity.hex()[:16], SESSION_DOMAIN="",
+                      SESSION_DRIVER="database", QUEUE_CONNECTION="database",
+                      DB_QUEUE_CONNECTION="sqlite", SESSION_CONNECTION="sqlite",
+                      DB_QUEUE_FAILED_CONNECTION="sqlite", CACHE_STORE="database",
+                      LOG_CHANNEL="stderr")
+    saved = Path("storage/app/dev.ports")
+    try:
+        ports = [int(value) for value in saved.read_text().split()]
+        if len(ports) != 2 or not all(1024 <= n <= 65535 for n in ports):
+            raise ValueError
+    except (FileNotFoundError, ValueError):
+        ports = [0, 0]
+    web, vite = (port(host, number, leases) for number in ports)
+    url = f"http://{host}:{web}"
+    os.environ.update(APP_URL=url, APP_DEBUG="true")
+    children = []
+    hot = Path("public/hot")
+    hot.unlink(missing_ok=True)
+    try:
+        for command in [
+            ["node_modules/.bin/vp", "dev", "--host", host, "--port", str(vite), "--strictPort"],
+            [app, "serve", "--host", host, "--port", str(web)],
+            [app, "queue:work"],
+        ]:
+            children.append(subprocess.Popen(
+                command, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            ))
+        deadline = time.monotonic() + 30
+        announced = False
+        while True:
+            for child in children:
+                if child.poll() is not None:
+                    sys.exit(f"{child.args[1]} stopped with status {child.returncode}")
+            if not announced:
+                if time.monotonic() > deadline:
+                    sys.exit("Development servers failed to start.")
+                if hot.exists() and ready(host, vite, "/@vite/client") and ready(host, web, "/"):
+                    saved.write_text(f"{web} {vite}\n")
+                    print(url, f"http://{host}:{vite}", flush=True)
+                    announced = True
+            time.sleep(0.1)
+    finally:
+        for child in children:
+            try:
+                os.killpg(child.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        for child in children:
+            try:
+                child.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+        hot.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    os.chdir(Path(__file__).resolve().parent)
+    os.environ.update(CARGO_TARGET_DIR=str(Path.cwd() / "target"),
+                      CARGO_BUILD_BUILD_DIR=str(Path.cwd() / "target"))
+    if not Path(".env").is_file() or not Path("storage/app/database.sqlite").is_file():
+        sys.exit("Run ./setup first.")
+    lock = Path("storage/app/dev.lock").open("a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Development is already running in this checkout.")
+    setup = runpy.run_path("setup")
+    app = setup["build_app"]()
+    setup["configure_checkout"]()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        with ExitStack() as leases:
+            serve(app, leases)
+    except KeyboardInterrupt:
+        pass

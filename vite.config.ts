@@ -28,6 +28,18 @@ export default defineConfig(({ isSsrBuild }) => ({
     ssr: isSsrBuild ? { noExternal: true } : undefined,
     server: {
         host: 'localhost',
+        fs: {
+            deny: [
+                '.env',
+                '.env.*',
+                '*.{crt,pem,key,p12,pfx,cer,der}',
+                '.npmrc',
+                '.yarnrc.yml',
+                '**/.git/**',
+                '**/storage/**',
+                '**/target/**',
+            ],
+        },
         watch: { ignored: ['**/storage/**', '**/target/**'] },
     },
 }));

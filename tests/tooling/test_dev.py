@@ -1,0 +1,164 @@
+from contextlib import closing
+from http.client import HTTPConnection
+import ipaddress
+import os
+from pathlib import Path
+import select
+import shutil
+import socket
+import sqlite3
+import subprocess
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+from urllib.parse import urlsplit
+
+import test_setup
+
+
+class Development(unittest.TestCase):
+    def checkout(self):
+        fixture = test_setup.Setup()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        fixture.built_checkout()
+        self.assertEqual(fixture.run_setup().returncode, 0)
+        root = fixture.root
+        (root / test_setup.APP).rename(root / "app")
+        fixture.command(test_setup.APP, 'if [ "$1" = queue:work ]; then echo $$ > worker; fi\nexec ./app "$@"')
+        for name in ("dev", "package.json", "vite.config.ts", "tsconfig.json"):
+            shutil.copy(test_setup.ROOT / name, root)
+        for name in ("js", "css"):
+            shutil.copytree(test_setup.ROOT / "resources" / name, root / "resources" / name)
+        (root / "node_modules").symlink_to(test_setup.ROOT / "node_modules")
+        return root
+
+    def launch(self, root):
+        process = subprocess.Popen(
+            ["./dev"], cwd=root, stdout=subprocess.PIPE, text=True,
+            env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"),
+        )
+        self.addCleanup(self.stop, process)
+        return process
+
+    def stop(self, process):
+        process.terminate()
+        process.wait(timeout=10)
+        process.stdout.close()
+
+    def ready(self, process):
+        self.assertTrue(select.select([process.stdout], [], [], 30)[0])
+        app, vite = process.stdout.readline().split()
+        for url in (app, vite):
+            self.assertTrue(ipaddress.ip_address(urlsplit(url).hostname).is_loopback)
+        return app, vite
+
+    def get(self, url):
+        parsed = urlsplit(url)
+        connection = HTTPConnection(parsed.netloc, timeout=10)
+        try:
+            connection.request("GET", parsed.path or "/")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            return response.read().decode(), response.headers
+        finally:
+            connection.close()
+
+    def test_local_app_uses_live_assets(self):
+        root = self.checkout()
+        app, vite = self.ready(self.launch(root))
+        self.assertNotEqual(urlsplit(app).port, urlsplit(vite).port)
+        asset = vite + "/resources/js/app.tsx"
+        self.assertIn(asset, self.get(app)[0])
+        self.assertTrue(self.get(asset)[0])
+        connection = HTTPConnection(urlsplit(vite).netloc, timeout=10)
+        try:
+            connection.request("GET", "/@vite/client", headers={"Origin": app})
+            self.assertEqual(connection.getresponse().getheader("Access-Control-Allow-Origin"), app)
+        finally:
+            connection.close()
+
+    def test_simultaneous_checkouts_and_independent_shutdown(self):
+        first, second = self.checkout(), self.checkout()
+        one, two = self.launch(first), self.launch(second)
+        app1, vite1 = self.ready(one)
+        app2, vite2 = self.ready(two)
+        self.assertEqual(len({urlsplit(url).port for url in (app1, app2, vite1, vite2)}), 4)
+        self.assertNotEqual(urlsplit(app1).hostname, urlsplit(app2).hostname)
+        def cookies(url):
+            return {value.split("=")[0] for value in self.get(url)[1].get_all("Set-Cookie")}
+        self.assertTrue(cookies(app1) - cookies(app2))
+        self.assertTrue(cookies(app2) - cookies(app1))
+        for root, vite in [(first, vite1), (second, vite2)]:
+            marker = root.name
+            path = root / "resources/js/app.tsx"
+            asset = vite + "/resources/js/app.tsx"
+            self.assertNotIn(marker, self.get(asset)[0])
+            with path.open("a") as source:
+                source.write(f'\nconsole.info("{marker}");\n')
+            deadline = time.monotonic() + 5
+            while marker not in self.get(asset)[0]:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.1)
+        self.stop(one)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((first / "worker").read_text()), 0)
+        os.kill(int((second / "worker").read_text()), 0)
+        self.assertEqual(one.returncode, 0)
+        for url in (app1, vite1):
+            with self.assertRaises(ConnectionRefusedError):
+                self.get(url)
+        self.assertIn(vite2, self.get(app2)[0])
+        self.assertIn(second.name, self.get(vite2 + "/resources/js/app.tsx")[0])
+
+    def test_restart_reuses_free_ports_and_recovers_occupied_ones(self):
+        root = self.checkout()
+        first = self.launch(root)
+        urls = self.ready(first)
+        self.stop(first)
+        again = self.launch(root)
+        self.assertEqual(self.ready(again), urls)
+        self.stop(again)
+        with socket.socket() as occupied:
+            occupied.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            web = urlsplit(urls[0])
+            occupied.bind((web.hostname, web.port))
+            occupied.listen()
+            app, vite = self.ready(self.launch(root))
+            self.assertNotEqual(app, urls[0])
+            self.assertEqual(vite, urls[1])
+            self.assertIn(vite, self.get(app)[0])
+
+    def test_vite_does_not_serve_private_storage(self):
+        root = self.checkout()
+        (root / "storage/app/synthetic.txt").write_text("private")
+        _, vite = self.ready(self.launch(root))
+        connection = HTTPConnection(urlsplit(vite).netloc, timeout=10)
+        try:
+            connection.request("GET", "/storage/app/synthetic.txt")
+            self.assertIn(connection.getresponse().status, (403, 404))
+        finally:
+            connection.close()
+
+    def test_environment_cannot_redirect_setup_or_development_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            trial = Path(directory) / "trial.sqlite"
+            with closing(sqlite3.connect(trial)) as db:
+                db.execute("CREATE TABLE synthetic (id INTEGER)")
+            before = trial.read_bytes()
+            with patch.dict(os.environ, DB_WRITE_URL=f"sqlite://{trial}?mode=rwc"):
+                root = self.checkout()
+                self.assertEqual(trial.read_bytes(), before)
+                self.ready(self.launch(root))
+                self.assertEqual(trial.read_bytes(), before)
+
+    def test_inherited_base_path_cannot_redirect_writes_to_another_checkout(self):
+        other = self.checkout()
+        database = other / "storage/app/database.sqlite"
+        before = database.read_bytes()
+        with patch.dict(os.environ, APP_BASE_PATH=str(other)):
+            root = self.checkout()
+            self.assertEqual(database.read_bytes(), before)
+            self.ready(self.launch(root))
+            self.assertEqual(database.read_bytes(), before)
