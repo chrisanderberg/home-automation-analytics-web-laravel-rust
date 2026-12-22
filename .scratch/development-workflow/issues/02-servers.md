@@ -4,7 +4,7 @@
 
 Blocked by: 01
 
-Status: claimed
+Status: resolved
 
 - [x] Allocate distinct application and Vite ports, display usable URLs and verify asset refresh in each instance.
 - [x] Reuse available assignments after restart and recover from occupied ports and simultaneous launches.
@@ -66,3 +66,13 @@ remained byte-for-byte unchanged through setup and launch. No other
 framework base path override surfaced in the installed 0.4.0 sources.
 `./verify full` passed including all 24 tooling tests. Chromium awaits
 ticket 05 and fresh reviews are pending.
+
+Integrated 06d57dc836b230a0e040ac59b14a8cf0299ae806 into
+feature/development-workflow by fast-forward from 439ba33. All four
+criteria verified, including asset refresh on both instances, port reuse
+and recovery, checkout isolation, independent shutdown and loopback-only
+access. ./verify full passed all available checks including 24 tooling
+tests. Independent Standards and Spec reviews each returned zero findings
+on the integrated candidate. CodeRabbit completed with zero findings and
+passed at the info threshold. Chromium, independent local CI and project
+review enforcement await later bootstrap tickets.
