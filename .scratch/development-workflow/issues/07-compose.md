@@ -111,3 +111,12 @@ stopped snapshots passed SQLite integrity checks. Invalid key and damaged
 database each exited 1 without exposing their marker. Removed the project,
 volume, image and scratch files. Fresh reviews pending. Recovery,
 automated Docker lifecycle and independent CI await bootstrap tickets.
+
+Spec review returned zero findings on 83c1dd7. Standards identified one
+low-severity issue. A synthetic public/hot file made the native deployment
+homepage omit /build/ URLs. The fixture now copies only public/build into
+its disposable public directory. All five probes passed both with the
+synthetic hot file present and after its removal. The probe left its
+contents unchanged. ./verify full passed including both Chromium viewports
+and 29 tooling tests. Only the native probe changed, so the prior Docker
+results still apply. Fresh reviews pending.

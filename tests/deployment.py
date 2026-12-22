@@ -4,6 +4,7 @@ from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -40,7 +41,7 @@ class Deployment(unittest.TestCase):
         root = Path(directory.name)
         (root / "app").symlink_to(self.executable)
         (root / "docker-entrypoint").symlink_to(ROOT / "docker-entrypoint")
-        (root / "public").symlink_to(ROOT / "public")
+        shutil.copytree(ROOT / "public/build", root / "public/build")
         (root / "resources").symlink_to(ROOT / "resources", target_is_directory=True)
         self.database = root / "storage/app/database.sqlite"
         self.database.parent.mkdir(parents=True)
