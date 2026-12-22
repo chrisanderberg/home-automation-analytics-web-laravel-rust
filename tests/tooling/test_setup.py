@@ -144,6 +144,23 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(config != (self.root / ".env").read_text())
 
+    def test_commented_quoted_keys_generate_only_when_empty(self):
+        self.built_checkout()
+        config = self.root / ".env"
+        for quote in ("'", '"'):
+            with self.subTest(quote=quote):
+                config.write_text(f"APP_KEY={quote}{quote} # generate on first run\n")
+                result = self.run_setup()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                generated = config.read_text().strip()
+                self.assertTrue(generated.startswith("APP_KEY=base64:"))
+                key = generated.removeprefix("APP_KEY=")
+                original = f"APP_KEY={quote}{key}{quote} # keep on rerun\n"
+                config.write_text(original)
+                result = self.run_setup()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(config.read_text() == original)
+
     def test_rerun_preserves_local_configuration_key_and_records(self):
         self.built_checkout()
         result = self.run_setup()

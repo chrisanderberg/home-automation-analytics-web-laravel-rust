@@ -7,5 +7,8 @@ if [[ ! $APP_KEY =~ ^base64:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$ ]]; then
     exit 1
 fi
 
+exec 9<storage/app
+flock -n 9 || { echo "Application volume in use" >&2; exit 1; }
+
 ./app migrate --force
 exec ./app
