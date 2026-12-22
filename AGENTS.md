@@ -3,7 +3,7 @@
 Read [PROJECT.md](PROJECT.md) for the operator's goals and [GLOSSARY.md](GLOSSARY.md)
 for the agreed language. Both describe the intended product. Check the current
 Rust code, tests and feature spec before claiming a behavior is implemented.
-See the [port guide](docs/port.md) for the Go reference and open decisions.
+See the [port guide](docs/port.md) for the Go reference and approved porting strategy.
 
 Use synthetic examples only. Keep raw events, household observations and
 request logs out of the application. Exclude credentials, databases, request
@@ -19,9 +19,19 @@ payloads and household data from reviews. Keep review output local.
   tickets under `.scratch/<feature>/` as work is agreed.
 - Use `implement-spec` and `tdd` for implementation. Start each behavior
   with a failing test at its public boundary, then make it pass and refactor.
-- Use `code-review` for reviews. Run the [Rust project's checks](README.md#verification).
-  The Go project's CodeRabbit gate has yet to be configured here. Report
-  review coverage explicitly, including any checks that remain pending.
+- Follow the [workflow specification](.scratch/development-workflow/spec.md)
+  and [integration decision](docs/adr/0001-development-workflow.md). Claim
+  unblocked tickets in separate worktrees. Coordinate up to three concurrent
+  implementers. Record verification and review outcomes in the tracker.
+- During bootstrap, run the [existing checks](README.md#verification) and
+  enforce each additional check as it becomes available. Report missing
+  capabilities explicitly. Use `code-review` for independent Standards and
+  Spec reviews, then the project CodeRabbit gate once installed.
+- Keep work local through acceptance. Obtain operator approval for scope,
+  user-facing acceptance and every main merge. Push authorized main merges
+  and monitor Actions. Deployment requires separate authorization.
+- Follow the [deployment decision](docs/adr/0002-deployment.md) for production
+  and the [porting decision](docs/adr/0003-porting-strategy.md) for parity.
 
 ## Laravel for Rust application
 
