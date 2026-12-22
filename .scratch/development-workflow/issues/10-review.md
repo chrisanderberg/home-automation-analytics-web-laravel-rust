@@ -80,3 +80,12 @@ changed scripts and tooling against the Python 3.9 grammar and inspected
 API use. Python 3.9 was unavailable for runtime testing. ./verify full
 passed on Python 3.14 including both Chromium sizes and 40 tooling tests.
 Fresh independent reviews and live CodeRabbit remain pending.
+
+Merged feature/development-workflow at f16bd11 into workflow/10 at
+580fcb9. Checked that isolated shutdown cleanup, bounded collision
+retries, atomic port updates, private file and browser diagnostic
+protection and Cargo artifact selection survived the merge. ./verify full
+passed both Chromium viewports and 41 tooling tests. All five native
+deployment probes passed. Production files are unchanged from ticket 07.
+Review retains original base 3e58908 against target f16bd11. Fresh
+independent reviews and live CodeRabbit remain pending with the coordinator.
