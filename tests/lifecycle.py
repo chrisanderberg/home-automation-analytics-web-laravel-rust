@@ -1,5 +1,5 @@
 """Rehearse an upgrade in a private, disposable deployment."""
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from http.client import HTTPConnection
 import os
 import signal
@@ -17,12 +17,13 @@ def check_private(output, markers):
         raise AssertionError("Disclosure in deployment diagnostics")
 
 
-def run_browser(address, timeout=60, output=None):
+@contextmanager
+def browser_session(address, output=None):
     command = ["./verify", "focused", "browser", "welcome", "--url", f"http://{address}"]
     with subprocess.Popen(command, cwd=ROOT, start_new_session=True,
                           stdout=output, stderr=output) as browser:
         try:
-            status = browser.wait(timeout=timeout)
+            yield browser
         except BaseException:
             # Give Playwright time to close its detached Chromium process.
             with suppress(ProcessLookupError):
@@ -30,8 +31,13 @@ def run_browser(address, timeout=60, output=None):
                 time.sleep(1)
                 os.killpg(browser.pid, signal.SIGKILL)
             raise
-        if status:
-            raise subprocess.CalledProcessError(status, command)
+
+
+def run_browser(address):
+    with browser_session(address) as browser:
+        status = browser.wait(timeout=60)
+    if status:
+        raise subprocess.CalledProcessError(status, browser.args)
 
 
 class BrowserTimeout(unittest.TestCase):
@@ -39,15 +45,22 @@ class BrowserTimeout(unittest.TestCase):
         with socket.socket() as server:
             server.bind(("127.0.0.1", 0))
             server.listen()
-            server.settimeout(2)
-            with self.assertRaises(subprocess.TimeoutExpired):
-                run_browser(f"127.0.0.1:{server.getsockname()[1]}", timeout=3, output=subprocess.DEVNULL)
-            connection, _ = server.accept()
-            with connection:
-                connection.settimeout(1)
+
+            address = f"127.0.0.1:{server.getsockname()[1]}"
+            with self.assertRaises(subprocess.TimeoutExpired), browser_session(
+                address, output=subprocess.DEVNULL
+            ) as browser:
+                deadline = time.monotonic() + 30
+                server.settimeout(30)
+                connection, _ = server.accept()
+                self.addCleanup(connection.close)
+                connection.settimeout(max(0, deadline - time.monotonic()))
                 self.assertTrue(connection.recv(4096))
-                while connection.recv(4096):
-                    pass
+                browser.wait(timeout=1)
+
+            connection.settimeout(2)
+            while connection.recv(4096):
+                pass
 
 
 class Privacy(unittest.TestCase):

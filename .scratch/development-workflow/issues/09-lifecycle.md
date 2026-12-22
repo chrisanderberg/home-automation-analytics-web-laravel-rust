@@ -60,3 +60,16 @@ The first clean Compose build returned exit 1 without a specific cause.
 An isolated diagnostic rebuild and ./verify docker both passed on retry
 with three lifecycle and privacy tests, five deployment probes and six
 connection and recovery tests. Fresh reviews and integration remain pending.
+
+Standards and Spec reviews of a083e25 reported zero findings. CodeRabbit
+flagged a race between Chromium startup and the three-second timeout.
+Delaying npm startup by four seconds reproduced the failure at accept().
+The regression now allows up to 30 seconds for the first request, then
+times out the stalled journey after one second and checks for EOF after
+process cleanup. The delayed test passed twice. Normal journeys retain
+their 60-second timeout.
+
+./verify full passed with 39 tooling tests and both Chromium viewports.
+./verify docker passed three lifecycle and privacy tests, five deployment
+probes and six connection and recovery tests. Fresh reviews and
+integration remain pending.
