@@ -96,6 +96,19 @@ exec sleep 3
         return subprocess.run(["./trial", *args], cwd=self.root, env=self.env,
                               text=True, capture_output=True, timeout=10)
 
+    def test_missing_assets_preserve_existing_trial_build(self):
+        with self.start("alpha") as (url, _):
+            self.get(url)
+        build = self.root / "storage/app/trials/alpha/public/build"
+        marker = build / "synthetic"
+        marker.touch()
+        shutil.rmtree(self.root / "public/build")
+        result = self.command("start", "alpha")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("./setup", result.stderr)
+        self.assertTrue(marker.exists())
+
     def test_startup_failures_report_stage_without_child_output(self):
         for stage, hint in (("key:generate", "permissions"), ("migrate", "SQLite"), ("serve", "port")):
             with self.subTest(stage=stage):

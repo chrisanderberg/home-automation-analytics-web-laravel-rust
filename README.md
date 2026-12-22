@@ -33,7 +33,9 @@ file and the generated `.env` private. HTTP tests use in-memory SQLite.
 ## Verification
 
 After setup, use `./verify` from the checkout. The tooling suite uses the
-built application and assets.
+built application and assets. The SQLite contention test runs application
+migrations, then uses two Python connections to verify that rollback
+releases a write lock. Application retry policy is outside this test.
 
 ```sh
 ./verify focused rust welcome

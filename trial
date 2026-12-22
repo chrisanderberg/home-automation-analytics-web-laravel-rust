@@ -44,6 +44,8 @@ def trial_failure(root, stage, reason):
 
 
 def start(root, name, model, origin):
+    if not Path("public/build").is_dir():
+        sys.exit("Trial assets missing from public/build. Run ./setup before starting the trial.")
     os.environ.update(CARGO_TARGET_DIR=str(Path.cwd() / "target"),
                       CARGO_BUILD_BUILD_DIR=str(Path.cwd() / "target"))
     setup = runpy.run_path("setup")

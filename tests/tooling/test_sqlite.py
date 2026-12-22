@@ -53,7 +53,7 @@ class SQLite(unittest.TestCase):
             with connect(root) as db:
                 self.assertEqual(db.execute("SELECT name FROM users").fetchall(), [("Test",)])
 
-    def test_competing_writer_can_retry_after_rollback(self):
+    def test_rollback_releases_write_lock_for_second_connection(self):
         with disposable_database(self.app) as root, connect(root) as first, connect(root) as second:
             insert_user(first, "First")
             self.assertEqual(second.execute("SELECT name FROM users").fetchall(), [])

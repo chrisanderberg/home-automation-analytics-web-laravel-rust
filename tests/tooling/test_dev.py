@@ -139,6 +139,37 @@ class Development(unittest.TestCase):
         self.assertIn(vite2, self.get(app2)[0])
         self.assertIn(second.name, self.get(vite2 + "/resources/js/app.tsx")[0])
 
+    def test_shutdown_releases_listener_after_launcher_exits(self):
+        root = self.checkout()
+        (root / test_setup.APP).write_text("""#!/bin/sh
+if [ "$1" = queue:work ]; then
+    python3 -c '
+from pathlib import Path
+import signal, socket, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+with socket.create_server(("127.0.0.1", 0)) as listener:
+    Path("listener").write_text(str(listener.getsockname()[1]))
+    time.sleep(15)
+' &
+    wait
+else
+    exec ./app "$@"
+fi
+""")
+        process = self.launch(root)
+        self.ready(process)
+        address = ("127.0.0.1", int((root / "listener").read_text()))
+        self.stop(process)
+        deadline = time.monotonic() + 1
+        while True:
+            try:
+                with socket.create_server(address):
+                    break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
+
     def test_stalled_shutdown_releases_only_its_own_servers(self):
         root = self.checkout()
         stalled = self.launch(root)
@@ -189,6 +220,18 @@ class Development(unittest.TestCase):
             self.assertEqual(previous.read_text(), original)
             self.assertNotEqual(saved.read_text(), original)
             self.assertIn(vite, self.get(app)[0])
+
+    def test_vite_serves_nested_source_directories(self):
+        root = self.checkout()
+        for name in ("storage", "target"):
+            directory = root / "resources/js/features" / name
+            directory.mkdir(parents=True)
+            (directory / "index.ts").write_text('export const value = "synthetic";')
+        _, vite = self.ready(self.launch(root))
+        for name in ("storage", "target"):
+            with self.subTest(name=name):
+                asset = f"{vite}/resources/js/features/{name}/index.ts"
+                self.assertIn("synthetic", self.get(asset)[0])
 
     def test_vite_does_not_serve_private_files(self):
         root = self.nested_checkout("storage/target/[worktrees]")

@@ -169,3 +169,31 @@ retains the slow-start recovery case and browser diagnostics.
 including an uncached image build and disposable upgrade rehearsal.
 Review retains base 3e58908. Fresh independent reviews and live
 CodeRabbit remain pending.
+
+Standards and Spec reported zero findings at 2d0885e. Live CodeRabbit
+returned an incomplete gate with three findings and two questions.
+Replayed private successful review streams for 30567d7 and 1426176
+through validate against their original Git diffs. Both matched the
+fixture schema with heartbeat progress and complete reviewedFiles
+lists (6 and 17 paths). No separate status event appeared. The local
+CLI reports 1.20261221.1. The captures do not encode a CLI version.
+Kept strict validation and the existing rejection coverage.
+
+The installed Vite Plus launcher uses in-process dev on its main thread.
+A synthetic worker launcher still reproduced the general shutdown gap.
+A descendant ignored SIGTERM and retained its listener after the launcher
+exited. The focused test passed after dev checked the whole process
+group and escalated after a shared two-second grace period.
+
+Missing public/build produced a traceback and discarded the previous
+trial build. Trial now checks before copying and points to ./setup.
+Nested storage and target source modules returned 403. Root-scoped
+Vite exclusions now allow those modules while protecting private files.
+Focused tests passed for all three cases. Renamed the SQLite rollback
+test and documented its two-connection scope. The application performs
+migrations and the fixture checks SQLite locking directly.
+
+./verify full passed both Chromium sizes and 56 tooling tests.
+./verify docker passed 3 lifecycle, 5 deployment and 6 recovery tests
+with an uncached build. Target 67d4ae3 remains current. Fresh independent
+reviews and live CodeRabbit remain pending against base 3e58908.

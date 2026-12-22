@@ -5,7 +5,7 @@ import argparse
 import errno
 import fcntl
 import hashlib
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from http.client import HTTPConnection
 import os
 from pathlib import Path
@@ -125,16 +125,18 @@ def run_servers(app, host, web, vite, saved):
             time.sleep(0.1)
     finally:
         for child in children:
-            try:
+            with suppress(ProcessLookupError):
                 os.killpg(child.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+        # A launcher may exit before the rest of its process group.
+        deadline = time.monotonic() + 2
         for child in children:
-            try:
-                child.wait(timeout=2)
-            except subprocess.TimeoutExpired:
+            with suppress(ProcessLookupError):
+                while time.monotonic() < deadline:
+                    child.poll()
+                    os.killpg(child.pid, 0)
+                    time.sleep(0.05)
                 os.killpg(child.pid, signal.SIGKILL)
-                child.wait()
+            child.wait()
         hot.unlink(missing_ok=True)
 
 
