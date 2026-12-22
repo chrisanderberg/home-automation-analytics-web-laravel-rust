@@ -52,6 +52,8 @@ def tooling(pattern=None):
 
 
 def browser_origin(value):
+    if "\\" in value:
+        raise argparse.ArgumentTypeError("Backslashes are not allowed in an HTTP(S) origin")
     try:
         url = urlsplit(value)
         if (url.scheme in ("http", "https") and url.hostname and url.port != 0

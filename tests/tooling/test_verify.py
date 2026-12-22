@@ -122,6 +122,11 @@ class Example(unittest.TestCase):
     def test_rejects_unknown_browser_journey_and_private_urls_before_logging(self):
         for args in [
             ["unknown"],
+            ["welcome", "--url", r"https://example.test\marker"],
+            ["welcome", "--url", r"http://127.0.0.1\marker/"],
+            ["welcome", "--url", "https://example.test/marker"],
+            ["welcome", "--url", "https://example.test#marker"],
+            ["welcome", "--url", "https://example.test:marker"],
             ["welcome", "--url", "http://user:marker@127.0.0.1"],
             ["welcome", "--url", "http://127.0.0.1/?marker"],
         ]:

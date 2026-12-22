@@ -132,3 +132,13 @@ the worker exited, repeated stop was safe and another checkout continued
 serving. ./verify full passed both Chromium viewports and 30 tooling tests.
 All five deployment probes passed. Only test tooling changed, so the
 prior Docker evidence still applies. Fresh reviews pending.
+
+Independent Standards and Spec reviews returned zero findings on 587c5d2.
+CodeRabbit reported one minor browser origin validation issue. The focused
+CLI test reproduced acceptance of a backslash path on a synthetic HTTPS
+host. Verify now rejects backslashes before parsing. The regression covers
+HTTP and HTTPS, ordinary paths, fragments and invalid ports and checks
+that no command runs or private marker appears. The focused test passed,
+./verify full passed both Chromium viewports and 30 tooling tests, and
+all five native deployment probes passed. Only verification tooling
+changed, so the prior Docker evidence still applies. Fresh reviews pending.
