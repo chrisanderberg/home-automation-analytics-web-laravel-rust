@@ -28,21 +28,29 @@ Run `cargo run --locked` and open http://127.0.0.1:8000. For live frontend
 and backend development, use `npm run dev` instead.
 
 The app stores development data in `storage/app/database.sqlite`. Keep this
-file and the generated `.env` private. Tests use in-memory SQLite.
+file and the generated `.env` private. HTTP tests use in-memory SQLite.
 
 ## Verification
 
-After setup, run the checks below. Tooling tests use the built application and assets.
+After setup, use `./verify` from the checkout. The tooling suite uses the
+built application and assets.
 
 ```sh
-python3 -B -m unittest discover -s tests/tooling
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-npm run types:check
-npm run check
-npm run build
+./verify focused rust welcome
+./verify focused tooling test_fast_rust
+./verify fast rust
+./verify fast frontend
+./verify fast tooling
+./verify fast
+./verify full
 ```
+
+Focused runs filter test names and fail if no tests match. Fast Rust checks
+formatting, strict Clippy and Rust tests. Fast frontend runs TypeScript and
+Vite Plus checks. Omit the suite to run all fast checks including tooling.
+Full verification also builds production assets and reports the missing
+Chromium suite until ticket 05 adds browser tests. Verification stops at the
+first failed check and names it for reruns.
 
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
