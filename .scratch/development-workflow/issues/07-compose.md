@@ -53,3 +53,13 @@ Removed the disposable containers, image, volume, network and scratch
 files. Coordinator reviews and integration remain pending. Chromium,
 backup and restore, automated lifecycle coverage and independent local CI
 await their bootstrap tickets.
+
+Independent Standards and Spec reviews returned zero findings on 90298ab.
+CodeRabbit identified one minor issue with Compose plugin discovery.
+A failing probe demonstrated that Docker lost HOME and DOCKER_CONFIG.
+The probe now preserves both when set, keeps the synthetic key and excludes
+unrelated Compose overrides. Confirmed actual Docker CLI discovery using
+disposable plugin wrappers in both supported locations. All five deployment
+tests and ./verify full passed, including 18 tooling tests. The feature tip
+remained 439ba33 and only probe code changed, so the prior clean Docker
+build and lifecycle results still apply. Fresh reviews pending.

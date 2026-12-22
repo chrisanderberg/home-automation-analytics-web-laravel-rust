@@ -10,15 +10,18 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def compose(key):
+    env = {name: os.environ[name] for name in ("PATH", "HOME", "DOCKER_CONFIG") if name in os.environ}
+    env["HAA_APP_KEY"] = key
     return subprocess.run(
         ["docker", "compose", "--env-file", "/dev/null", "-f", "compose.yaml",
          "config", "--format", "json"],
-        cwd=ROOT, env={"PATH": os.environ["PATH"], "HAA_APP_KEY": key},
+        cwd=ROOT, env=env,
         text=True, capture_output=True, timeout=15,
     )
 
@@ -101,6 +104,21 @@ class Deployment(unittest.TestCase):
         self.assertEqual(self.env["APP_DEBUG"], "false")
         self.assertEqual(self.env["RUST_LOG"], "off")
         self.assertEqual(self.env["OTEL_SDK_DISABLED"], "true")
+
+    def test_compose_preserves_plugin_paths_and_isolates_project_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            docker = Path(directory) / "docker"
+            docker.write_text(
+                "#!/bin/sh\n"
+                'test "$HOME" = /synthetic/home && test "$DOCKER_CONFIG" = /synthetic/config && '
+                'test "$HAA_APP_KEY" = synthetic && test -z "$COMPOSE_FILE"\n'
+            )
+            docker.chmod(0o700)
+            with patch.dict(
+                os.environ, PATH=directory, HOME="/synthetic/home", DOCKER_CONFIG="/synthetic/config",
+                COMPOSE_FILE="unrelated", HAA_APP_KEY="unrelated",
+            ):
+                self.assertEqual(compose("synthetic").returncode, 0)
 
     def test_single_private_installation_requires_key(self):
         self.assertNotEqual(compose("").returncode, 0)
