@@ -106,8 +106,11 @@ class Trial(unittest.TestCase):
         origin = "https://trial.invalid"
         with self.start("alpha", "--protected-origin", origin) as (backend, guide):
             self.assertIn(origin, guide)
+            self.assertIn(f"./trial start alpha --protected-origin {origin} --model fixed", guide)
+            self.assertIn(f"./trial reset alpha then ./trial start alpha --protected-origin {origin} for Sunset", guide)
             cookies = self.get(backend, {"Host": "trial.invalid"})[1].get_all("Set-Cookie")
             self.assertTrue(all("secure" in cookie.lower() for cookie in cookies))
         with self.start("alpha") as (url, guide):
             self.assertNotIn(origin, guide)
+            self.assertNotIn("--protected-origin", guide)
             self.assertFalse(any("secure" in cookie.lower() for cookie in self.get(url)[1].get_all("Set-Cookie")))

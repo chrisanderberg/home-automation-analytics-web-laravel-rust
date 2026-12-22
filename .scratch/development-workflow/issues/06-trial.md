@@ -55,3 +55,10 @@ stop_server helper. Browser checks and setup retain a three-second
 timeout and trials retain five seconds. Setup remains standalone.
 ./verify full passed including Chromium and 33 tooling tests.
 Fresh reviews pending.
+
+Standards and Spec reviews cleared 1c94ab8. CodeRabbit reported one
+minor finding. The printed restart commands dropped the protected
+origin. The focused proxy test failed on the missing option and passed
+after both commands began sharing a shell-quoted restart command.
+A separate local launch still omits the option. ./verify full passed
+including Chromium and 33 tooling tests. Fresh reviews pending.

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shlex
 import shutil
 import signal
 import subprocess
@@ -72,9 +73,10 @@ def start(root, name, model, origin):
             selection.write_text(model)
             route = f"Use an authenticated proxy at {origin}." if origin else "Open the page."
             alternate = "fixed" if model == "sunset" else "sunset"
+            restart = shlex.join(["./trial", "start", name] + (["--protected-origin", origin] if origin else []))
             print(f"{url} {route} Expect {banner}. Stop with Ctrl+C. "
-                  f"Run ./trial start {name} --model {alternate} to see {MODELS[alternate]}. "
-                  f"After stopping, run ./trial reset {name} then ./trial start {name} for Sunset.",
+                  f"Run {restart} --model {alternate} to see {MODELS[alternate]}. "
+                  f"After stopping, run ./trial reset {name} then {restart} for Sunset.",
                   flush=True)
             sys.exit(f"Trial stopped with status {server.wait()}")
         finally:
