@@ -1,0 +1,11 @@
+#!/bin/bash
+set -e
+
+# Only accept the canonical base64 representation of a 32-byte key.
+if [[ ! $APP_KEY =~ ^base64:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$ ]]; then
+    echo "Invalid application key. Check HAA_APP_KEY in .env.production." >&2
+    exit 1
+fi
+
+./app migrate --force
+exec ./app

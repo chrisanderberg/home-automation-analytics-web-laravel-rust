@@ -1,0 +1,40 @@
+services:
+    app:
+        build: .
+        command: ['./docker-entrypoint']
+        user: '10001:10001'
+        environment:
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            RUST_LOG: 'off'
+            OTEL_SDK_DISABLED: 'true'
+            APP_KEY: ${HAA_APP_KEY:?Set HAA_APP_KEY in .env.production}
+            APP_URL: http://127.0.0.1:8000
+            SERVER_HOST: 0.0.0.0
+            SERVER_PORT: '8000'
+            DB_CONNECTION: sqlite
+            DATABASE_URL: sqlite://storage/app/database.sqlite?mode=rwc
+            SESSION_DRIVER: database
+            CACHE_STORE: database
+            QUEUE_CONNECTION: database
+        ports:
+            - '127.0.0.1:8000:8000'
+        volumes:
+            - data:/app/storage/app
+        healthcheck:
+            test:
+                - CMD
+                - /bin/bash
+                - -ec
+                - |
+                    exec 3<>/dev/tcp/127.0.0.1/$$SERVER_PORT
+                    printf 'GET /up HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+                    read -r protocol status rest <&3
+                    test "$$status" = 200
+            interval: 30s
+            timeout: 5s
+            start_period: 30s
+            start_interval: 2s
+        stop_grace_period: 30s
+volumes:
+    data:
