@@ -120,6 +120,10 @@ class Development(unittest.TestCase):
         again = self.launch(root)
         self.assertEqual(self.ready(again), urls)
         self.stop(again)
+        saved = root / "storage/app/dev.ports"
+        previous = root / "previous"
+        previous.hardlink_to(saved)
+        original = previous.read_text()
         with socket.socket() as occupied:
             occupied.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             web = urlsplit(urls[0])
@@ -128,6 +132,8 @@ class Development(unittest.TestCase):
             app, vite = self.ready(self.launch(root))
             self.assertNotEqual(app, urls[0])
             self.assertEqual(vite, urls[1])
+            self.assertEqual(previous.read_text(), original)
+            self.assertNotEqual(saved.read_text(), original)
             self.assertIn(vite, self.get(app)[0])
 
     def test_vite_does_not_serve_private_storage(self):
@@ -162,3 +168,34 @@ class Development(unittest.TestCase):
             self.assertEqual(database.read_bytes(), before)
             self.ready(self.launch(root))
             self.assertEqual(database.read_bytes(), before)
+
+    def test_startup_collision_retries_then_stops_after_three_attempts(self):
+        for failures in (1, 3):
+            with self.subTest(failures=failures):
+                root = self.checkout()
+                (root / test_setup.APP).write_text(f"""#!/bin/sh
+if [ "$1" = serve ]; then
+    echo "$5" >> attempts
+    if [ "$(wc -l < attempts)" -le {failures} ]; then
+        python3 -c 'import socket,sys,time
+s = socket.socket()
+s.bind((sys.argv[1], int(sys.argv[2])))
+s.listen()
+open("bound", "w").close()
+time.sleep(10)' "$3" "$5" &
+        while ! [ -f bound ]; do sleep 0.01; done
+        rm bound
+        exit 1
+    fi
+fi
+exec ./app "$@"
+""")
+                process = self.launch(root)
+                if failures == 1:
+                    app, vite = self.ready(process)
+                    self.assertIn(vite, self.get(app)[0])
+                else:
+                    self.assertNotEqual(process.wait(timeout=10), 0)
+                attempts = (root / "attempts").read_text().splitlines()
+                self.assertEqual(len(attempts), min(failures + 1, 3))
+                self.assertEqual(len(set(attempts)), len(attempts))

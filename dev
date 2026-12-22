@@ -2,6 +2,7 @@
 """Run local Laravel, queue and Vite processes until interrupted."""
 
 import argparse
+import errno
 import fcntl
 import hashlib
 from contextlib import ExitStack
@@ -13,7 +14,15 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
+
+
+def check_available(host, number):
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind((host, number))
+        probe.listen()
 
 
 def port(host, preferred, leases):
@@ -23,10 +32,7 @@ def port(host, preferred, leases):
         try:
             lease.bind(("127.0.0.1", number))
             number = lease.getsockname()[1]
-            with socket.socket() as probe:
-                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                probe.bind((host, number))
-                probe.listen()
+            check_available(host, number)
             leases.enter_context(lease)
             return number
         except OSError:
@@ -62,6 +68,18 @@ def serve(app, leases):
     except (FileNotFoundError, ValueError):
         ports = [0, 0]
     web, vite = (port(host, number, leases) for number in ports)
+    for attempt in range(3):
+        collision = run_servers(app, host, web, vite, saved)
+        if attempt == 2:
+            break
+        if collision == web:
+            web = port(host, 0, leases)
+        else:
+            vite = port(host, 0, leases)
+    sys.exit("Port collision on three consecutive startup attempts.")
+
+
+def run_servers(app, host, web, vite, saved):
     url = f"http://{host}:{web}"
     os.environ.update(APP_URL=url, APP_DEBUG="true")
     children = []
@@ -79,14 +97,24 @@ def serve(app, leases):
         deadline = time.monotonic() + 30
         announced = False
         while True:
-            for child in children:
+            for child, number in zip(children, (vite, web, None), strict=True):
                 if child.poll() is not None:
+                    if not announced and number:
+                        try:
+                            check_available(host, number)
+                        except OSError as error:
+                            if error.errno == errno.EADDRINUSE:
+                                return number
+                            raise
                     sys.exit(f"{child.args[1]} stopped with status {child.returncode}")
             if not announced:
                 if time.monotonic() > deadline:
                     sys.exit("Development servers failed to start.")
                 if hot.exists() and ready(host, vite, "/@vite/client") and ready(host, web, "/"):
-                    saved.write_text(f"{web} {vite}\n")
+                    with tempfile.TemporaryDirectory(dir=saved.parent) as directory:
+                        temp = Path(directory) / saved.name
+                        temp.write_text(f"{web} {vite}\n")
+                        temp.replace(saved)
                     print(url, f"http://{host}:{vite}", flush=True)
                     announced = True
             time.sleep(0.1)
@@ -112,6 +140,7 @@ if __name__ == "__main__":
                       CARGO_BUILD_BUILD_DIR=str(Path.cwd() / "target"))
     if not Path(".env").is_file() or not Path("storage/app/database.sqlite").is_file():
         sys.exit("Run ./setup first.")
+    # Retain the open handle for the lifetime of the launcher to hold flock.
     lock = Path("storage/app/dev.lock").open("a")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

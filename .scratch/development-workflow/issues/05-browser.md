@@ -11,6 +11,7 @@ Status: resolved
 - [x] Force a failure and verify cleanup and useful private diagnostics without secrets or request payloads.
 
 ## Comments
+
 - Claimed on workflow/05 at 62708ab after 02 and 03 resolved. Verify the public CLI for exit status and cleanup and the running app in Chromium for visible keyboard and viewport behavior.
 
 Setup now installs locked Playwright and the matching Chromium headless

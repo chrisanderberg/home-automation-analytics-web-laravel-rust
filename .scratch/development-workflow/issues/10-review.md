@@ -54,3 +54,22 @@ and mobile Chromium and 38 tooling tests. npm reported one moderate
 vulnerability during setup. ./review start retained base 3e58908 and
 recorded target f9b6ae7. Fresh independent reviews and live CodeRabbit
 remain pending with the coordinator.
+
+Standards and Spec reported zero findings at 3eeb93c. Live CodeRabbit
+blocked approval with 11 findings. The original base remains 3e58908.
+Focused tests reproduced a lost startup port race, in-place port file
+writes and private Cargo diagnostics in browser failure output. All
+passed after bounded retries, atomic replacement and sanitized errors.
+Every simulated rejection now starts with a verified approval and
+passes the revocation check. Setup already preceded lock creation.
+Documented the handle lifetime, clarified that reviewer warnings block
+approval and corrected Markdown headings.
+
+Open dependency follow-up for the workflow coordinator. npm audit
+reported moderate [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)
+in semver 7.8.5 via nodemon 3.1.11. Evaluate a separate lockfile
+update to 7.8.6 or later and repeat npm audit and full verification.
+No dependency changes in this correction.
+
+./verify full passed, including both Chromium viewports and 40 tooling
+tests. Fresh independent reviews and live CodeRabbit remain pending.

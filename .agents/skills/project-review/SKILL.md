@@ -3,6 +3,8 @@ name: project-review
 description: Review a committed ticket, standalone change or assembled feature before integration using independent code-review agents and CodeRabbit.
 ---
 
+# Project review
+
 Work locally from a clean worktree root on a dedicated branch. Run full
 verification first. Identify the original starting SHA from the tracker,
 the destination branch and the approved spec and ticket. Use one branch
@@ -18,7 +20,8 @@ per scope. Keep the original base even after merging an advancing target.
    Start Standards and Spec reviewers concurrently in fresh independent
    contexts. Give each the worktree, exact commits and relevant pinned
    guidance. Include every ticket for an assembled feature. Require both
-   reports, no warnings and explicit zero findings on each axis. Keep raw
+   reports and explicit zero findings on each axis. Treat any reviewer
+   warning as a blocking result. Keep raw
    reports private outside version control.
 3. Only after those passes, attest to both by supplying the exact full
    candidate SHA twice. Pass `--synthetic` to confirm the complete range

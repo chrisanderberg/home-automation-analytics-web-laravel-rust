@@ -17,7 +17,7 @@ from application import ROOT, build_artifact
 
 @contextmanager
 def application():
-    app = build_artifact()["executable"]
+    app = build_artifact(stderr=subprocess.DEVNULL)["executable"]
     host = "127.0.0.1"
     with socket.socket() as sock:
         sock.bind((host, 0))
@@ -67,9 +67,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name", choices=["welcome"], nargs="?", default="welcome")
     args = parser.parse_args()
-    if supplied := os.environ.get("BROWSER_TEST_URL"):
-        sys.exit(journey(supplied))
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    with application() as url:
-        result = journey(url)
-    sys.exit(result)
+    try:
+        if supplied := os.environ.get("BROWSER_TEST_URL"):
+            sys.exit(journey(supplied))
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+        with application() as url:
+            result = journey(url)
+        sys.exit(result)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, RuntimeError):
+        sys.exit("Browser runner failed to prepare or run the journey")

@@ -106,15 +106,21 @@ class ReviewTest(unittest.TestCase):
 
     def test_ambiguous_or_failed_reviews_revoke_approval(self):
         self.call("./review", "start", *self.scope)
-        self.simulate()
-        self.approve()
+
+        def establish_approval():
+            self.simulate()
+            self.approve()
+            self.call("./review", "check", *self.scope)
+
         for change in [dict(findings=1), dict(findings=False), dict(warning="partial"),
                        dict(status="incomplete"), dict(outcome="quota"), dict(reviewedFiles=[]),
                        dict(message="Warning"), dict(gate={"status": "failed"})]:
+            establish_approval()
             self.simulate(**change)
             self.approve(ok=False)
             self.call("./review", "check", *self.scope, ok=False)
         for script in ["exit 1", "echo malformed", "echo warning >&2", "echo '{}'", "true"]:
+            establish_approval()
             (self.home / "coderabbit").write_text(f"#!/bin/sh\n{script}\n")
             self.approve(ok=False)
             self.call("./review", "check", *self.scope, ok=False)

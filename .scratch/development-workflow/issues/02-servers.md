@@ -12,6 +12,7 @@ Status: resolved
 - [x] Bind to loopback by default and verify that starting development never exposes a trial.
 
 ## Comments
+
 Claimed by workflow/02 at bac876d.
 
 Implemented `./dev` and documented Linux usage in docs/dev.md. The launcher

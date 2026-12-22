@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -52,3 +53,17 @@ class Browser(unittest.TestCase):
             self.assertEqual(list(scratch.iterdir()), [])
             with self.assertRaises(ConnectionRefusedError):
                 socket.create_connection(("127.0.0.1", int(url.rstrip("/").split(":")[-1])), 1)
+
+    def test_preparation_failure_keeps_cargo_diagnostics_private(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cargo = Path(directory) / "cargo"
+            cargo.write_text("#!/bin/sh\necho 'Synthetic private marker' >&2\nexit 1\n")
+            cargo.chmod(0o755)
+            result = subprocess.run(
+                [sys.executable, "-B", "tests/tooling/browser.py"], cwd=ROOT,
+                env=dict(PATH=directory), text=True, capture_output=True, timeout=10,
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Synthetic", result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("Browser", result.stderr)
