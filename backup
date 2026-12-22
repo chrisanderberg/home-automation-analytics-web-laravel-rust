@@ -48,6 +48,11 @@ def main():
             if archive.namelist() != ["database.sqlite"] or archive.testzip():
                 raise SystemExit("Backup verification failed")
         os.link(temporary, args.archive)
+        parent = os.open(args.archive.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(parent)
+        finally:
+            os.close(parent)
 
 
 if __name__ == "__main__":

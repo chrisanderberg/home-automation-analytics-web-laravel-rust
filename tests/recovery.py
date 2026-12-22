@@ -32,7 +32,7 @@ class Recovery(unittest.TestCase):
     def command(self, *args, success=True):
         result = subprocess.run(args, cwd=ROOT, env=self.env, capture_output=True)
         self.assertEqual(result.returncode == 0, success, result.stderr[-500:])
-        return result.stdout
+        return result.stdout if success else result.stderr
 
     def sql(self, query):
         return self.command(
@@ -90,6 +90,7 @@ class Recovery(unittest.TestCase):
 
     def test_running_application_excludes_maintenance(self):
         self.command("./backup", self.project, self.archive)
+        self.sql("UPDATE synthetic SET label='fixed'")
         container = self.command(*self.compose, "run", "-d", "--no-deps", "app").strip().decode()
         self.addCleanup(self.command, "docker", "rm", "-f", container)
         for _ in range(30):
@@ -98,8 +99,14 @@ class Recovery(unittest.TestCase):
             time.sleep(0.5)
         else:
             self.fail("Application failed to become healthy")
-        self.command("./backup", self.project, self.root / "busy.zip", success=False)
-        self.command("./restore", self.project, self.archive, "--replace", success=False)
+        busy = self.root / "busy.zip"
+        for command in [("./backup", self.project, busy),
+                        ("./restore", self.project, self.archive, "--replace")]:
+            with self.subTest(command=command[0]):
+                error = self.command(*command, success=False)
+                self.assertIn(b"Stop the application and any maintenance first", error)
+                self.assertFalse(busy.exists())
+                self.assertEqual(self.sql("SELECT * FROM synthetic"), b"[('fixed',)]\n")
 
 
 if __name__ == "__main__":

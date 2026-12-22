@@ -35,3 +35,14 @@ successfully, including both Chromium viewports and 36 tooling tests.
 All four disposable Docker tests in python3 -B tests/recovery.py passed
 against the rebuilt image. All five python3 -B tests/deployment.py probes
 also passed. Fresh reviews and integration remain pending.
+
+Standards and Spec reviews of 4132f61 returned zero findings. CodeRabbit
+blocked on two minor findings. A syscall trace of the synthetic snapshot
+test confirmed the missing directory sync. The corrected trace showed
+file fsync, successful link, destination directory fsync and overwrite
+refusal on retry. Both strengthened busy checks initially failed because
+the helper discarded stderr. They now verify the lock message, absence
+of a new archive and retention of a changed live row after each refusal.
+Passed ./verify full (36 tooling tests and both browser viewports), all
+four disposable recovery tests under strace and five deployment probes.
+Fresh reviews and integration remain pending.
