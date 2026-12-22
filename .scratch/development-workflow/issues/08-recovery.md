@@ -11,3 +11,19 @@ Status: claimed
 - [ ] Require explicit confirmation before replacing production data. Coordinate writes and retain a recovery path on failure.
 
 ## Comments
+
+Claimed on workflow/08 at f16bd11. Tested the operator commands against
+isolated Compose projects using generated keys and synthetic records.
+Initial failures showed missing commands, missing replacement support,
+maintenance allowed during service and acceptance of an unrelated database.
+The commands now verify SQLite and ZIP integrity, lock the volume with the
+entrypoint and preserve a checked previous snapshot before confirmed
+replacement. Documented key retention, upgrades and offline recovery.
+
+Passed ./setup --parallel, ./verify full (including both Chromium viewports
+and 30 tooling tests), python3 -B tests/deployment.py (five probes) and
+python3 tests/recovery.py (four Docker tests). Verified private output and
+overwrite refusal, fresh-volume recovery, rejection of damaged archives
+and missing migration history, explicit replacement and rollback contents
+with WAL enabled, and exclusion while serving. Only disposable projects
+were used. Independent reviews, CodeRabbit and integration remain pending.

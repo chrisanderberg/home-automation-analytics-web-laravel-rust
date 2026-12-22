@@ -102,6 +102,69 @@ after `./setup` to exercise the resolved configuration, migration failure,
 health and privacy against a native build with disposable SQLite storage.
 These checks do not require daemon access or touch the installation.
 
+### Back up before upgrading
+
+Use Python 3 and the same local Docker daemon and Compose project name
+(`haa` here). Stop traffic and all writers, including any manual SQLite
+tools. The entrypoint and maintenance commands lock the volume exclusively.
+Keep the current release and store a separate protected copy of
+`.env.production` off the host. The archive excludes the application key.
+Without that same key, encrypted state can become unreadable.
+
+Run each step only after the previous one succeeds.
+
+```sh
+docker compose -p haa --env-file .env.production stop
+mkdir -p "$HOME/haa-backups"
+./backup haa "$HOME/haa-backups/before-upgrade.zip"
+```
+
+Choose a new filename each time. A disposable, network-disabled
+`python:3.13-slim-bookworm` container uses SQLite's backup API and checks
+database integrity. The host verifies the ZIP checksum before publishing
+a private file. Allow space for several database copies. The ZIP contains
+the whole database including sessions and is unencrypted. Protect it like
+the live volume, keep an encrypted off-host copy and keep it out of Git.
+Only restore trusted archives from this installation.
+
+Switch to the new release, then run the launch command above and verify
+health and expected data before reopening traffic. If an upgrade fails,
+stop the application, switch back to the saved release and restore the
+pre-upgrade archive. Restoring discards changes made after that snapshot.
+
+### Recover a stopped installation
+
+For a new Docker host, restore the original key file with private permissions
+and create the volume before starting the application.
+
+```sh
+unset HAA_APP_KEY
+docker compose -p haa --env-file .env.production create --build app
+./restore haa "$HOME/haa-backups/before-upgrade.zip"
+```
+
+For an existing database, check the project name and archive, then confirm
+replacement explicitly after stopping the app.
+
+```sh
+docker compose -p haa --env-file .env.production stop
+./restore haa "$HOME/haa-backups/before-upgrade.zip" --replace
+```
+
+Restore checks the archive, migration table and SQLite integrity before
+atomic replacement. It prints the path of a verified snapshot of the
+previous database retained on the volume. To recover that copy, substitute
+its printed filename in
+`docker compose -p haa --env-file .env.production cp app:/app/storage/app/previous-EXAMPLE.zip "$HOME/haa-backups/"`
+and use that archive with the stopped restore procedure. If the existing
+database cannot be backed up or SQLite sidecars remain, preserve the entire
+volume and recover into a fresh project using a new name consistently.
+After successful recovery run the launch command, check health and verify
+the expected data before resuming writes.
+
+Developers can run `python3 -B tests/recovery.py` with Docker daemon access
+to exercise disposable Compose volumes and synthetic records.
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 ## About Laravel
