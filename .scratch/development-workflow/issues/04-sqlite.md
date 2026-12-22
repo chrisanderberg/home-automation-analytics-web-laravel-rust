@@ -4,7 +4,7 @@
 
 Blocked by: 01
 
-Status: claimed
+Status: resolved
 
 - [x] Retain isolated in-memory HTTP tests and provide disposable file-backed databases for independent connections.
 - [x] Test migrations, rollback, competing writers and reopen after restart using deterministic synthetic records.
@@ -41,3 +41,13 @@ b412b5c. Merged feature tip 3e58908 into workflow/04 at a13237a.
 The development SQLite file list and digest still matched the original
 snapshot. Chromium remains unavailable until ticket 05. Fresh reviews
 are pending on the updated candidate.
+
+Integrated b32a6abbc2a1b5cd6c5edcb0e62bfebbeac71274 into
+feature/development-workflow by fast-forward from 3e58908. All three
+criteria verified, including isolated HTTP and file-backed tests,
+migration, rollback, contention, restart and parallel cleanup with
+unchanged development state. ./verify full passed all available checks
+including 18 tooling tests. Independent Standards and Spec reviews each
+returned zero findings on the integrated candidate. CodeRabbit completed
+with zero findings and passed at the info threshold. Chromium, independent
+local CI and project review enforcement await later bootstrap tickets.
