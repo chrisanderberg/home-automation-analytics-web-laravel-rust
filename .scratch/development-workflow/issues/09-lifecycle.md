@@ -4,11 +4,11 @@
 
 Blocked by: 05, 07, 08
 
-Status: claimed
+Status: resolved
 
-- [ ] Build cleanly, start, check migrations and health, then run a representative Chromium journey.
-- [ ] Replace the container and verify persisted state, backup and restoration. Include synthetic evidence submission when available.
-- [ ] Check logs and diagnostics for synthetic disclosure markers, verify production defaults and clean up on failure and success.
+- [x] Build cleanly, start, check migrations and health, then run a representative Chromium journey.
+- [x] Replace the container and verify persisted state, backup and restoration. Include synthetic evidence submission when available.
+- [x] Check logs and diagnostics for synthetic disclosure markers, verify production defaults and clean up on failure and success.
 
 ## Comments
 
@@ -73,3 +73,14 @@ their 60-second timeout.
 ./verify docker passed three lifecycle and privacy tests, five deployment
 probes and six connection and recovery tests. Fresh reviews and
 integration remain pending.
+
+Integrated 30567d799b77c972dc035f58a3cb30781d5c11a4 into
+feature/development-workflow by fast-forward from 7598bca. Independent
+Standards and Spec reviews each reported zero findings. CodeRabbit passed
+at the info threshold with zero findings. ./verify full passed both
+Chromium viewports and 39 tooling tests. ./verify docker passed three
+lifecycle and privacy tests, five deployment probes and six connection
+and recovery tests. Verified clean builds, migrations, health, Chromium,
+production defaults, privacy, persistence across replacement, backup and
+fresh-volume recovery using synthetic SQLite data. Verified cleanup on
+success and failure.
