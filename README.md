@@ -48,9 +48,8 @@ built application and assets.
 Focused runs filter test names and fail if no tests match. Fast Rust checks
 formatting, strict Clippy and Rust tests. Fast frontend runs TypeScript and
 Vite Plus checks. Omit the suite to run all fast checks including tooling.
-Full verification also builds production assets and reports the missing
-Chromium suite until ticket 05 adds browser tests. Verification stops at the
-first failed check and names it for reruns.
+Full verification also builds production assets and runs the [Chromium journey](docs/browser.md).
+Verification stops at the first failed check and names it for reruns.
 
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
