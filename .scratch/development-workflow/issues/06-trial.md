@@ -78,3 +78,12 @@ or timeout and troubleshooting hint. Child output is discarded and
 exception details stay private. Key generation and migration each have
 a 30-second timeout. ./verify full passed including Chromium and 34
 tooling tests. Fresh reviews pending. CodeRabbit quota exhausted.
+
+Both independent reviews cleared 423a6c6. CodeRabbit returned an
+incomplete gate with one unverified concern. Laravel Rust 0.4.0
+KeyGenerate writes .env with std::fs::write without rollback. A real
+CLI test starting with an empty trial .env failed after a 15-second
+HTTP readiness timeout. Trials now share setup's missing or blank key
+check. The same test passed for HTTP startup and an unchanged key on
+restart. Nonempty keys are never forcibly replaced. ./verify full
+passed including Chromium and 35 tooling tests. Fresh reviews pending.

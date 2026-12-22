@@ -70,7 +70,7 @@ def start(root, name, model, origin):
             if destination.exists():
                 shutil.rmtree(destination)
             shutil.copytree(folder, destination)
-        stages = ["migrate"] if (root / ".env").exists() else ["key:generate", "migrate"]
+        stages = ["key:generate", "migrate"] if setup["needs_app_key"](root / ".env") else ["migrate"]
         try:
             for stage in stages:
                 result = subprocess.run([app, stage], timeout=30, **options)

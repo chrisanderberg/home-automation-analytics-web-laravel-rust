@@ -84,6 +84,18 @@ exit 0
                 self.assertIn("storage/app/trials/alpha", result.stderr)
                 self.assertIn(hint, result.stderr)
 
+    def test_retry_after_interrupted_key_generation_preserves_the_new_key(self):
+        env = self.root / "storage/app/trials/alpha/.env"
+        env.parent.mkdir(parents=True)
+        env.touch()
+        with self.start("alpha") as (url, _):
+            self.get(url)
+            generated = env.read_bytes()
+            self.assertTrue(generated.startswith(b"APP_KEY=base64:"))
+        with self.start("alpha") as (url, _):
+            self.get(url)
+            self.assertTrue(env.read_bytes() == generated)
+
     def test_restart_reset_and_retirement_are_scoped(self):
         development = self.root / "development.sqlite"
         development.touch()

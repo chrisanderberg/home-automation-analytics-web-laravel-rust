@@ -39,6 +39,12 @@ def configure_checkout():
     os.environ.pop("APP_KEY", None)
 
 
+def needs_app_key(env):
+    configured = env.read_text(encoding="utf-8-sig") if env.exists() else ""
+    key = re.search(r"(?m)^[ \t]*(?:export[ \t]+)?APP_KEY[ \t]*=(.*)$", configured)
+    return not key or key[1].strip() in ("", "''", '""') or key[1].lstrip().startswith("#")
+
+
 def build_app():
     output = subprocess.check_output(
         ["cargo", "build", "--locked", "--message-format=json-render-diagnostics"],
@@ -122,10 +128,7 @@ if __name__ == "__main__":
         os.umask(0o077)
         configure_checkout()
         Path("storage/app").mkdir(parents=True, exist_ok=True)
-        env = Path(".env")
-        configured = env.read_text(encoding="utf-8-sig") if env.exists() else ""
-        key = re.search(r"(?m)^[ \t]*(?:export[ \t]+)?APP_KEY[ \t]*=(.*)$", configured)
-        if not key or key[1].strip() in ("", "''", '""') or key[1].lstrip().startswith("#"):
+        if needs_app_key(Path(".env")):
             subprocess.run([app, "key:generate"], check=True)
         subprocess.run([app, "migrate"], check=True)
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
