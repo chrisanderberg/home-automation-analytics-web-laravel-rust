@@ -34,3 +34,12 @@ Verified removal of the temporary directory and absence of containers,
 volumes, networks and images labeled for that project. Normal teardown
 also succeeded. The test port override requires Compose 2.24.4 or later.
 Independent reviews, CodeRabbit and integration remain pending.
+
+Standards review of 2cc7aa9 reported zero findings. Spec review identified
+that Chromium ran before the migration assertion. A focused Docker run
+checking the order reproduced this failure. Moved the assertion directly
+after the health check on every launch. The focused run then confirmed
+migration history before Chromium on initial startup, replacement and
+restoration. ./verify full passed with both viewports and 39 tooling tests.
+./verify docker passed two lifecycle and privacy tests, five deployment
+probes and four recovery tests. Fresh reviews and integration remain pending.

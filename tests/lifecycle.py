@@ -28,7 +28,6 @@ class Lifecycle(Installation):
         print("Building deployment without cached layers", flush=True)
         self.command(*self.compose, "build", "--no-cache", "app")
         original = self.start()
-        self.assertEqual(self.sql("SELECT EXISTS(SELECT 1 FROM migrations)"), b"[(1,)]\n")
         self.sql("CREATE TABLE synthetic (label TEXT)")
         self.sql("INSERT INTO synthetic VALUES ('synthetic_sunset')")
         self.stop_and_check_logs(original)
@@ -54,6 +53,7 @@ class Lifecycle(Installation):
         container = self.command(*self.compose, "ps", "-q", "app").decode().strip()
         self.assertEqual(self.command("docker", "inspect", "-f", "{{.State.Health.Status}}",
                                       container).strip(), b"healthy")
+        self.assertEqual(self.sql("SELECT EXISTS(SELECT 1 FROM migrations)"), b"[(1,)]\n")
         self.command("docker", "exec", container, "sh", "-ec", """
             test "$(id -u)" -ne 0
             test "$APP_ENV" = production
