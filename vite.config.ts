@@ -4,6 +4,9 @@ import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
+const root = import.meta.dirname.replace(/[\\*?[\]{}()!+@|]/g, '\\$&');
+const privateDirectories = ['storage', 'target'].map((name) => `${root}/**/${name}/**`);
+
 export default defineConfig(({ isSsrBuild }) => ({
     lint: {
         ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**'],
@@ -36,10 +39,9 @@ export default defineConfig(({ isSsrBuild }) => ({
                 '.npmrc',
                 '.yarnrc.yml',
                 '**/.git/**',
-                '**/storage/**',
-                '**/target/**',
+                ...privateDirectories,
             ],
         },
-        watch: { ignored: ['**/storage/**', '**/target/**'] },
+        watch: { ignored: privateDirectories },
     },
 }));

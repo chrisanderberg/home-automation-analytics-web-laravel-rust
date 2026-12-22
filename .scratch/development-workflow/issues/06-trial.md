@@ -87,3 +87,9 @@ HTTP readiness timeout. Trials now share setup's missing or blank key
 check. The same test passed for HTTP startup and an unchanged key on
 restart. Nonempty keys are never forcibly replaced. ./verify full
 passed including Chromium and 35 tooling tests. Fresh reviews pending.
+
+Merged feature tip f16bd11 into workflow/06. The template retained the
+conditional synthetic banner and the removal of external fonts.
+./verify full passed including Chromium and 36 tooling tests. All five
+native deployment probes passed with python3 -B tests/deployment.py.
+Fresh independent reviews and CodeRabbit remain pending.

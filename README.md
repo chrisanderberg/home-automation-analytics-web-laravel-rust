@@ -51,6 +51,57 @@ Vite Plus checks. Omit the suite to run all fast checks including tooling.
 Full verification also builds production assets and runs the [Chromium journey](docs/browser.md).
 Verification stops at the first failed check and names it for reruns.
 
+## Private installation with Docker Compose
+
+Use a dedicated checkout, Docker Engine 28+, Compose v2.20.2+ and OpenSSL.
+Run these commands from the repository root. No native development setup
+is needed. Choose a stable Compose project name for this installation and
+keep using it so Compose finds the same volume.
+
+Generate the production key once. The subshell refuses to overwrite an
+existing file. Keep a secure copy separate from database backups. Anyone
+with Docker access can inspect the environment, so keep container details
+and rendered Compose configuration private.
+
+```sh
+(umask 077 && set -C && key=$(openssl rand -base64 32) &&
+    printf 'HAA_APP_KEY=base64:%s\n' "$key" > .env.production)
+```
+
+After successful key generation, launch the application. Unset any exported
+override so the file supplies the key.
+
+```sh
+unset HAA_APP_KEY
+docker compose -p haa --env-file .env.production up --build --wait
+docker compose -p haa --env-file .env.production ps
+```
+
+Open http://127.0.0.1:8000 on the Docker host. Compose builds the locked
+frontend and Rust server locally. Only the native server, views and static
+files ship in the runtime image. The container runs as UID and GID 10001,
+migrates before listening and exits on failure. The health check probes
+`/up`. Debug pages, application request logging and OpenTelemetry are disabled.
+Keep proxy access logging disabled too.
+
+Run exactly one instance per volume. The named `haa_data` volume stores
+`/app/storage/app/database.sqlite`. To stop, use
+`docker compose -p haa --env-file .env.production down`. Never add `-v`
+or prune this volume. Retain the same key and take a verified backup
+before upgrading. Forward migrations can change the database permanently.
+
+The application has no operator login. Keep the loopback binding and use
+an authenticated SSH tunnel for remote access, for example
+`ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 operator@private-host`, then
+open the same loopback URL on the client. Keep access limited to trusted
+operators. Any future external ingestion needs its own installation
+credential, separate from the application key.
+
+Developers with Compose installed can run `python3 -B tests/deployment.py`
+after `./setup` to exercise the resolved configuration, migration failure,
+health and privacy against a native build with disposable SQLite storage.
+These checks do not require daemon access or touch the installation.
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 ## About Laravel
