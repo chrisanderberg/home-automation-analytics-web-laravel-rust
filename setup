@@ -112,6 +112,7 @@ if __name__ == "__main__":
     os.environ["CARGO_BUILD_BUILD_DIR"] = str(Path.cwd() / "target")
     try:
         subprocess.run(["npm", "ci"], check=True)
+        subprocess.run(["npm", "run", "browser:install"], check=True)
         subprocess.run(["npm", "run", "build"], check=True)
         app = build_app()
         os.umask(0o077)

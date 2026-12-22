@@ -8,14 +8,18 @@ import shlex
 import subprocess
 import sys
 import unittest
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
 
 
-def run(command, require_tests=False):
+def run(command, require_tests=False, browser_url=None):
     name = shlex.join(command)
     print(f"Running {name}", flush=True)
     env = os.environ.copy()
+    env.pop("BROWSER_TEST_URL", None)
+    if browser_url:
+        env["BROWSER_TEST_URL"] = browser_url
     if command[0] == "cargo":
         env["CARGO_TARGET_DIR"] = str(ROOT / "target")
         env["CARGO_BUILD_BUILD_DIR"] = str(ROOT / "target")
@@ -47,12 +51,25 @@ def tooling(pattern=None):
         sys.exit("FAILED tooling tests")
 
 
+def browser_origin(value):
+    try:
+        url = urlsplit(value)
+        if (url.scheme in ("http", "https") and url.hostname and url.port != 0
+                and url.username is None and url.path in ("", "/")
+                and not url.query and not url.fragment):
+            return value
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("Supply an HTTP(S) origin without credentials, query or fragment")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
     focused = modes.add_parser("focused")
-    focused.add_argument("suite", choices=["rust", "tooling"])
+    focused.add_argument("suite", choices=["rust", "tooling", "browser"])
     focused.add_argument("pattern")
+    focused.add_argument("--url", type=browser_origin, help="run browser journey against a deployed synthetic app")
     fast = modes.add_parser("fast")
     suites = ["rust", "frontend", "tooling"]
     fast.add_argument("suite", nargs="?", choices=suites)
@@ -61,14 +78,20 @@ def main():
     if args.mode == "focused":
         if not args.pattern.strip() or args.pattern.startswith("-"):
             parser.error("Supply a test filter without a leading dash")
+        if args.suite == "browser":
+            if args.pattern != "welcome":
+                parser.error("Unknown browser journey. Available journey is welcome.")
+            if not args.url:
+                run(["npm", "run", "build"])
+            return run(["npm", "run", "browser", "--", args.pattern], browser_url=args.url)
+        if args.url:
+            parser.error("--url requires a browser journey")
         if args.suite == "tooling":
             return tooling(args.pattern)
         run(["cargo", "test", "--locked", args.pattern], require_tests=True)
         return
     full = args.mode == "full"
     selected = suites if full or not args.suite else [args.suite]
-    if full:
-        print("Chromium unavailable until ticket 05", file=sys.stderr)
     if "rust" in selected:
         run(["cargo", "fmt", "--check"])
         run(["cargo", "clippy", "--locked", "--all-targets", "--", "-D", "warnings"])
@@ -78,6 +101,7 @@ def main():
         run(["npm", "run", "check"])
     if full:
         run(["npm", "run", "build"])
+        run(["npm", "run", "browser"])
     if "tooling" in selected:
         tooling()
 

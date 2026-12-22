@@ -7,6 +7,8 @@
         "dev:queue": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run --quiet -- queue:work\"",
         "dev:vite": "vp dev",
         "build": "vp build",
+        "browser:install": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium --only-shell",
+        "browser": "python3 -B tests/tooling/browser.py",
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "tsc --noEmit",
@@ -31,6 +33,7 @@
         "concurrently": "^10.0.6",
         "laravel-vite-plugin": "^3.2.0",
         "nodemon": "3.1.11",
+        "playwright": "1.66.1",
         "vite-plus": "1.8.0"
     },
     "overrides": {
