@@ -6,10 +6,31 @@ Blocked by: 01
 
 Status: claimed
 
-- [ ] Allocate distinct application and Vite ports, display usable URLs and verify asset refresh in each instance.
-- [ ] Reuse available assignments after restart and recover from occupied ports and simultaneous launches.
-- [ ] Isolate cookies, keys, databases, logs, assets and queue workers. Stop one instance without interrupting another.
-- [ ] Bind to loopback by default and verify that starting development never exposes a trial.
+- [x] Allocate distinct application and Vite ports, display usable URLs and verify asset refresh in each instance.
+- [x] Reuse available assignments after restart and recover from occupied ports and simultaneous launches.
+- [x] Isolate cookies, keys, databases, logs, assets and queue workers. Stop one instance without interrupting another.
+- [x] Bind to loopback by default and verify that starting development never exposes a trial.
 
 ## Comments
 Claimed by workflow/02 at bac876d.
+
+Implemented `./dev` and documented Linux usage in docs/dev.md. The launcher
+builds once, runs Laravel, Vite and one queue worker per checkout and
+stops them together. Separate loopback addresses isolate Laravel's fixed
+XSRF cookie. Session names also differ. Setup owns the key and database.
+Development pins SQLite reads and writes, suppresses child output and
+reserves port numbers across checkouts. No trial or external bind option.
+
+Red then green through the CLI and HTTP boundary. The missing launcher
+failed the live asset test. The initial shared host failed concurrent
+isolation, and ephemeral allocations failed restart reuse. Vite served a
+synthetic private file until storage and target were denied. Inheriting a
+synthetic trial write URL prevented readiness until writes were pinned.
+Passing tests also exercise asset edits on both servers, CORS, an occupied
+port and independent worker and server shutdown.
+
+Setup with --parallel passed at feature base bac876d. All 12 tooling tests,
+Rust formatting, strict locked Clippy, locked Rust tests, frontend type
+checking, lint and formatting checks and production build passed. Chromium,
+independent local CI and project review enforcement remain later bootstrap
+tickets. Independent and CodeRabbit reviews pending coordinator action.
