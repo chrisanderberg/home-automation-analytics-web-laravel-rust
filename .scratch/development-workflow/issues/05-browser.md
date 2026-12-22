@@ -4,7 +4,7 @@
 
 Blocked by: 02, 03
 
-Status: claimed
+Status: resolved
 
 - [x] Use isolated synthetic state and exercise desktop and mobile viewports, keyboard access and visible results.
 - [x] Run one journey on demand and include the suite in full verification. Support a supplied application URL for deployment checks.
@@ -41,3 +41,13 @@ Both CLI tests now share run_welcome(url, **env), with the synthetic
 environment overrides confined to the forced failure case. ./verify full
 passed again, including Chromium and all 29 tooling tests. Spec review
 was interrupted. Fresh Standards and Spec reviews remain pending.
+
+Integrated 7de57ecc819710fbbfd07fff122ac553621ff459 into
+feature/development-workflow by fast-forward from 62708ab. All three
+criteria verified, including desktop and mobile keyboard navigation,
+focused and full runs, supplied URL support and cleanup with private
+diagnostics after forced failure. ./verify full passed including Chromium
+and 29 tooling tests. Independent Standards and Spec reviews each returned
+zero findings on the integrated candidate. CodeRabbit completed with zero
+findings and passed at the info threshold. Independent local CI and project
+review enforcement await later bootstrap tickets.
