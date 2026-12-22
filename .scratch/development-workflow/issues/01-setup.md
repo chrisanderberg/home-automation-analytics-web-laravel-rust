@@ -43,3 +43,10 @@ parallel setup now ignores that inherited variable for the command.
 Documented precedence for later builds. The regression passed with six
 and two jobs in parallel, three inherited in solo and the measured Cargo
 default in clean solo mode. Setup and all README checks passed again.
+
+Standards and Spec reviews of 6f77bc6 returned zero findings. CodeRabbit
+was incomplete because repository context was unavailable. Its executable
+path finding reproduced with a native CARGO_BUILD_TARGET in the small Cargo
+fixture. Setup and tooling now use Cargo's JSON compiler-artifact executable.
+The fixture ran the target-specific binary and observed its expected exit.
+Setup and all README checks passed. Repeat review and integration pending.

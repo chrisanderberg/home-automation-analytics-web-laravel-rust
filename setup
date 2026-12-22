@@ -2,6 +2,7 @@
 """Prepare a local development checkout."""
 
 import argparse
+import json
 from http.client import HTTPConnection
 import signal
 import socket
@@ -27,6 +28,20 @@ def prerequisites():
             if tool == "npm" or (version[0] == 24 if tool == "node" else version >= (1, 99)):
                 continue
         sys.exit(f"Unsupported {tool} version. Install {requirement}.")
+
+
+def build_app():
+    output = subprocess.check_output(
+        ["cargo", "build", "--locked", "--message-format=json-render-diagnostics"],
+        text=True,
+    )
+    for line in output.splitlines():
+        message = json.loads(line)
+        if (message["reason"] == "compiler-artifact"
+                and message["target"]["name"] == "laravel-rust-skeleton"
+                and message.get("executable")):
+            return Path(message["executable"])
+    sys.exit("Cargo did not report the application executable.")
 
 
 def smoke_test(app):
@@ -88,8 +103,7 @@ if __name__ == "__main__":
     try:
         subprocess.run(["npm", "ci"], check=True)
         subprocess.run(["npm", "run", "build"], check=True)
-        subprocess.run(["cargo", "build", "--locked"], check=True)
-        app = Path("target/debug/laravel-rust-skeleton")
+        app = build_app()
         os.umask(0o077)
         os.environ.update(
             APP_ENV="local", DB_CONNECTION="sqlite",

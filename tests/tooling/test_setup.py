@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import shutil
@@ -8,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = Path("target/debug/laravel-rust-skeleton")
+APP = Path("target/fixture/app")
 
 
 class Setup(unittest.TestCase):
@@ -51,8 +52,10 @@ esac
         self.assertFalse((self.root / "continued").exists())
 
     def test_parallel_and_solo_cargo_settings(self):
+        rust = subprocess.check_output(["rustc", "-vV"], text=True)
+        host = next(line.removeprefix("host: ") for line in rust.splitlines() if line.startswith("host: "))
         inherited = self.root / "shared"
-        overrides = patch.dict(os.environ, CARGO_TARGET_DIR=str(inherited / "target"),
+        overrides = patch.dict(os.environ, CARGO_BUILD_TARGET=host, CARGO_TARGET_DIR=str(inherited / "target"),
                                CARGO_BUILD_BUILD_DIR=str(inherited / "build"))
         overrides.start()
         self.addCleanup(overrides.stop)
@@ -89,21 +92,33 @@ fn main() {
             shutil.rmtree(self.root / "target")
             jobs.unlink()
             result = self.run_setup(*args)
-            self.assertTrue((self.root / APP).exists(), result.stderr)
+            self.assertEqual(result.returncode, 17, result.stderr)
             self.assertEqual(jobs.read_text(), expected)
         self.assertFalse(inherited.exists())
 
     def built_checkout(self):
         self.command("npm", "echo 11.0.0")
+        target = str(ROOT / "target")
+        output = subprocess.check_output(
+            ["cargo", "build", "--locked", "--message-format=json-render-diagnostics"],
+            cwd=ROOT, text=True,
+            env=dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_BUILD_DIR=target),
+        )
+        artifact = next(
+            msg for msg in map(json.loads, output.splitlines())
+            if msg.get("executable") and msg["target"]["name"] == "laravel-rust-skeleton"
+        )
+        (self.root / APP).parent.mkdir(parents=True)
+        shutil.copy(artifact["executable"], self.root / APP)
+        artifact["executable"] = str(self.root / APP)
+        (self.root / "artifact.json").write_text(json.dumps(artifact))
         self.command("cargo", """
 case "$*" in
     --version) echo cargo 1.99.0 ;;
-    'build --locked') exit 0 ;;
+    'build --locked --message-format=json-render-diagnostics') cat artifact.json ;;
     *) exit 1 ;;
 esac
 """)
-        (self.root / APP).parent.mkdir(parents=True)
-        shutil.copy(ROOT / APP, self.root / APP)
         for folder in ("public/build", "resources/views"):
             shutil.copytree(ROOT / folder, self.root / folder)
 
