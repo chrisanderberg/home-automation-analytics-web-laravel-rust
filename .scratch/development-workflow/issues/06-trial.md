@@ -4,7 +4,7 @@
 
 Blocked by: 02, 04
 
-Status: claimed
+Status: resolved
 
 - [x] Start with deterministic examples and a visible synthetic indicator. Print a URL, walkthrough, expected outcomes and reset instructions.
 - [x] Preserve state across restarts and unrelated tests. Reset only the selected trial and confirm the original state returns.
@@ -93,3 +93,13 @@ conditional synthetic banner and the removal of external fonts.
 ./verify full passed including Chromium and 36 tooling tests. All five
 native deployment probes passed with python3 -B tests/deployment.py.
 Fresh independent reviews and CodeRabbit remain pending.
+
+Integrated 744306de3a43c2fc0b15719519005323bd414185 into
+feature/development-workflow by fast-forward from f16bd11. Verified all
+three criteria through the synthetic banner and walkthrough, persistence
+and reset in isolated trials, loopback binding, protected origin opt-in
+and retirement. External proxy authentication remains operator-managed.
+./verify full passed including Chromium and 36 tooling tests. All five
+native deployment probes passed. Independent Standards and Spec reviews
+each returned zero findings. CodeRabbit completed with zero findings
+and passed at the info threshold.
