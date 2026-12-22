@@ -97,7 +97,7 @@ def run_servers(app, host, web, vite, saved):
         deadline = time.monotonic() + 30
         announced = False
         while True:
-            for child, number in zip(children, (vite, web, None), strict=True):
+            for child, number in zip(children, (vite, web, None)):
                 if child.poll() is not None:
                     if not announced and number:
                         try:

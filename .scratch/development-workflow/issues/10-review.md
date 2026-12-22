@@ -73,3 +73,10 @@ No dependency changes in this correction.
 
 ./verify full passed, including both Chromium viewports and 40 tooling
 tests. Fresh independent reviews and live CodeRabbit remain pending.
+
+Compatibility review found two Python 3.10 APIs in fd54acb. Removed the
+strict zip keyword in dev and used os.link for the port test. Checked
+changed scripts and tooling against the Python 3.9 grammar and inspected
+API use. Python 3.9 was unavailable for runtime testing. ./verify full
+passed on Python 3.14 including both Chromium sizes and 40 tooling tests.
+Fresh independent reviews and live CodeRabbit remain pending.

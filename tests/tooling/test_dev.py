@@ -122,7 +122,7 @@ class Development(unittest.TestCase):
         self.stop(again)
         saved = root / "storage/app/dev.ports"
         previous = root / "previous"
-        previous.hardlink_to(saved)
+        os.link(saved, previous)
         original = previous.read_text()
         with socket.socket() as occupied:
             occupied.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
