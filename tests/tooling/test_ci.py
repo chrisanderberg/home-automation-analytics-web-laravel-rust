@@ -94,9 +94,12 @@ echo "checked $*"
         receipt = json.loads(self.ci("check"))
         self.assertEqual(receipt["commit"], self.git("rev-parse", "HEAD"))
         self.assertEqual(receipt["target_tip"], self.git("rev-parse", "feature/test"))
-        self.assertEqual(receipt["checks"], ["full"])
+        self.assertEqual(receipt["checks"], ["full", "docker"])
         switch.touch()
+        shadow = self.root / "json.py"
+        shadow.write_text("raise SystemExit(1)")
         self.ci("run", success=False)
+        shadow.unlink()
         self.ci("check", success=False)
 
     def test_ci_rejects_changed_scope_target_revision_and_driver(self):
@@ -122,3 +125,28 @@ echo "checked $*"
         self.ci("run", success=False)
         self.git("branch", "-f", "feature/test", "main")
         self.ci("check", success=False)
+
+    def test_ci_docker_files_are_readable_by_runtime_user(self):
+        self.script("docker-entrypoint", "exit 0")
+        views = self.root / "resources/views"
+        views.mkdir(parents=True)
+        (views / "example").touch()
+        self.script("verify", """
+test "$(stat -c %a docker-entrypoint)" = 755
+test "$(stat -c %a resources/views)" = 755
+test "$(stat -c %a resources/views/example)" = 644
+""")
+        self.commit()
+        self.ci("run")
+
+    def test_ci_shared_deployment_inputs_trigger_docker(self):
+        for name in ("verify", "setup", "tests/tooling/application.py",
+                     "tests/tooling/browser.py", "tests/browser.ts", ".cargo/config.toml"):
+            with self.subTest(name=name):
+                self.git("branch", "-f", "feature/test", "HEAD")
+                path = self.root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("a") as source:
+                    source.write("# synthetic change\n")
+                self.commit()
+                self.assertIn("checked docker", self.ci("run"))
