@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Report the result of a filtered gh run list for a published main revision."""
+
+import argparse
+import json
+import re
+import sys
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("sha")
+sha = parser.parse_args().sha
+if not re.fullmatch("[0-9a-f]{40}", sha):
+    parser.error("Supply the full published commit SHA.")
+try:
+    runs = json.load(sys.stdin)
+except ValueError:
+    parser.error(f"Invalid Actions response for main {sha}.")
+if not isinstance(runs, list) or len(runs) != 1 or not isinstance(runs[0], dict):
+    parser.error(f"Expected one CI push run for main {sha}.")
+run = runs[0]
+expected = dict(headSha=sha, headBranch="main", event="push", workflowName="CI")
+if any(run.get(key) != value for key, value in expected.items()):
+    parser.error(f"Run does not match CI push for main {sha}.")
+if run.get("status") != "completed" or not run.get("conclusion") or not run.get("url"):
+    parser.error(f"No completed CI result for main {sha} yet.")
+print(f"main {sha} CI {run['conclusion']} {run['url']}")
+sys.exit(0 if run["conclusion"] == "success" else 1)

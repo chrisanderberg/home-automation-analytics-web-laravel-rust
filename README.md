@@ -245,3 +245,48 @@ setup. Only success writes a replacement under the common Git directory
 in `haa-ci`. The check command validates that receipt against HEAD, scope,
 target branch and tip, and required checks. Run it before fast-forwarding.
 Review and integration separately require a clean working tree.
+
+## Publish and monitor main
+
+After operator acceptance where applicable and explicit authorization for
+this main merge, complete the local review, CI and integration gates. Keep
+intermediate branches local. From the clean main checkout, confirm that
+`origin` points to the intended repository and record the authorized SHA
+before pushing. Stop on any mismatch or failed command.
+
+```sh
+published=$(git rev-parse refs/heads/main)
+echo "$published"
+```
+
+Compare the full SHA with the authorized revision. Push only that revision
+and check that the remote main tip matches it. Never force a rejected push.
+
+```sh
+test "$(git rev-parse refs/heads/main)" = "$published" &&
+    git push origin "${published}:refs/heads/main" &&
+    git ls-remote --exit-code origin refs/heads/main
+```
+
+CI runs setup and full verification on fresh runners with synthetic data.
+Every main push also runs Docker verification. Reviews stay local. Using
+GitHub CLI authenticated for Actions read access, query the repository
+that received the push. Set `repo` to its owner and name.
+
+```sh
+repo=OWNER/REPOSITORY
+gh run list --repo "$repo" --workflow ci.yml --branch main --event push \
+    --commit "$published" --json headSha,headBranch,event,workflowName,status,conclusion,url |
+    ./hosted-report "$published"
+```
+
+Repeat the query every 30 seconds while waiting for the run to appear
+and finish. Exit 2 means unconfirmed. Investigate persistent absence,
+ambiguous results, mismatches or CLI errors before claiming verification.
+Exit 0 confirms success. Exit 1 reports an unsuccessful conclusion.
+Record the SHA, run URL and conclusion locally. On failure, promptly
+report these and the failed step to the operator. Inspect the run privately
+and reproduce the step locally against that revision with synthetic data.
+Keep logs and credentials out of reports. Leave main unchanged during
+investigation. Any corrective merge needs fresh verification and approval.
+Deployment requires separate authorization.
