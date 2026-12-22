@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
+from application import ROOT, build_artifact
+
 APP = Path("target/fixture/app")
 
 
@@ -98,17 +99,7 @@ fn main() {
 
     def built_checkout(self):
         self.command("npm", "echo 11.0.0")
-        target = str(ROOT / "target")
-        output = subprocess.check_output(
-            ["cargo", "build", "--locked", "--message-format=json-render-diagnostics"],
-            cwd=ROOT, text=True,
-            env=dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_BUILD_DIR=target),
-        )
-        artifact = next(
-            msg for msg in map(json.loads, output.splitlines())
-            if msg.get("executable") and "bin" in msg["target"]["kind"]
-            and Path(msg["manifest_path"]) == ROOT / "Cargo.toml"
-        )
+        artifact = build_artifact()
         (self.root / APP).parent.mkdir(parents=True)
         shutil.copy(artifact["executable"], self.root / APP)
         artifact["manifest_path"] = str(self.root / "Cargo.toml")
