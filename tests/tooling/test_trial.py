@@ -66,6 +66,24 @@ class Trial(unittest.TestCase):
         return subprocess.run(["./trial", *args], cwd=self.root, env=self.env,
                               text=True, capture_output=True, timeout=10)
 
+    def test_startup_failures_report_stage_without_child_output(self):
+        for stage, hint in (("key:generate", "permissions"), ("migrate", "SQLite"), ("serve", "port")):
+            with self.subTest(stage=stage):
+                (self.root / test_setup.APP).write_text(f"""#!/bin/sh
+echo synthetic-private-output
+echo synthetic-private-error >&2
+if [ "$1" = "{stage}" ]; then exit 42; fi
+exit 0
+""")
+                result = self.command("start", "alpha")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("synthetic-private", result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertIn(stage, result.stderr)
+                self.assertIn("status 42", result.stderr)
+                self.assertIn("storage/app/trials/alpha", result.stderr)
+                self.assertIn(hint, result.stderr)
+
     def test_restart_reset_and_retirement_are_scoped(self):
         development = self.root / "development.sqlite"
         development.touch()

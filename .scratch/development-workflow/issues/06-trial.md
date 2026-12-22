@@ -69,3 +69,12 @@ after reset. Reset now retains the validated preferred port and retirement
 still deletes it. The test passed with Sunset at the previous URL.
 ./verify full passed including Chromium and 33 tooling tests.
 Fresh reviews pending.
+
+Both local reviews cleared 43810d9. CodeRabbit found one minor issue
+with unhelpful startup errors. The CLI regression test failed for all
+three simulated child failures, then passed for key generation, migration
+and serving. Diagnostics give a relative trial directory, stage, status
+or timeout and troubleshooting hint. Child output is discarded and
+exception details stay private. Key generation and migration each have
+a 30-second timeout. ./verify full passed including Chromium and 34
+tooling tests. Fresh reviews pending. CodeRabbit quota exhausted.

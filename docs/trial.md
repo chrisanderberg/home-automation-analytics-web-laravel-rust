@@ -44,3 +44,10 @@ are denied before opening the HTTPS URL on the other device. The application
 still binds only to loopback and marks cookies Secure. Disable the proxy
 route before stopping the trial. Repeat the option and update the upstream
 on each restart. Without this option the launcher uses local HTTP.
+
+## Startup failures
+
+The launcher reports the failed step, trial directory and a suggested
+check on stderr. Key generation and migration each have a 30-second
+timeout. The server has 15 seconds to respond to the readiness check.
+The launcher discards child output, so no diagnostic log needs cleanup.

@@ -34,6 +34,15 @@ def preferred_port(root):
     return number if 1024 <= number <= 65535 else 0
 
 
+def trial_failure(root, stage, reason):
+    hint = {
+        "key:generate": "Check write permissions for the trial directory and .env.",
+        "migrate": "Check SQLite write access, database locks and free space.",
+        "serve": "Check loopback port availability and the configured host.",
+    }[stage]
+    sys.exit(f"Trial {stage} failed ({reason}) in {root.relative_to(Path.cwd())}. {hint}")
+
+
 def start(root, name, model, origin):
     os.environ.update(CARGO_TARGET_DIR=str(Path.cwd() / "target"),
                       CARGO_BUILD_BUILD_DIR=str(Path.cwd() / "target"))
@@ -61,16 +70,26 @@ def start(root, name, model, origin):
             if destination.exists():
                 shutil.rmtree(destination)
             shutil.copytree(folder, destination)
-        if not (root / ".env").exists():
-            subprocess.run([app, "key:generate"], check=True, **options)
-        subprocess.run([app, "migrate"], check=True, **options)
-        server = subprocess.Popen([app, "serve", "--host", host, "--port", str(port)], **options)
+        stages = ["migrate"] if (root / ".env").exists() else ["key:generate", "migrate"]
+        try:
+            for stage in stages:
+                result = subprocess.run([app, stage], timeout=30, **options)
+                if result.returncode:
+                    trial_failure(root, stage, f"exit status {result.returncode}")
+            stage = "serve"
+            server = subprocess.Popen([app, stage, "--host", host, "--port", str(port)], **options)
+        except subprocess.TimeoutExpired:
+            trial_failure(root, stage, "timeout after 30 seconds")
+        except OSError:
+            trial_failure(root, stage, "could not launch executable, rerun ./setup")
         try:
             deadline = time.monotonic() + 15
             headers = {"Host": origin.removeprefix("https://")} if origin else {}
             while not dev["ready"](host, port, "/", headers):
-                if server.poll() is not None or time.monotonic() > deadline:
-                    sys.exit("Trial failed to start.")
+                if server.poll() is not None:
+                    trial_failure(root, "serve", f"exit status {server.returncode}")
+                if time.monotonic() > deadline:
+                    trial_failure(root, "serve", "HTTP readiness timeout after 15 seconds")
                 time.sleep(0.1)
             (root / "port").write_text(str(port))
             selection.write_text(model)
@@ -81,7 +100,7 @@ def start(root, name, model, origin):
                   f"Run {restart} --model {alternate} to see {MODELS[alternate]}. "
                   f"After stopping, run ./trial reset {name} then {restart} for Sunset.",
                   flush=True)
-            sys.exit(f"Trial stopped with status {server.wait()}")
+            trial_failure(root, "serve", f"exit status {server.wait()}")
         finally:
             setup["stop_server"](server, timeout=5)
 
