@@ -4,7 +4,7 @@
 
 Blocked by: None (can start immediately)
 
-Status: ready-for-agent
+Status: claimed
 
 - [ ] Check prerequisites, explain unsupported versions and install locked dependencies.
 - [ ] Create missing local configuration and a unique key, migrate SQLite, build frontend and backend and verify an HTTP response.
@@ -12,3 +12,4 @@ Status: ready-for-agent
 - [ ] Keep incremental output private per worktree. Verify configurable six-job parallel mode and normal Cargo defaults in solo mode.
 
 ## Comments
+Claimed by workflow/01 at 276791a.
