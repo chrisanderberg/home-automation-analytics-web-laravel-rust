@@ -1,0 +1,115 @@
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Verify(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        shutil.copy(ROOT / "verify", self.root)
+        for name in ("cargo", "npm"):
+            path = self.root / name
+            path.write_text("""#!/bin/sh
+echo "${0##*/} $*" >> commands
+if [ "$*" = "$FAIL" ]; then exit 42; fi
+if [ "$1" = test ] && [ "$3" != absent ]; then echo "test result: ok. 1 passed; 0 failed"; fi
+""")
+            path.chmod(0o755)
+
+    def verify(self, *args, fail=""):
+        return subprocess.run(
+            ["./verify", *args], cwd=self.root, text=True, capture_output=True,
+            env=dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", FAIL=fail,
+                     CARGO_TARGET_DIR="shared", CARGO_BUILD_BUILD_DIR="shared"),
+            timeout=10,
+        )
+
+    def commands(self):
+        return (self.root / "commands").read_text().splitlines()
+
+    def test_focused_rust_runs_only_filtered_tests(self):
+        result = self.verify("focused", "rust", "welcome")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commands(), ["cargo test --locked welcome"])
+
+    def test_empty_rust_selection_fails(self):
+        result = self.verify("focused", "rust", "absent")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No tests", result.stderr)
+
+    def test_fast_rust_checks_format_and_lints_before_testing(self):
+        result = self.verify("fast", "rust")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commands(), [
+            "cargo fmt --check",
+            "cargo clippy --locked --all-targets -- -D warnings",
+            "cargo test --locked",
+        ])
+
+    def test_fast_frontend_skips_build_and_reports_failing_command(self):
+        result = self.verify("fast", "frontend", fail="run check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("FAILED npm run check (exit 42)", result.stderr)
+        self.assertEqual(self.commands(), ["npm run types:check", "npm run check"])
+
+    def add_tooling_suite(self):
+        directory = self.root / "tests/tooling"
+        directory.mkdir(parents=True)
+        (directory / "test_example.py").write_text("""
+import unittest
+
+class Example(unittest.TestCase):
+    def test_tool(self):
+        print("checked tooling")
+
+    def test_another(self):
+        print("checked another")
+""")
+
+    def test_focused_tooling_selects_one_test(self):
+        self.add_tooling_suite()
+        result = self.verify("focused", "tooling", "test_tool")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("checked tooling", result.stdout)
+        self.assertNotIn("checked another", result.stdout)
+
+    def test_full_includes_build_and_tooling_and_reports_unavailable_browser(self):
+        self.add_tooling_suite()
+        result = self.verify("full")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("checked tooling", result.stdout)
+        self.assertIn("checked another", result.stdout)
+        self.assertIn("Chromium unavailable", result.stderr)
+        self.assertEqual(self.commands(), [
+            "cargo fmt --check",
+            "cargo clippy --locked --all-targets -- -D warnings",
+            "cargo test --locked",
+            "npm run types:check",
+            "npm run check",
+            "npm run build",
+        ])
+
+    def test_fast_defaults_to_all_suites_without_build(self):
+        self.add_tooling_suite()
+        result = self.verify("fast")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("checked tooling", result.stdout)
+        self.assertIn("cargo test --locked", self.commands())
+        self.assertIn("npm run check", self.commands())
+        self.assertNotIn("npm run build", self.commands())
+
+    def test_cargo_outputs_stay_local_with_shared_environment(self):
+        with open(self.root / "cargo", "a") as script:
+            script.write("""
+[ "$CARGO_TARGET_DIR" = "$PWD/target" ] || exit 1
+[ "$CARGO_BUILD_BUILD_DIR" = "$PWD/target" ] || exit 2
+""")
+        result = self.verify("focused", "rust", "welcome")
+        self.assertEqual(result.returncode, 0, result.stderr)
