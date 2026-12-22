@@ -4,11 +4,11 @@
 
 Blocked by: 07
 
-Status: claimed
+Status: resolved
 
-- [ ] Produce a consistent SQLite backup outside the live volume and verify integrity. Document upgrade, key retention and recovery.
-- [ ] Restore to an empty disposable volume and compare synthetic records. Reject damaged backups without altering existing data.
-- [ ] Require explicit confirmation before replacing production data. Coordinate writes and retain a recovery path on failure.
+- [x] Produce a consistent SQLite backup outside the live volume and verify integrity. Document upgrade, key retention and recovery.
+- [x] Restore to an empty disposable volume and compare synthetic records. Reject damaged backups without altering existing data.
+- [x] Require explicit confirmation before replacing production data. Coordinate writes and retain a recovery path on failure.
 
 ## Comments
 
@@ -55,3 +55,13 @@ for empty keys. ./verify focused tooling commented_quoted_keys passed,
 including byte-for-byte preservation of valid quoted keys on rerun.
 ./verify full passed both Chromium viewports and 37 tooling tests.
 Fresh reviews and integration remain pending.
+
+Integrated 142617655cb91c7a44a2e95aa8a46bbd1320d707 into
+feature/development-workflow by fast-forward from 2c31701. Independent
+Standards and Spec reviews each reported zero findings. CodeRabbit passed
+at the info threshold with zero findings. ./verify full passed with both
+Chromium viewports and 37 tooling tests. Four Docker recovery tests and
+five deployment probes passed for the recovery changes. Verified external
+backup integrity, documented upgrade and key retention steps, synthetic
+data recovery into an empty volume, safe refusal of damaged backups,
+explicit replacement confirmation, exclusive access and rollback data.
