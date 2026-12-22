@@ -28,3 +28,12 @@ All three focused tests now pass with synthetic GitHub CLI results.
 ./verify full passed both Chromium viewports and 49 tooling tests.
 Committed ticket CI, reviews and integration remain pending. Live Actions
 confirmation belongs to the first authorized push rehearsal.
+
+Disposable CI passed at 99fd7cb. Independent Standards and Spec reviews
+both identified a race between checking main and resolving its push source.
+The documented refspec now pins the authorized SHA, retaining the local
+main check before publication and remote tip check afterward. Unbraced
+expansion lost the colon and first letter of refs in zsh. The braced
+form produced the exact refspec with synthetic Git commands under sh,
+bash and zsh. No push was made. Full verification passed again with
+49 tooling tests. Fresh committed CI and reviews remain pending.

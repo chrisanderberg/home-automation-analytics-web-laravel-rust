@@ -262,8 +262,8 @@ and check that the remote main tip matches it. Never force a rejected push.
 
 ```sh
 test "$(git rev-parse refs/heads/main)" = "$published" &&
-    git push origin refs/heads/main:refs/heads/main
-git ls-remote --exit-code origin refs/heads/main
+    git push origin "${published}:refs/heads/main" &&
+    git ls-remote --exit-code origin refs/heads/main
 ```
 
 CI runs setup and full verification on fresh runners with synthetic data.
