@@ -13,3 +13,24 @@ Status: claimed
 ## Comments
 
 - Claimed on workflow/09 at 7598bca. Agreed boundaries are ./verify docker, disposable Compose, Chromium, backup and restore, and production diagnostics.
+
+Added ./verify docker. The first focused tests failed because the command
+was missing, then because it omitted deployment and recovery checks. The
+privacy test first failed without the disclosure check. All now pass,
+including failure propagation and rejection without echoing a marker.
+
+Passed ./setup --parallel and ./verify full with both Chromium viewports
+and 39 tooling tests. ./verify docker passed two lifecycle and privacy
+tests, five deployment probes and four recovery tests. Compose rebuilt
+without cached layers and published an ephemeral loopback port. Verified
+migrations, non-root operation, production settings, healthy startup,
+Chromium and privacy before and after replacement and after fresh-volume
+recovery. Container logs, health diagnostics and the HTTP error response
+contained no synthetic markers or generated key. The API currently has
+only a version route, so the persistence probe uses a synthetic SQLite row.
+
+Injected an assertion failure after replacement in another disposable run.
+Verified removal of the temporary directory and absence of containers,
+volumes, networks and images labeled for that project. Normal teardown
+also succeeded. The test port override requires Compose 2.24.4 or later.
+Independent reviews, CodeRabbit and integration remain pending.

@@ -76,7 +76,12 @@ def main():
     suites = ["rust", "frontend", "tooling"]
     fast.add_argument("suite", nargs="?", choices=suites)
     modes.add_parser("full")
+    modes.add_parser("docker")
     args = parser.parse_args()
+    if args.mode == "docker":
+        for suite in ("lifecycle", "deployment", "recovery"):
+            run([sys.executable, "-B", f"tests/{suite}.py"])
+        return
     if args.mode == "focused":
         if not args.pattern.strip() or args.pattern.startswith("-"):
             parser.error("Supply a test filter without a leading dash")

@@ -80,6 +80,22 @@ class Example(unittest.TestCase):
         self.assertIn("checked tooling", result.stdout)
         self.assertNotIn("checked another", result.stdout)
 
+    def test_docker_runs_deployment_and_recovery_checks(self):
+        (self.root / "tests").mkdir()
+        for name in ["lifecycle", "deployment", "recovery"]:
+            (self.root / f"tests/{name}.py").write_text(f"print('checked {name}')")
+        result = self.verify("docker")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in ["lifecycle", "deployment", "recovery"]:
+            self.assertIn(f"checked {name}", result.stdout)
+
+    def test_docker_propagates_lifecycle_failure(self):
+        (self.root / "tests").mkdir()
+        (self.root / "tests/lifecycle.py").write_text("raise SystemExit(42)")
+        result = self.verify("docker")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("exit 42", result.stderr)
+
     def test_full_includes_build_and_browser_and_tooling(self):
         self.add_tooling_suite()
         result = self.verify("full")
