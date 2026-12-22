@@ -81,8 +81,9 @@ class Trial(unittest.TestCase):
             with self.start("alpha") as (url, _):
                 self.assertIn("Fixed time", self.get(url)[0])
             self.assertEqual(self.command("reset", "alpha").returncode, 0)
-            with self.start("alpha") as (url, _):
-                self.assertIn("Sunset", self.get(url)[0])
+            with self.start("alpha") as (reset_url, _):
+                self.assertEqual(reset_url, url)
+                self.assertIn("Sunset", self.get(reset_url)[0])
             self.assertEqual(self.command("retire", "alpha").returncode, 0)
             self.assertNotEqual(self.command("retire", "alpha").returncode, 0)
             self.assertIn("Fixed time", self.get(other)[0])

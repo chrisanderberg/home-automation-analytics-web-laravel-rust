@@ -24,8 +24,9 @@ build and views on each start.
 
 Each trial owns its key, database, saved example and assets under
 `storage/app/trials/<name>`. Keep this directory private. A stopped
-trial is retained until retirement. Reset discards the selected trial's
-state and restores the original example. Use only synthetic examples.
+trial is retained until retirement. Reset keeps the preferred port,
+clears the trial data and restores the original example. Retirement
+removes the port preference too. Use only synthetic examples.
 This walkthrough checks isolation and recovery. Interactive lighting
 analysis belongs to the later landing-page rehearsal.
 

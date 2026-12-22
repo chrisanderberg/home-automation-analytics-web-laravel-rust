@@ -62,3 +62,10 @@ origin. The focused proxy test failed on the missing option and passed
 after both commands began sharing a shell-quoted restart command.
 A separate local launch still omits the option. ./verify full passed
 including Chromium and 33 tooling tests. Fresh reviews pending.
+
+Standards cleared 8b8e705. Spec review found one low issue with reset
+discarding the port. The focused CLI test failed on URL comparison
+after reset. Reset now retains the validated preferred port and retirement
+still deletes it. The test passed with Sunset at the previous URL.
+./verify full passed including Chromium and 33 tooling tests.
+Fresh reviews pending.
