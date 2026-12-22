@@ -120,3 +120,15 @@ synthetic hot file present and after its removal. The probe left its
 contents unchanged. ./verify full passed including both Chromium viewports
 and 29 tooling tests. Only the native probe changed, so the prior Docker
 results still apply. Fresh reviews pending.
+
+Independent Standards and Spec reviews returned zero findings on 1aad56d.
+CodeRabbit reported one minor shutdown issue. Suspending a synthetic
+./dev supervisor reproduced TimeoutExpired. The test fixture now gives
+the supervisor a separate session and always closes stdout. On timeout
+it suspends the supervisor, uses ps to identify its direct child group
+leaders, kills those separate groups and the supervisor group, and waits
+for the supervisor. The focused regression verified both ports closed,
+the worker exited, repeated stop was safe and another checkout continued
+serving. ./verify full passed both Chromium viewports and 30 tooling tests.
+All five deployment probes passed. Only test tooling changed, so the
+prior Docker evidence still applies. Fresh reviews pending.

@@ -1,10 +1,11 @@
-from contextlib import closing
+from contextlib import closing, suppress
 from http.client import HTTPConnection
 import ipaddress
 import os
 from pathlib import Path
 import select
 import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -44,16 +45,34 @@ class Development(unittest.TestCase):
 
     def launch(self, root):
         process = subprocess.Popen(
-            ["./dev"], cwd=root, stdout=subprocess.PIPE, text=True,
+            ["./dev"], cwd=root, stdout=subprocess.PIPE, text=True, start_new_session=True,
             env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"),
         )
         self.addCleanup(self.stop, process)
         return process
 
-    def stop(self, process):
-        process.terminate()
-        process.wait(timeout=10)
-        process.stdout.close()
+    def stop(self, process, timeout=10):
+        try:
+            process.terminate()
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # ./dev starts Vite, the app and the worker in separate sessions.
+            process.send_signal(signal.SIGSTOP)
+            if process.returncode is not None:
+                return
+            try:
+                rows = subprocess.check_output(["ps", "-A", "-o", "ppid=,pid=,pgid="], text=True, timeout=5)
+                for row in rows.splitlines():
+                    parent, pid, group = map(int, row.split())
+                    if parent == process.pid and pid == group:
+                        with suppress(ProcessLookupError):
+                            os.killpg(group, signal.SIGKILL)
+            finally:
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+        finally:
+            process.stdout.close()
 
     def ready(self, process):
         self.assertTrue(select.select([process.stdout], [], [], 30)[0])
@@ -119,6 +138,33 @@ class Development(unittest.TestCase):
                 self.get(url)
         self.assertIn(vite2, self.get(app2)[0])
         self.assertIn(second.name, self.get(vite2 + "/resources/js/app.tsx")[0])
+
+    def test_stalled_shutdown_releases_only_its_own_servers(self):
+        root = self.checkout()
+        stalled = self.launch(root)
+        urls = self.ready(stalled)
+        worker = int((root / "worker").read_text())
+        other = self.ready(self.launch(self.checkout()))
+        stalled.send_signal(signal.SIGSTOP)
+        try:
+            self.stop(stalled, timeout=0.2)
+        finally:
+            stalled.send_signal(signal.SIGCONT)
+        self.assertTrue(stalled.stdout.closed)
+        self.stop(stalled)
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                os.kill(worker, 0)
+            except ProcessLookupError:
+                break
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        for url in urls:
+            with self.assertRaises(ConnectionRefusedError):
+                self.get(url)
+        self.assertIn(other[1], self.get(other[0])[0])
+        self.assertTrue(self.get(other[1] + "/resources/js/app.tsx")[0])
 
     def test_restart_reuses_free_ports_and_recovers_occupied_ones(self):
         root = self.checkout()
