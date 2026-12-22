@@ -47,3 +47,10 @@ record across fast-forwards and compares JSON with type sensitivity.
 A changed target tip blocks both review checks and pushes.
 ./verify fast tooling and ./verify full passed with 27 tooling tests.
 Fresh independent reviews and live CLI verification remain pending.
+
+Merged feature/development-workflow at f9b6ae7 without conflicts in
+8d132a3. ./setup --parallel and ./verify full passed, including desktop
+and mobile Chromium and 38 tooling tests. npm reported one moderate
+vulnerability during setup. ./review start retained base 3e58908 and
+recorded target f9b6ae7. Fresh independent reviews and live CodeRabbit
+remain pending with the coordinator.
