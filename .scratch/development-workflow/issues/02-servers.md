@@ -50,3 +50,10 @@ database byte-for-byte unchanged after setup and launch. SQLite tooling
 already uses a clean migration environment. `./verify full` passed again
 including all 23 tooling tests. Chromium awaits ticket 05. Fresh reviews
 and integration remain pending.
+
+Spec review of cd6e4d3 reported zero findings. Standards review flagged
+duplicated database settings at low severity. Setup and dev now call the
+same configure_checkout helper for SQLite isolation, local environment
+and key selection. Existing tests cover this refactor. `./verify full`
+passed including all 23 tooling tests. Chromium awaits ticket 05 and
+fresh reviews are pending.

@@ -49,12 +49,9 @@ def serve(app, leases):
     # Browsers share cookies (including Laravel’s XSRF-TOKEN) across ports.
     identity = hashlib.sha256(os.fsencode(Path.cwd())).digest()
     host = "127." + ".".join(map(str, identity[:2] + bytes([2 + identity[2] % 253])))
-    database = "sqlite://storage/app/database.sqlite?mode=rwc"
-    os.environ.pop("APP_KEY", None)
     os.environ.update(SESSION_COOKIE="haa_" + identity.hex()[:16], SESSION_DOMAIN="",
                       SESSION_DRIVER="database", QUEUE_CONNECTION="database",
-                      DB_CONNECTION="sqlite", DATABASE_URL=database, DB_WRITE_URL=database,
-                      DB_READ_HOSTS="", DB_QUEUE_CONNECTION="sqlite", SESSION_CONNECTION="sqlite",
+                      DB_QUEUE_CONNECTION="sqlite", SESSION_CONNECTION="sqlite",
                       DB_QUEUE_FAILED_CONNECTION="sqlite", CACHE_STORE="database",
                       LOG_CHANNEL="stderr")
     saved = Path("storage/app/dev.ports")
@@ -66,7 +63,7 @@ def serve(app, leases):
         ports = [0, 0]
     web, vite = (port(host, number, leases) for number in ports)
     url = f"http://{host}:{web}"
-    os.environ.update(APP_URL=url, APP_ENV="local", APP_DEBUG="true")
+    os.environ.update(APP_URL=url, APP_DEBUG="true")
     children = []
     hot = Path("public/hot")
     hot.unlink(missing_ok=True)
@@ -120,7 +117,9 @@ if __name__ == "__main__":
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         sys.exit("Development is already running in this checkout.")
-    app = runpy.run_path("setup")["build_app"]()
+    setup = runpy.run_path("setup")
+    app = setup["build_app"]()
+    setup["configure_checkout"]()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         with ExitStack() as leases:
