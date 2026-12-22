@@ -27,3 +27,11 @@ overwrite refusal, fresh-volume recovery, rejection of damaged archives
 and missing migration history, explicit replacement and rollback contents
 with WAL enabled, and exclusion while serving. Only disposable projects
 were used. Independent reviews, CodeRabbit and integration remain pending.
+
+Independent Standards and Spec reviews of 5a0623c each reported zero
+findings. Merged feature/development-workflow at 2c31701 into workflow/08
+without conflicts at e0d12fa. Repeated ./setup --parallel and ./verify full
+successfully, including both Chromium viewports and 36 tooling tests.
+All four disposable Docker tests in python3 -B tests/recovery.py passed
+against the rebuilt image. All five python3 -B tests/deployment.py probes
+also passed. Fresh reviews and integration remain pending.
