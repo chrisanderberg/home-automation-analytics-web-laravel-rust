@@ -28,7 +28,8 @@ def protected_origin(value):
 def start(root, name, model, origin):
     os.environ.update(CARGO_TARGET_DIR=str(Path.cwd() / "target"),
                       CARGO_BUILD_BUILD_DIR=str(Path.cwd() / "target"))
-    app = runpy.run_path("setup")["build_app"]()
+    setup = runpy.run_path("setup")
+    app = setup["build_app"]()
     dev = runpy.run_path("dev")
     host, cookie = dev["loopback_identity"](root)
     root.mkdir(exist_ok=True)
@@ -77,12 +78,7 @@ def start(root, name, model, origin):
                   flush=True)
             sys.exit(f"Trial stopped with status {server.wait()}")
         finally:
-            server.terminate()
-            try:
-                server.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                server.kill()
-                server.wait()
+            setup["stop_server"](server, timeout=5)
 
 
 if __name__ == "__main__":

@@ -48,3 +48,10 @@ Fresh reviews of the corrected candidate remain pending.
 Merged feature tip f9b6ae7. Repeated ./setup --parallel and ./verify full
 successfully with Chromium welcome journeys at 1280×800 and 375×812 and
 33 passing tooling tests.
+
+Spec review of 6880540 was clear. Standards review reported one low
+finding for repeated server shutdown logic. Setup now provides a shared
+stop_server helper. Browser checks and setup retain a three-second
+timeout and trials retain five seconds. Setup remains standalone.
+./verify full passed including Chromium and 33 tooling tests.
+Fresh reviews pending.

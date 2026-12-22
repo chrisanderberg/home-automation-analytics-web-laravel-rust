@@ -54,6 +54,15 @@ def build_app():
     sys.exit("Cargo did not report the application executable.")
 
 
+def stop_server(server, timeout):
+    server.terminate()
+    try:
+        server.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        server.kill()
+        server.wait()
+
+
 def smoke_test(app):
     host = "127.0.0.1"
     with socket.socket() as sock:
@@ -82,12 +91,7 @@ def smoke_test(app):
         print("Setup server failed to start on loopback.", file=sys.stderr)
         sys.exit(server.returncode or 1)
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            server.kill()
-            server.wait()
+        stop_server(server, timeout=3)
 
 
 if __name__ == "__main__":
