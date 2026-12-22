@@ -52,7 +52,7 @@ class Deployment(unittest.TestCase):
             self.port = str(sock.getsockname()[1])
         self.env = dict(app["environment"], SERVER_HOST="127.0.0.1", SERVER_PORT=self.port)
         server = subprocess.Popen(
-            app["command"], cwd=root, env=self.env,
+            ["./docker-entrypoint"], cwd=root, env=self.env,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
         self.addCleanup(self.stop, server)
@@ -132,6 +132,8 @@ class Deployment(unittest.TestCase):
         services = json.loads(result.stdout)["services"]
         self.assertEqual(list(services), ["app"])
         app = services["app"]
+        self.assertIsNone(app.get("command"))
+        self.assertIsNone(app.get("entrypoint"))
         self.assertEqual(app["environment"]["APP_KEY"], "synthetic")
         self.assertGreater(int(app["user"].split(":")[0]), 0)
         port, = app["ports"]

@@ -6,10 +6,10 @@ Blocked by: 01
 
 Status: claimed
 
-- [ ] Compose a local skill with the upstream review skill. Run separate fresh Standards and Spec reviewers concurrently before CodeRabbit.
+- [x] Compose a local skill with the upstream review skill. Run separate fresh Standards and Spec reviewers concurrently before CodeRabbit.
 - [ ] Pin the original base and context. Run fresh committed reviews with the assertive project policy and record local receipts.
-- [ ] Test clean, disputed, incomplete, warning, quota, malformed, stale and tampered results. Require zero findings and never buy credits automatically.
-- [ ] Exercise the real CLI on a suitable synthetic change. Install a pre-push guard safely and reject unreviewed revisions without overwriting existing hooks.
+- [x] Test clean, disputed, incomplete, warning, quota, malformed, stale and tampered results. Require zero findings and never buy credits automatically.
+- [x] Exercise the real CLI on a suitable synthetic change. Install a pre-push guard safely and reject unreviewed revisions without overwriting existing hooks.
 
 ## Comments
 
@@ -105,3 +105,27 @@ with the observed CLI format. The focused test passed and verified that
 each rejection revokes prior approval. ./verify full passed both Chromium
 viewports and 47 tooling tests. All five native deployment probes passed.
 Fresh independent reviews and live CodeRabbit remain pending.
+
+Standards and Spec each reported zero findings at 875f2f8. The live
+CodeRabbit gate blocked on two comments. Its status comment confirmed
+that claimed is appropriate. Per the local tracker and workflow spec,
+keep the ticket claimed through verified integration. The independent
+review sequence, CLI and hook exercises and simulated rejection cases
+are verified. Any finding blocks approval, even a disputed one. The
+live clean receipt is still pending.
+
+The image had no application command. Direct startup exited zero without
+checking the key, and the focused Compose probe failed on the command
+override. The image now runs the existing key check and migration script
+by default with production privacy and SQLite settings. Compose inherits
+the command. All five native deployment probes passed, including malformed
+key and corrupt database rejection. ./verify full passed both Chromium
+viewports and 47 tooling tests.
+
+Built the image locally. Direct startup without a key exited 1. With a
+generated key the app migrated SQLite as UID 10001 and passed health
+checks. A disposable loopback Compose installation passed both Chromium
+viewports and retained a synthetic volume marker after forced replacement.
+Synthetic query markers stayed out of direct and Compose logs. Removed
+disposable containers, image, network and volume. Fresh independent
+reviews and live CodeRabbit remain pending.

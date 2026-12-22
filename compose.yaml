@@ -1,7 +1,6 @@
 services:
     app:
         build: .
-        command: ['./docker-entrypoint']
         user: '10001:10001'
         environment:
             APP_ENV: production
