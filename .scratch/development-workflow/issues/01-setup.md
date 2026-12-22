@@ -50,3 +50,11 @@ path finding reproduced with a native CARGO_BUILD_TARGET in the small Cargo
 fixture. Setup and tooling now use Cargo's JSON compiler-artifact executable.
 The fixture ran the target-specific binary and observed its expected exit.
 Setup and all README checks passed. Repeat review and integration pending.
+
+Standards and Spec reviews of bb6da07 returned zero findings. The second
+CodeRabbit attempt with explicit local context remained incomplete because
+the empty remote provided no repository context. Its package rename finding
+reproduced after renaming the Cargo fixture. Setup and tooling now select
+the binary from the root manifest by target kind. The renamed fixture ran
+successfully. Setup and all README checks passed. Ticket remains claimed
+pending repeat reviews and resolution of the remote context blocker.

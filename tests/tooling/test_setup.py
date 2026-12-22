@@ -63,7 +63,7 @@ esac
         shutil.copy(ROOT / ".cargo/config.toml", self.root / ".cargo")
         self.command("npm", 'echo 11.0.0')
         (self.root / "Cargo.toml").write_text(
-            '[package]\nname="laravel-rust-skeleton"\nversion="0.1.0"\nedition="2024"\n'
+            '[package]\nname="renamed-fixture"\nversion="0.1.0"\nedition="2024"\n'
         )
         (self.root / "src").mkdir()
         (self.root / "src/main.rs").write_text("fn main() { std::process::exit(17); }")
@@ -106,10 +106,12 @@ fn main() {
         )
         artifact = next(
             msg for msg in map(json.loads, output.splitlines())
-            if msg.get("executable") and msg["target"]["name"] == "laravel-rust-skeleton"
+            if msg.get("executable") and "bin" in msg["target"]["kind"]
+            and Path(msg["manifest_path"]) == ROOT / "Cargo.toml"
         )
         (self.root / APP).parent.mkdir(parents=True)
         shutil.copy(artifact["executable"], self.root / APP)
+        artifact["manifest_path"] = str(self.root / "Cargo.toml")
         artifact["executable"] = str(self.root / APP)
         (self.root / "artifact.json").write_text(json.dumps(artifact))
         self.command("cargo", """
