@@ -221,3 +221,12 @@ abbreviated sources, local main advancing after approval and altered
 target evidence. No remote publication occurred. ./verify full passed
 both Chromium sizes and 64 tooling tests. Repeat independent CI on this
 commit before fresh reviews against the original base 3e58908.
+
+Independent CI run and check passed full and Docker for 3deb7d8
+against 5f09f2a. Merged feature/development-workflow at 98f7590 into
+workflow/10 at 66c4590 without conflicts. The publication procedure
+and guard both require the verified full SHA as the push source.
+./verify full passed both Chromium sizes and 67 tooling tests.
+./verify docker passed 3 lifecycle, 5 deployment and 6 recovery tests
+with an uncached build. Repeat independent CI on the committed candidate.
+Fresh reviews retain the original base 3e58908.
