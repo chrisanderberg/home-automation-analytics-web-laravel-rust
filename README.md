@@ -1,3 +1,36 @@
+# Home Automation Analytics
+
+This repository starts from [Laravel for Rust at 8b885b9](https://github.com/laravel/rust/tree/8b885b91778d23800fe3cc73508d0e48315ad3b5).
+The starter still displays the Laravel welcome page.
+
+## Local development
+
+Use Rust 1.99 or newer and Node.js 24 with npm. From a fresh checkout, run the following once.
+
+```sh
+npm ci
+npm run build
+cargo run --locked -- key:generate
+cargo run --locked -- migrate
+```
+
+Run `cargo run --locked` and open http://127.0.0.1:8000. For live frontend
+and backend development, use `npm run dev` instead.
+
+The app stores development data in `storage/app/database.sqlite`. Keep this
+file and the generated `.env` private. Tests use in-memory SQLite.
+
+## Verification
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+npm run types:check
+npm run check
+npm run build
+```
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 ## About Laravel
