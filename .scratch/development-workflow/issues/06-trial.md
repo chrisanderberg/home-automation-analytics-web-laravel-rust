@@ -36,3 +36,11 @@ including Rust formatting, strict locked Clippy, locked tests, frontend
 types, style, production build and 27 tooling tests. Chromium awaits
 ticket 05. Independent local CI and project review enforcement remain
 bootstrap work. Independent reviews and integration pending coordinator.
+
+Standards review of dd566f0 found no issues. Spec review found that
+restarting a trial discarded a free port. The new CLI test failed on
+the changed URL. The launcher now saves each trial's port after HTTP
+readiness and requests it on restart. The focused test passed for reuse,
+a live listener forcing fallback and reuse of the replacement URL.
+At feature tip 62708ab, ./verify full passed including 28 tooling tests.
+Fresh reviews of the corrected candidate remain pending.

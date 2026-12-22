@@ -11,7 +11,9 @@ build and views on each start.
    **Sunset** above the welcome page.
 2. Stop with Ctrl+C. Run `./trial start lamp --model fixed` and look
    for **Fixed time**. Stop and run `./trial start lamp` again. The
-   selection persists. Use the newly printed URL each time.
+   selection persists. The trial reuses its URL when the port is free.
+   If the port is busy, it prints a new URL and remembers it for the
+   next restart.
 3. In another terminal run `./trial start comparison`. Expect **Sunset**
    there while **lamp** still shows **Fixed time**.
 4. Stop **lamp** and run `./trial reset lamp`, then `./trial start lamp`.

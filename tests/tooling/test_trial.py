@@ -4,6 +4,7 @@ import ipaddress
 import os
 import select
 import shutil
+import socket
 import subprocess
 import unittest
 from urllib.parse import urlsplit
@@ -86,6 +87,18 @@ class Trial(unittest.TestCase):
             self.assertNotEqual(self.command("retire", "alpha").returncode, 0)
             self.assertIn("Fixed time", self.get(other)[0])
         self.assertEqual(development.stat().st_size, 0)
+
+    def test_restart_reuses_the_last_available_url(self):
+        with self.start("alpha") as (original, _):
+            self.get(original)
+        with self.start("alpha") as (restart, _):
+            self.assertEqual(restart, original)
+        with socket.create_server((original.hostname, original.port)):
+            with self.start("alpha") as (fallback, _):
+                self.assertNotEqual(fallback.port, original.port)
+                self.assertIn("Synthetic trial alpha", self.get(fallback)[0])
+        with self.start("alpha") as (restart, _):
+            self.assertEqual(restart, fallback)
 
     def test_protected_proxy_opt_in(self):
         for invalid in ("http://trial.invalid", "https://user@trial.invalid", "https://trial.invalid/path"):

@@ -36,8 +36,13 @@ def start(root, name, model, origin):
     if not model:
         model = selection.read_text() if selection.exists() else "sunset"
     banner = f"Synthetic trial {name} · Evening lighting · {MODELS[model]}"
+    saved_port = root / "port"
+    try:
+        preferred = int(saved_port.read_text())
+    except (FileNotFoundError, ValueError):
+        preferred = 0
     with ExitStack() as leases:
-        port = dev["port"](host, 0, leases)
+        port = dev["port"](host, preferred if 1024 <= preferred <= 65535 else 0, leases)
         url = f"http://{host}:{port}"
         env = dict(APP_ENV="trial", APP_BASE_PATH=str(root), APP_DEBUG="false",
                    APP_URL=origin or url, SESSION_SECURE_COOKIE="true" if origin else "false",
@@ -62,6 +67,7 @@ def start(root, name, model, origin):
                 if server.poll() is not None or time.monotonic() > deadline:
                     sys.exit("Trial failed to start.")
                 time.sleep(0.1)
+            saved_port.write_text(str(port))
             selection.write_text(model)
             route = f"Use an authenticated proxy at {origin}." if origin else "Open the page."
             alternate = "fixed" if model == "sunset" else "sunset"
