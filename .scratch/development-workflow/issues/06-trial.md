@@ -44,3 +44,7 @@ readiness and requests it on restart. The focused test passed for reuse,
 a live listener forcing fallback and reuse of the replacement URL.
 At feature tip 62708ab, ./verify full passed including 28 tooling tests.
 Fresh reviews of the corrected candidate remain pending.
+
+Merged feature tip f9b6ae7. Repeated ./setup --parallel and ./verify full
+successfully with Chromium welcome journeys at 1280×800 and 375×812 and
+33 passing tooling tests.
