@@ -78,6 +78,7 @@ if __name__ == "__main__":
     prerequisites()
     settings = Path(".cargo/setup.toml")
     if jobs:
+        os.environ.pop("CARGO_BUILD_JOBS", None)
         settings.write_text(f"[build]\njobs = {jobs}\n")
     else:
         settings.unlink(missing_ok=True)

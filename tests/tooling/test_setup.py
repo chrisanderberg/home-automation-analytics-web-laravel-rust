@@ -56,6 +56,7 @@ esac
                                CARGO_BUILD_BUILD_DIR=str(inherited / "build"))
         overrides.start()
         self.addCleanup(overrides.stop)
+        os.environ.pop("CARGO_BUILD_JOBS", None)
         shutil.copy(ROOT / ".cargo/config.toml", self.root / ".cargo")
         self.command("npm", 'echo 11.0.0')
         (self.root / "Cargo.toml").write_text(
@@ -75,7 +76,16 @@ fn main() {
         )
         jobs = self.root / "jobs"
         default = jobs.read_text()
-        for args, expected in [(("--parallel",), "6"), (("--parallel", "2"), "2"), ((), default)]:
+        for args, inherited_jobs, expected in [
+            (("--parallel",), "3", "6"),
+            (("--parallel", "2"), "3", "2"),
+            ((), "3", "3"),
+            ((), None, default),
+        ]:
+            if inherited_jobs:
+                os.environ["CARGO_BUILD_JOBS"] = inherited_jobs
+            else:
+                os.environ.pop("CARGO_BUILD_JOBS", None)
             shutil.rmtree(self.root / "target")
             jobs.unlink()
             result = self.run_setup(*args)

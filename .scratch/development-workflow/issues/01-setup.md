@@ -36,3 +36,10 @@ Pinned both Cargo directories in the fixture and added a Python 3.9 minimum
 check before other prerequisites. Both regressions passed, then setup and all
 README checks passed including seven tooling tests. CodeRabbit CLI is available.
 Project gate, repeat independent review and integration pending.
+
+Review of 8524b05 had zero Standards findings and one Spec finding.
+Reproduced three jobs instead of six under CARGO_BUILD_JOBS=3. Explicit
+parallel setup now ignores that inherited variable for the command.
+Documented precedence for later builds. The regression passed with six
+and two jobs in parallel, three inherited in solo and the measured Cargo
+default in clean solo mode. Setup and all README checks passed again.

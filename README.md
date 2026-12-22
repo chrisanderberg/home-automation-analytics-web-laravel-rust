@@ -19,6 +19,9 @@ servers in this checkout before reinstalling dependencies.
 For concurrent worktrees, use `./setup --parallel` in each to limit Cargo to
 six jobs or `./setup --parallel 3` to set another limit. The setting persists
 in the ignored `.cargo/setup.toml` until a solo `./setup` restores Cargo defaults.
+Explicit `--parallel` overrides `CARGO_BUILD_JOBS` during setup. Solo setup
+and later direct Cargo commands honor that environment variable ahead of the
+worktree setting. Unset it to use the saved limit.
 Keep Cargo's target and build directories local when running commands directly.
 
 Run `cargo run --locked` and open http://127.0.0.1:8000. For live frontend
