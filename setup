@@ -33,7 +33,7 @@ def prerequisites():
 def configure_checkout():
     database = "sqlite://storage/app/database.sqlite?mode=rwc"
     os.environ.update(
-        APP_ENV="local", DB_CONNECTION="sqlite",
+        APP_ENV="local", APP_BASE_PATH=str(Path.cwd()), DB_CONNECTION="sqlite",
         DATABASE_URL=database, DB_WRITE_URL=database, DB_READ_HOSTS="",
     )
     os.environ.pop("APP_KEY", None)

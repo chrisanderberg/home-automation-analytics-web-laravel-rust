@@ -152,3 +152,13 @@ class Development(unittest.TestCase):
                 self.assertEqual(trial.read_bytes(), before)
                 self.ready(self.launch(root))
                 self.assertEqual(trial.read_bytes(), before)
+
+    def test_inherited_base_path_cannot_redirect_writes_to_another_checkout(self):
+        other = self.checkout()
+        database = other / "storage/app/database.sqlite"
+        before = database.read_bytes()
+        with patch.dict(os.environ, APP_BASE_PATH=str(other)):
+            root = self.checkout()
+            self.assertEqual(database.read_bytes(), before)
+            self.ready(self.launch(root))
+            self.assertEqual(database.read_bytes(), before)

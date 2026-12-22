@@ -57,3 +57,12 @@ same configure_checkout helper for SQLite isolation, local environment
 and key selection. Existing tests cover this refactor. `./verify full`
 passed including all 23 tooling tests. Chromium awaits ticket 05 and
 fresh reviews are pending.
+
+Standards review of 10f1632 reported zero findings. Spec review identified
+an inherited APP_BASE_PATH. The regression test reproduced setup writing
+into another synthetic checkout. The shared helper now sets APP_BASE_PATH
+to the active checkout. The focused test confirmed the other database
+remained byte-for-byte unchanged through setup and launch. No other
+framework base path override surfaced in the installed 0.4.0 sources.
+`./verify full` passed including all 24 tooling tests. Chromium awaits
+ticket 05 and fresh reviews are pending.
