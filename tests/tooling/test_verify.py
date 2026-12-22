@@ -80,13 +80,12 @@ class Example(unittest.TestCase):
         self.assertIn("checked tooling", result.stdout)
         self.assertNotIn("checked another", result.stdout)
 
-    def test_full_includes_build_and_tooling_and_reports_unavailable_browser(self):
+    def test_full_includes_build_and_browser_and_tooling(self):
         self.add_tooling_suite()
         result = self.verify("full")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("checked tooling", result.stdout)
         self.assertIn("checked another", result.stdout)
-        self.assertIn("Chromium unavailable", result.stderr)
         self.assertEqual(self.commands(), [
             "cargo fmt --check",
             "cargo clippy --locked --all-targets -- -D warnings",
@@ -94,6 +93,7 @@ class Example(unittest.TestCase):
             "npm run types:check",
             "npm run check",
             "npm run build",
+            "npm run browser",
         ])
 
     def test_fast_defaults_to_all_suites_without_build(self):
@@ -113,3 +113,19 @@ class Example(unittest.TestCase):
 """)
         result = self.verify("focused", "rust", "welcome")
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_focused_browser_builds_and_runs_one_journey(self):
+        result = self.verify("focused", "browser", "welcome")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commands(), ["npm run build", "npm run browser -- welcome"])
+
+    def test_rejects_unknown_browser_journey_and_private_urls_before_logging(self):
+        for args in [
+            ["unknown"],
+            ["welcome", "--url", "http://user:marker@127.0.0.1"],
+            ["welcome", "--url", "http://127.0.0.1/?marker"],
+        ]:
+            result = self.verify("focused", "browser", *args)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("marker", result.stderr + result.stdout)
+            self.assertFalse((self.root / "commands").exists())
