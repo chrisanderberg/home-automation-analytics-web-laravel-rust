@@ -215,3 +215,33 @@ Please review [our security policy](https://github.com/laravel/rust/security/pol
 ## License
 
 Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Independent local CI
+
+Commit the candidate and incorporate the current local destination branch.
+Run these commands from the candidate checkout before integration.
+
+```sh
+./ci run --scope ticket --target feature/development-workflow
+./ci check --scope ticket --target feature/development-workflow
+```
+
+Use `--scope feature --target main` for an assembled feature or
+`--scope standalone --target main` for an independent main candidate.
+CI uses the installed toolchain and downloads dependencies again. It runs
+`./setup --parallel` and `./verify full` at committed HEAD in a disposable
+clone with its own home, storage and dependency caches. Local edits are
+excluded. Commit changes to `ci` itself before running it. Use a trusted
+local checkout and system tools. The clone provides isolation for tests,
+not a sandbox for untrusted code.
+
+Every main candidate also runs `./verify docker`. For tickets this applies
+to changes to Docker build inputs, Compose, recovery or deployment tests.
+Keep `DEPLOYMENT` in `ci` current when adding build inputs. Specify
+`DOCKER_CONFIG` when using a named context outside the temporary home.
+
+CI skips external review. The run invalidates the matching receipt before
+setup. Only success writes a replacement under the common Git directory
+in `haa-ci`. The check command validates that receipt against HEAD, scope,
+target branch and tip, and required checks. Run it before fast-forwarding.
+Review and integration separately require a clean working tree.

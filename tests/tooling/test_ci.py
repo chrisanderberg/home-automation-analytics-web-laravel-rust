@@ -1,0 +1,152 @@
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class LocalCI(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.git("init", "-b", "main")
+        self.git("config", "user.name", "Synthetic")
+        self.git("config", "user.email", "test@example.invalid")
+        shutil.copy(ROOT / "ci", self.root)
+        self.script("setup", """
+test "$*" = --parallel
+test ! -e .env
+test ! -e "$(command -v synthetic-worktree-command || true)"
+test ! -e "$HOME/development"
+test -z "${APP_KEY:-}"
+test ! -e "$CARGO_HOME/development"
+test ! -e "$npm_config_cache/development"
+touch initialized
+echo "checkout=$PWD"
+echo "home=$HOME"
+""")
+        self.script("verify", """
+test -e initialized
+echo "checked $*"
+""")
+        self.commit()
+        self.git("branch", "feature/test")
+        self.git("switch", "-c", "candidate")
+        (self.root / "README.md").touch()
+        self.commit()
+        self.args = ["--target", "feature/test", "--scope", "ticket"]
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True,
+                                       stderr=subprocess.PIPE).strip()
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("commit", "-m", "Synthetic change")
+
+    def script(self, name, contents):
+        path = self.root / name
+        path.write_text("#!/bin/sh\nset -eu\n" + contents)
+        path.chmod(0o755)
+
+    def ci(self, command, success=True):
+        result = subprocess.run(
+            ["./ci", command, *self.args], cwd=self.root, text=True, capture_output=True,
+            env=dict(os.environ, HOME=str(self.root), APP_KEY="synthetic",
+                     PATH=f"{self.root}:{os.environ['PATH']}",
+                     CARGO_HOME=str(self.root), npm_config_cache=str(self.root)), timeout=15,
+        )
+        self.assertEqual(result.returncode == 0, success, result)
+        return result.stdout
+
+    def test_ci_uses_only_committed_content_and_disposes_checkout(self):
+        self.script("verify", "exit 1")
+        self.script("synthetic-worktree-command", "exit 1")
+        (self.root / ".env").touch()
+        (self.root / "development").touch()
+        output = self.ci("run")
+        self.assertIn("checked full", output)
+        self.assertNotIn("checked docker", output)
+        for label in ("home=", "checkout="):
+            self.assertFalse(Path(output.split(label)[1].splitlines()[0]).exists())
+
+    def test_ci_requires_docker_for_main_or_changed_deployment_files(self):
+        (self.root / "Dockerfile").touch()
+        self.commit()
+        self.assertIn("checked docker", self.ci("run"))
+        self.git("rm", "Dockerfile")
+        self.commit()
+        for scope in ["standalone", "feature"]:
+            self.args = ["--target", "main", "--scope", scope]
+            self.assertIn("checked docker", self.ci("run"))
+
+    def test_ci_failure_invalidates_previous_success_for_same_candidate(self):
+        switch = self.root / "stop"
+        self.script("verify", f'test ! -e "{switch}"')
+        self.commit()
+        self.ci("check", success=False)
+        self.ci("run")
+        receipt = json.loads(self.ci("check"))
+        self.assertEqual(receipt["commit"], self.git("rev-parse", "HEAD"))
+        self.assertEqual(receipt["target_tip"], self.git("rev-parse", "feature/test"))
+        self.assertEqual(receipt["checks"], ["full", "docker"])
+        switch.touch()
+        shadow = self.root / "json.py"
+        shadow.write_text("raise SystemExit(1)")
+        self.ci("run", success=False)
+        shadow.unlink()
+        self.ci("check", success=False)
+
+    def test_ci_rejects_changed_scope_target_revision_and_driver(self):
+        self.ci("run")
+        self.args = ["--target", "main", "--scope", "feature"]
+        self.ci("check", success=False)
+        self.args = ["--target", "feature/test", "--scope", "ticket"]
+        self.git("branch", "-f", "feature/test", "HEAD")
+        self.ci("check", success=False)
+        self.git("branch", "-f", "feature/test", "main")
+        with (self.root / "ci").open("a") as driver:
+            driver.write("# dirty\n")
+        self.ci("run", success=False)
+        self.git("restore", "ci")
+        self.ci("check", success=False)
+        self.ci("run")
+        self.git("commit", "--allow-empty", "-m", "new candidate")
+        self.ci("check", success=False)
+
+    def test_ci_target_motion_during_checks_leaves_no_receipt(self):
+        self.script("verify", f'git -C "{self.root}" branch -f feature/test candidate')
+        self.commit()
+        self.ci("run", success=False)
+        self.git("branch", "-f", "feature/test", "main")
+        self.ci("check", success=False)
+
+    def test_ci_docker_files_are_readable_by_runtime_user(self):
+        self.script("docker-entrypoint", "exit 0")
+        views = self.root / "resources/views"
+        views.mkdir(parents=True)
+        (views / "example").touch()
+        self.script("verify", """
+test "$(stat -c %a docker-entrypoint)" = 755
+test "$(stat -c %a resources/views)" = 755
+test "$(stat -c %a resources/views/example)" = 644
+""")
+        self.commit()
+        self.ci("run")
+
+    def test_ci_shared_deployment_inputs_trigger_docker(self):
+        for name in ("verify", "setup", "tests/tooling/application.py",
+                     "tests/tooling/browser.py", "tests/browser.ts", ".cargo/config.toml"):
+            with self.subTest(name=name):
+                self.git("branch", "-f", "feature/test", "HEAD")
+                path = self.root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("a") as source:
+                    source.write("# synthetic change\n")
+                self.commit()
+                self.assertIn("checked docker", self.ci("run"))
