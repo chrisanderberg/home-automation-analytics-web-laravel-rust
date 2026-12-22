@@ -63,3 +63,14 @@ disposable plugin wrappers in both supported locations. All five deployment
 tests and ./verify full passed, including 18 tooling tests. The feature tip
 remained 439ba33 and only probe code changed, so the prior clean Docker
 build and lifecycle results still apply. Fresh reviews pending.
+
+Merged feature tip 62708ab at d2f1ebf. ./setup --parallel, ./verify full
+(including 24 tooling tests) and all five deployment probes passed. Built
+a clean git archive in a fresh Compose project. Docker rebuilt the assets
+with the updated Vite configuration and reused unchanged Rust layers.
+All five referenced JS and CSS assets returned 200. Rechecked health,
+loopback binding, UID and GID ownership, production settings and privacy
+markers. Forced container replacement retained the volume marker and
+byte-identical migrated SQLite database. Invalid key and damaged database
+startup each exited 1. Removed the disposable project, volume, image and
+scratch files. Fresh reviews pending.
