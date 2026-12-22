@@ -66,6 +66,8 @@ def smoke_test(app):
 
 
 if __name__ == "__main__":
+    if sys.version_info < (3, 9):
+        sys.exit("Install Python 3.9 or newer and make it available as python3 on PATH.")
     os.chdir(Path(__file__).resolve().parent)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--parallel", nargs="?", const=6, type=int, metavar="JOBS",

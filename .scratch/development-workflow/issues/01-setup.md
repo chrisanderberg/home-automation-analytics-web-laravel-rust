@@ -26,5 +26,13 @@ startup and shutdown, different generated keys and preserved synthetic SQLite da
 
 Ran ./setup --parallel twice in the ticket worktree. All README checks passed.
 npm reported one moderate vulnerability and two deprecated packages in locked
-dependencies. No lockfile changes. Chromium, independent local CI and CodeRabbit
+dependencies. No lockfile changes. Chromium and independent local CI
 remain unavailable during bootstrap. Independent reviews and integration pending.
+
+Review of 1116000 identified inherited Cargo output paths in the baseline
+fixture (Standards) and missing Python version guidance (Spec). Reproduced
+both with redirected Cargo output and a simulated Python 3.8 interpreter.
+Pinned both Cargo directories in the fixture and added a Python 3.9 minimum
+check before other prerequisites. Both regressions passed, then setup and all
+README checks passed including seven tooling tests. CodeRabbit CLI is available.
+Project gate, repeat independent review and integration pending.

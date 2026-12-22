@@ -5,6 +5,7 @@ import sqlite3
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = Path("target/debug/laravel-rust-skeleton")
@@ -50,6 +51,11 @@ esac
         self.assertFalse((self.root / "continued").exists())
 
     def test_parallel_and_solo_cargo_settings(self):
+        inherited = self.root / "shared"
+        overrides = patch.dict(os.environ, CARGO_TARGET_DIR=str(inherited / "target"),
+                               CARGO_BUILD_BUILD_DIR=str(inherited / "build"))
+        overrides.start()
+        self.addCleanup(overrides.stop)
         shutil.copy(ROOT / ".cargo/config.toml", self.root / ".cargo")
         self.command("npm", 'echo 11.0.0')
         (self.root / "Cargo.toml").write_text(
@@ -62,7 +68,11 @@ fn main() {
     std::fs::write("jobs", std::env::var("NUM_JOBS").unwrap()).unwrap();
 }
 """)
-        subprocess.run(["cargo", "build"], cwd=self.root, check=True, capture_output=True)
+        target = str(self.root / "target")
+        subprocess.run(
+            ["cargo", "build"], cwd=self.root, check=True, capture_output=True,
+            env=dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_BUILD_DIR=target),
+        )
         jobs = self.root / "jobs"
         default = jobs.read_text()
         for args, expected in [(("--parallel",), "6"), (("--parallel", "2"), "2"), ((), default)]:
@@ -71,6 +81,7 @@ fn main() {
             result = self.run_setup(*args)
             self.assertTrue((self.root / APP).exists(), result.stderr)
             self.assertEqual(jobs.read_text(), expected)
+        self.assertFalse(inherited.exists())
 
     def built_checkout(self):
         self.command("npm", "echo 11.0.0")
@@ -126,3 +137,12 @@ esac
         result = self.run_setup()
         self.assertEqual(result.returncode, 25)
         self.assertNotIn("HTTP 200", result.stdout)
+
+    def test_unsupported_python_explains_requirement_before_install(self):
+        (self.root / "sitecustomize.py").write_text("import sys\nsys.version_info = (3, 8, 0)\n")
+        self.command("node", "touch checked; echo v22.0.0")
+        with patch.dict(os.environ, PYTHONPATH=str(self.root), PYTHONDONTWRITEBYTECODE="1"):
+            result = self.run_setup()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Python 3.9", result.stderr)
+        self.assertFalse((self.root / "checked").exists())
