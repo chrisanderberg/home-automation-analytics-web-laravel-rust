@@ -1,1 +1,1 @@
-include = [{ path = "config.local.toml", optional = true }]
+include = [{ path = "config.local.toml", optional = true }, { path = "setup.toml", optional = true }]

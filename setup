@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Prepare a local development checkout."""
+
+import argparse
+from http.client import HTTPConnection
+import signal
+import socket
+import time
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+def prerequisites():
+    for tool, requirement in [
+        ("node", "Node.js 24"), ("npm", "npm"), ("rustc", "Rust 1.99+"), ("cargo", "Cargo 1.99+")
+    ]:
+        try:
+            output = subprocess.check_output([tool, "--version"], text=True)
+        except (OSError, subprocess.CalledProcessError):
+            sys.exit(f"Install {requirement} and make {tool} available on PATH.")
+        match = re.search(r"(\d+)\.(\d+)", output)
+        if match:
+            version = tuple(map(int, match.groups()))
+            if tool == "npm" or (version[0] == 24 if tool == "node" else version >= (1, 99)):
+                continue
+        sys.exit(f"Unsupported {tool} version. Install {requirement}.")
+
+
+def smoke_test(app):
+    host = "127.0.0.1"
+    with socket.socket() as sock:
+        sock.bind((host, 0))
+        port = sock.getsockname()[1]
+
+    server = subprocess.Popen(
+        [app, "serve", "--host", host, "--port", str(port)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + 15
+        while server.poll() is None and time.monotonic() < deadline:
+            connection = HTTPConnection(host, port, timeout=3)
+            try:
+                connection.request("GET", "/")
+                status = connection.getresponse().status
+                if status != 200:
+                    sys.exit(f"Setup failed with HTTP {status}.")
+                print("Setup verified HTTP 200 on /")
+                return
+            except ConnectionRefusedError:
+                time.sleep(0.1)
+            finally:
+                connection.close()
+        print("Setup server failed to start on loopback.", file=sys.stderr)
+        sys.exit(server.returncode or 1)
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+
+
+if __name__ == "__main__":
+    os.chdir(Path(__file__).resolve().parent)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--parallel", nargs="?", const=6, type=int, metavar="JOBS",
+                        help="limit Cargo jobs for concurrent worktrees (default 6)")
+    jobs = parser.parse_args().parallel
+    if jobs is not None and jobs < 1:
+        parser.error("JOBS must be positive")
+    prerequisites()
+    settings = Path(".cargo/setup.toml")
+    if jobs:
+        settings.write_text(f"[build]\njobs = {jobs}\n")
+    else:
+        settings.unlink(missing_ok=True)
+
+    os.environ["CARGO_TARGET_DIR"] = str(Path.cwd() / "target")
+    os.environ["CARGO_BUILD_BUILD_DIR"] = str(Path.cwd() / "target")
+    try:
+        subprocess.run(["npm", "ci"], check=True)
+        subprocess.run(["npm", "run", "build"], check=True)
+        subprocess.run(["cargo", "build", "--locked"], check=True)
+        app = Path("target/debug/laravel-rust-skeleton")
+        os.umask(0o077)
+        os.environ.update(
+            APP_ENV="local", DB_CONNECTION="sqlite",
+            DATABASE_URL="sqlite://storage/app/database.sqlite?mode=rwc",
+        )
+        os.environ.pop("APP_KEY", None)
+        Path("storage/app").mkdir(parents=True, exist_ok=True)
+        env = Path(".env")
+        configured = env.read_text(encoding="utf-8-sig") if env.exists() else ""
+        key = re.search(r"(?m)^[ \t]*(?:export[ \t]+)?APP_KEY[ \t]*=(.*)$", configured)
+        if not key or key[1].strip() in ("", "''", '""') or key[1].lstrip().startswith("#"):
+            subprocess.run([app, "key:generate"], check=True)
+        subprocess.run([app, "migrate"], check=True)
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+        smoke_test(app)
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.returncode)

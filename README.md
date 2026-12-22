@@ -9,14 +9,17 @@ The starter still displays the Laravel welcome page.
 
 ## Local development
 
-Use Rust 1.99 or newer and Node.js 24 with npm. From a fresh checkout, run the following once.
+Use Python 3.9+, Rust and Cargo 1.99+ and Node.js 24 with npm.
+Run `./setup` from a fresh checkout or after dependencies change. It installs
+locked dependencies, builds the app, initializes the local key when missing,
+migrates the worktree's SQLite database and checks the home page on a temporary
+loopback port. Reruns preserve your configuration and records. Stop development
+servers in this checkout before reinstalling dependencies.
 
-```sh
-npm ci
-npm run build
-cargo run --locked -- key:generate
-cargo run --locked -- migrate
-```
+For concurrent worktrees, use `./setup --parallel` in each to limit Cargo to
+six jobs or `./setup --parallel 3` to set another limit. The setting persists
+in the ignored `.cargo/setup.toml` until a solo `./setup` restores Cargo defaults.
+Keep Cargo's target and build directories local when running commands directly.
 
 Run `cargo run --locked` and open http://127.0.0.1:8000. For live frontend
 and backend development, use `npm run dev` instead.
@@ -26,7 +29,10 @@ file and the generated `.env` private. Tests use in-memory SQLite.
 
 ## Verification
 
+After setup, run the checks below. Tooling tests use the built application and assets.
+
 ```sh
+python3 -B -m unittest discover -s tests/tooling
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked

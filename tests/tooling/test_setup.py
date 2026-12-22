@@ -1,0 +1,128 @@
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = Path("target/debug/laravel-rust-skeleton")
+
+
+class Setup(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        shutil.copy(ROOT / "setup", self.root)
+        shutil.copy(ROOT / ".env.example", self.root)
+        (self.root / ".cargo").mkdir()
+
+    def command(self, name, body):
+        path = self.root / name
+        path.write_text("#!/bin/sh\n" + body)
+        path.chmod(0o755)
+
+    def run_setup(self, *args):
+        return subprocess.run(
+            ["./setup", *args], cwd=self.root, text=True, capture_output=True,
+            env=dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}"),
+            timeout=45,
+        )
+
+    def test_unsupported_node_explains_requirement_before_install(self):
+        self.command("node", "echo v22.0.0")
+        result = self.run_setup()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Node.js 24", result.stderr)
+
+    def test_locked_install_stops_on_failure(self):
+        self.command("npm", """
+case "$*" in
+    --version) echo 11.0.0 ;;
+    ci) exit 42 ;;
+    *) touch continued ;;
+esac
+""")
+        result = self.run_setup()
+        self.assertEqual(result.returncode, 42)
+        self.assertFalse((self.root / "continued").exists())
+
+    def test_parallel_and_solo_cargo_settings(self):
+        shutil.copy(ROOT / ".cargo/config.toml", self.root / ".cargo")
+        self.command("npm", 'echo 11.0.0')
+        (self.root / "Cargo.toml").write_text(
+            '[package]\nname="laravel-rust-skeleton"\nversion="0.1.0"\nedition="2024"\n'
+        )
+        (self.root / "src").mkdir()
+        (self.root / "src/main.rs").write_text("fn main() { std::process::exit(17); }")
+        (self.root / "build.rs").write_text("""
+fn main() {
+    std::fs::write("jobs", std::env::var("NUM_JOBS").unwrap()).unwrap();
+}
+""")
+        subprocess.run(["cargo", "build"], cwd=self.root, check=True, capture_output=True)
+        jobs = self.root / "jobs"
+        default = jobs.read_text()
+        for args, expected in [(("--parallel",), "6"), (("--parallel", "2"), "2"), ((), default)]:
+            shutil.rmtree(self.root / "target")
+            jobs.unlink()
+            result = self.run_setup(*args)
+            self.assertTrue((self.root / APP).exists(), result.stderr)
+            self.assertEqual(jobs.read_text(), expected)
+
+    def built_checkout(self):
+        self.command("npm", "echo 11.0.0")
+        self.command("cargo", """
+case "$*" in
+    --version) echo cargo 1.99.0 ;;
+    'build --locked') exit 0 ;;
+    *) exit 1 ;;
+esac
+""")
+        (self.root / APP).parent.mkdir(parents=True)
+        shutil.copy(ROOT / APP, self.root / APP)
+        for folder in ("public/build", "resources/views"):
+            shutil.copytree(ROOT / folder, self.root / folder)
+
+    def test_setup_creates_key_migrates_and_serves(self):
+        self.built_checkout()
+        (self.root / APP).rename(self.root / "app")
+        self.command(APP, 'if [ "$1" = serve ]; then echo $$ > pid; fi\nexec ./app "$@"')
+        result = self.run_setup()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.root / "pid").read_text()), 0)
+        self.assertIn("HTTP 200", result.stdout)
+        config = (self.root / ".env").read_text()
+        self.assertTrue(any(line.startswith("APP_KEY=base64:") for line in config.splitlines()))
+        with sqlite3.connect(self.root / "storage/app/database.sqlite") as db:
+            db.execute("SELECT count(*) FROM users")
+        (self.root / ".env").unlink()
+        result = self.run_setup()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(config != (self.root / ".env").read_text())
+
+    def test_rerun_preserves_local_configuration_key_and_records(self):
+        self.built_checkout()
+        result = self.run_setup()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = self.root / ".env"
+        original = config.read_bytes() + b"\nSYNTHETIC_SETTING=enabled\n"
+        config.write_bytes(original)
+        with sqlite3.connect(self.root / "storage/app/database.sqlite") as db:
+            db.execute("CREATE TABLE synthetic (id INTEGER)")
+            db.execute("INSERT INTO synthetic VALUES (123)")
+        result = self.run_setup()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(config.read_bytes() == original)
+        with sqlite3.connect(self.root / "storage/app/database.sqlite") as db:
+            self.assertEqual(db.execute("SELECT id FROM synthetic").fetchall(), [(123,)])
+
+    def test_server_failure_propagates(self):
+        self.built_checkout()
+        self.command(APP, 'if [ "$1" = serve ]; then exit 25; fi')
+        result = self.run_setup()
+        self.assertEqual(result.returncode, 25)
+        self.assertNotIn("HTTP 200", result.stdout)
