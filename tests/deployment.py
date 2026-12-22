@@ -1,0 +1,122 @@
+"""Exercise production configuration with Compose v2 and the local ./setup build."""
+import base64
+from http.client import HTTPConnection
+import json
+import os
+from pathlib import Path
+import socket
+import sqlite3
+import subprocess
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def compose(key):
+    return subprocess.run(
+        ["docker", "compose", "--env-file", "/dev/null", "-f", "compose.yaml",
+         "config", "--format", "json"],
+        cwd=ROOT, env={"PATH": os.environ["PATH"], "HAA_APP_KEY": key},
+        text=True, capture_output=True, timeout=15,
+    )
+
+
+class Deployment(unittest.TestCase):
+    def start(self, corrupt=False, key=None):
+        key = key or "base64:" + base64.b64encode(os.urandom(32)).decode()
+        app = json.loads(compose(key).stdout)["services"]["app"]
+        self.health = app.get("healthcheck", {}).get("test")
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        (root / "app").symlink_to(ROOT / "target/debug/laravel-rust-skeleton")
+        (root / "docker-entrypoint").symlink_to(ROOT / "docker-entrypoint")
+        (root / "public").symlink_to(ROOT / "public")
+        (root / "resources").symlink_to(ROOT / "resources", target_is_directory=True)
+        self.database = root / "storage/app/database.sqlite"
+        self.database.parent.mkdir(parents=True)
+        if corrupt:
+            self.database.write_bytes(b"synthetic broken database")
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.port = str(sock.getsockname()[1])
+        self.env = dict(app["environment"], SERVER_HOST="127.0.0.1", SERVER_PORT=self.port)
+        server = subprocess.Popen(
+            app["command"], cwd=root, env=self.env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        self.addCleanup(self.stop, server)
+        return server
+
+    def stop(self, server):
+        if server.stdout.closed:
+            return
+        server.terminate()
+        try:
+            return server.communicate(timeout=5)[0]
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.communicate()
+            self.fail("Server failed to stop")
+
+    def test_malformed_key_stops_startup(self):
+        server = self.start(key="synthetic-invalid")
+        self.assertNotEqual(server.wait(timeout=10), 0)
+        self.assertFalse(self.database.exists())
+
+    def test_failed_migration_stops_startup(self):
+        server = self.start(corrupt=True)
+        self.assertEqual(server.wait(timeout=10), 1)
+
+    def test_private_home_page_after_migration(self):
+        server = self.start()
+        deadline = time.monotonic() + 10
+        while server.poll() is None and time.monotonic() < deadline:
+            connection = HTTPConnection("127.0.0.1", int(self.port), timeout=3)
+            try:
+                connection.request("GET", "/?probe=synthetic_privacy_marker")
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                page = response.read()
+                break
+            except ConnectionRefusedError:
+                time.sleep(0.05)
+            finally:
+                connection.close()
+        else:
+            self.fail("Production server did not start")
+        self.assertIsNotNone(self.health)
+        # Compose escapes dollar signs when rendering a reusable configuration.
+        probe = [arg.replace("$$", "$") for arg in self.health[1:]]
+        subprocess.run(probe, env=self.env, check=True, timeout=5)
+        output = self.stop(server)
+        self.assertNotIn(b"synthetic_privacy_marker", output)
+        self.assertNotIn(b"fonts.bunny.net", page)
+        self.assertIn(b"/build/", page)
+        with sqlite3.connect(self.database) as db:
+            self.assertGreater(db.execute("SELECT count(*) FROM migrations").fetchone()[0], 0)
+        self.assertEqual(self.env["APP_ENV"], "production")
+        self.assertEqual(self.env["APP_DEBUG"], "false")
+        self.assertEqual(self.env["RUST_LOG"], "off")
+        self.assertEqual(self.env["OTEL_SDK_DISABLED"], "true")
+
+    def test_single_private_installation_requires_key(self):
+        self.assertNotEqual(compose("").returncode, 0)
+        result = compose("synthetic")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        services = json.loads(result.stdout)["services"]
+        self.assertEqual(list(services), ["app"])
+        app = services["app"]
+        self.assertEqual(app["environment"]["APP_KEY"], "synthetic")
+        self.assertGreater(int(app["user"].split(":")[0]), 0)
+        port, = app["ports"]
+        self.assertEqual(port["host_ip"], "127.0.0.1")
+        volume, = app["volumes"]
+        self.assertEqual(volume["type"], "volume")
+        self.assertEqual(volume["target"], "/app/storage/app")
+
+
+if __name__ == "__main__":
+    unittest.main()
