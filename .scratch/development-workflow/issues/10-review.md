@@ -206,3 +206,18 @@ and 6 recovery tests with an uncached build. Run independent ticket CI
 on the committed candidate and bind its receipt to target 5f09f2a.
 Fresh independent reviews and live CodeRabbit remain pending against
 the original base 3e58908.
+
+Independent CI run and check passed for 1c5404f against 5f09f2a,
+including full and Docker verification. Ticket 14 review identified
+that a mutable push source could select another revision after checks.
+A dry run to a temporary local bare repository reproduced rejection of
+a pinned full SHA. The guard now requires that exact source SHA and its
+resolved commit to match reviewed local main HEAD. Remote main creation,
+the reviewed remote tip and existing receipt checks remain enforced.
+The skill uses a braced SHA refspec compatible with zsh.
+
+Focused tests passed for pinned publication, rejected symbolic and
+abbreviated sources, local main advancing after approval and altered
+target evidence. No remote publication occurred. ./verify full passed
+both Chromium sizes and 64 tooling tests. Repeat independent CI on this
+commit before fresh reviews against the original base 3e58908.

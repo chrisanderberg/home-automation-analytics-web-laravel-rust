@@ -145,11 +145,14 @@ class ReviewTest(unittest.TestCase):
         self.simulate()
         self.call("./review", "start", *self.scope)
         self.approve()
-        push = f"refs/heads/main {self.head} refs/heads/main {self.base}\n"
+        push = f"{self.head} {self.head} refs/heads/main {self.base}\n"
         self.call(str(hook), stdin=push, ok=False)
         self.git("switch", "main")
         self.git("merge", "--ff-only", "candidate")
         self.call(str(hook), stdin=push)
+        for source in ("refs/heads/main", "HEAD", self.head[:10], self.base):
+            with self.subTest(source=source):
+                self.call(str(hook), stdin=push.replace(self.head, source, 1), ok=False)
         self.call(str(hook), stdin=push.replace(self.base, "0" * len(self.base)))
         self.call(str(hook), stdin=push + push.replace(self.head, self.base), ok=False)
         self.call(str(hook), stdin=push.replace(self.base, self.head), ok=False)
@@ -160,6 +163,22 @@ class ReviewTest(unittest.TestCase):
         log = next((self.repo / ".git/haa-reviews").glob("*.log"))
         log.write_bytes(log.read_bytes() + b" ")
         self.call(str(hook), stdin=push, ok=False)
+
+    def test_only_pinned_publication_while_main_matches_review(self):
+        remote = str(self.home / "synthetic.git")
+        self.git("init", "--bare", "-q", "-b", "main", remote)
+        self.call("./review", "install")
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.approve()
+        self.git("switch", "main")
+        self.git("merge", "--ff-only", "candidate")
+        publish = ["git", "push", "--dry-run", remote]
+        pinned = f"{self.head}:refs/heads/main"
+        self.call(*publish, pinned)
+        self.call(*publish, "main:refs/heads/main", ok=False)
+        self.commit("advanced after approval")
+        self.call(*publish, pinned, ok=False)
 
     def test_changed_target_and_altered_receipt_invalidate_review(self):
         self.simulate()
@@ -232,5 +251,5 @@ class ReviewTest(unittest.TestCase):
         altered["candidate"]["target_tip"] = self.base
         receipt.write_text(json.dumps(altered))
         self.call("./review", "check", *self.scope, ok=False)
-        push = f"refs/heads/main {self.head} refs/heads/main {self.base}\n"
+        push = f"{self.head} {self.head} refs/heads/main {self.base}\n"
         self.call("./review", "pre-push", stdin=push, ok=False)

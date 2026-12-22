@@ -47,9 +47,16 @@ set -- --base "$BASE" --target feature/development-workflow --scope ticket \
 For main use `--target main --scope feature` and omit `--ticket`, or use
 `--target main --scope standalone` with one ticket and all feature checks.
 Run `./review install` once per clone. Existing custom hooks require manual
-composition. The guard allows only local main to remote main from the
-reviewed target tip or for initial branch creation. Obtain explicit operator authorization for every
-main merge. A receipt grants no publication authority.
+composition. Obtain explicit operator authorization for every main merge.
+A receipt grants no publication authority.
+
+After authorized integration and verification, set `published` to the full
+commit SHA verified for publication. From the clean main checkout, run
+`git push origin "${published}:refs/heads/main"`. The guard requires the
+source SHA to match the reviewed local main HEAD. It allows remote main
+creation or an update from the reviewed target tip. Branch names, HEAD
+and abbreviated SHAs are rejected as sources. If main advances, stop
+and recheck the candidate and authorization before publication.
 
 Any finding at any severity blocks approval. Check disputed findings
 against the spec and tests, escalate persistent disputes to the operator

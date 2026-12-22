@@ -187,7 +187,7 @@ def guard(state, branch):
     head = revision("HEAD")
     for line in sys.stdin:
         source, commit, destination, remote = line.split()
-        require(source == destination == branch and commit == head, "Unexpected push ref")
+        require(source == commit == head and destination == branch, "Unexpected push ref")
         for path in state.glob(f"{head}-*.json"):
             candidate = load(path)["candidate"]
             pin = candidate["pin"]
