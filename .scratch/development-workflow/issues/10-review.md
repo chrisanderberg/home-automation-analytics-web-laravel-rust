@@ -160,3 +160,12 @@ This keeps URLs out of command logs while proving forwarding.
 tests and both Chromium sizes. All five native deployment probes passed.
 Target 7598bca is already included. Fresh independent reviews and live
 CodeRabbit remain pending against the original base 3e58908.
+
+Merged feature/development-workflow at 67d4ae3 into workflow/10 at
+67da800 without conflicts. Checked that ticket 09's lifecycle runner
+retains the slow-start recovery case and browser diagnostics.
+./verify full passed both Chromium sizes and 53 tooling tests.
+./verify docker passed 3 lifecycle, 5 deployment and 6 recovery tests,
+including an uncached image build and disposable upgrade rehearsal.
+Review retains base 3e58908. Fresh independent reviews and live
+CodeRabbit remain pending.
