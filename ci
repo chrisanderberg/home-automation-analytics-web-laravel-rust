@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Verify committed HEAD independently before integration."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+
+DEPLOYMENT = (
+    "Dockerfile", ".dockerignore", "compose.yaml", "docker-entrypoint",
+    "backup", "restore", "recovery.py", "tests/deployment.py", "tests/lifecycle.py",
+    "tests/recovery.py", "Cargo.toml", "Cargo.lock", "build.rs", "src", "database",
+    "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts", "resources", "public",
+)
+
+
+def snapshot(args):
+    git("check-ref-format", "refs/heads/" + args.target)
+    if (args.target == "main") != (args.scope != "ticket"):
+        sys.exit("Wrong target for scope")
+    commit = git("rev-parse", "HEAD")
+    tip = git("rev-parse", "--verify", "refs/heads/" + args.target)
+    git("merge-base", "--is-ancestor", tip, commit)
+    checks = ["full"]
+    if args.target == "main" or git("diff", "--name-only", tip, commit, "--", *DEPLOYMENT):
+        checks.append("docker")
+    return dict(commit=commit, target=args.target, target_tip=tip, scope=args.scope, checks=checks)
+
+
+def verify(commit, checks):
+    with tempfile.TemporaryDirectory(prefix="haa-ci-") as directory:
+        root = Path(directory)
+        checkout = root / "checkout"
+        home = root / "home"
+        home.mkdir()
+        env = dict(
+            PATH=os.environ["PATH"], HOME=str(home), TMPDIR=directory,
+            CARGO_HOME=str(home / ".cargo"), npm_config_cache=str(home / ".npm"),
+            RUSTUP_HOME=os.environ.get("RUSTUP_HOME", str(Path.home() / ".rustup")),
+        )
+        subprocess.run(["git", "clone", "--quiet", "--no-hardlinks", "--no-checkout",
+                        str(Path.cwd()), checkout], env=env, check=True)
+        subprocess.run(["git", "checkout", "--quiet", "--detach", commit],
+                       cwd=checkout, env=env, check=True)
+        subprocess.run(["./setup", "--parallel"], cwd=checkout, env=env, check=True)
+        for check in checks:
+            if check == "docker":
+                for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"):
+                    if key in os.environ:
+                        env[key] = os.environ[key]
+            subprocess.run(["./verify", check], cwd=checkout, env=env, check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["run", "check"])
+    parser.add_argument("--target", required=True)
+    parser.add_argument("--scope", choices=["ticket", "feature", "standalone"], required=True)
+    args = parser.parse_args()
+    os.chdir(Path(__file__).resolve().parent)
+    os.environ["PATH"] = os.pathsep.join(
+        entry for entry in os.get_exec_path()
+        if Path(entry).is_absolute() and not Path(entry).resolve().is_relative_to(Path.cwd())
+    )
+    os.umask(0o077)
+    state = Path(git("rev-parse", "--git-common-dir")) / "haa-ci"
+    state.mkdir(exist_ok=True)
+    candidate = snapshot(args)
+    key = hashlib.sha256(json.dumps(candidate, sort_keys=True).encode()).hexdigest()
+    receipt = state / (key + ".json")
+    evidence = json.dumps(candidate, indent=2) + "\n"
+    with (state / (key + ".lock")).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.command == "run":
+            receipt.unlink(missing_ok=True)
+        if Path(__file__).read_bytes() != subprocess.check_output(["git", "show", candidate["commit"] + ":ci"]):
+            sys.exit("Commit the CI command before verifying")
+        if args.command == "run":
+            verify(candidate["commit"], candidate["checks"])
+        if candidate != snapshot(args):
+            sys.exit("Candidate or target advanced")
+        if args.command == "run":
+            pending = receipt.with_suffix(".pending")
+            pending.write_text(evidence)
+            pending.replace(receipt)
+        elif not receipt.exists() or receipt.read_text() != evidence:
+            sys.exit("Missing or mismatched CI receipt")
+    print(evidence, end="")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"CI failed. {error}")
