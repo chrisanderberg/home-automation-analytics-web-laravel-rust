@@ -4,11 +4,11 @@
 
 Blocked by: 01
 
-Status: claimed
+Status: resolved
 
-- [ ] Document secret generation and launch through Compose. Package the native server and built assets without runtime Node or external services.
-- [ ] Run as an unprivileged user, publish on loopback by default and document protected remote access and one instance per volume.
-- [ ] Migrate before serving, fail closed on startup errors and verify safe production logging, telemetry and debugging defaults.
+- [x] Document secret generation and launch through Compose. Package the native server and built assets without runtime Node or external services.
+- [x] Run as an unprivileged user, publish on loopback by default and document protected remote access and one instance per volume.
+- [x] Migrate before serving, fail closed on startup errors and verify safe production logging, telemetry and debugging defaults.
 
 ## Comments
 Claimed by workflow/07 at 3e58908. Test Compose configuration and native startup, including migration failure and synthetic HTTP privacy probes.
@@ -142,3 +142,15 @@ that no command runs or private marker appears. The focused test passed,
 ./verify full passed both Chromium viewports and 30 tooling tests, and
 all five native deployment probes passed. Only verification tooling
 changed, so the prior Docker evidence still applies. Fresh reviews pending.
+
+Integrated be7aa51a90bcb585c558ccda47b2f8952a3194ab into
+feature/development-workflow by fast-forward from f9b6ae7. Verified all
+three criteria through the documented Compose launch, native runtime and
+built assets, non-root loopback service, protected access and single-instance
+guidance, migrations, startup failures and production privacy checks.
+The disposable Docker results above apply to the unchanged production
+files. ./verify full passed both Chromium viewports and 30 tooling tests.
+All five native deployment probes passed. Independent Standards and Spec
+reviews each returned zero findings. CodeRabbit completed with zero
+findings and passed at the info threshold. Automated Docker lifecycle
+coverage, recovery and independent CI await later bootstrap tickets.
