@@ -35,3 +35,9 @@ Rust tests, frontend types and checks, production build, Chromium and
 29 tooling tests. Independent reviews and integration remain with the
 coordinator. Independent local CI and review enforcement await their
 bootstrap tickets.
+
+Standards review of 70a8313 found duplicated browser command setup (low).
+Both CLI tests now share run_welcome(url, **env), with the synthetic
+environment overrides confined to the forced failure case. ./verify full
+passed again, including Chromium and all 29 tooling tests. Spec review
+was interrupted. Fresh Standards and Spec reviews remain pending.

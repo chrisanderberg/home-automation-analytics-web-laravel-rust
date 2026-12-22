@@ -10,13 +10,18 @@ from application import ROOT
 from browser import application
 
 
+def run_welcome(url, **env):
+    return subprocess.run(
+        ["./verify", "focused", "browser", "welcome", "--url", url],
+        cwd=ROOT, text=True, capture_output=True, timeout=30,
+        env=dict(os.environ, **env),
+    )
+
+
 class Browser(unittest.TestCase):
     def test_supplied_url_runs_both_viewports(self):
         with application() as url:
-            result = subprocess.run(
-                ["./verify", "focused", "browser", "welcome", "--url", url],
-                cwd=ROOT, text=True, capture_output=True, timeout=30,
-            )
+            result = run_welcome(url)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Chromium welcome 1280x800", result.stdout)
         self.assertIn("Chromium welcome 375x812", result.stdout)
@@ -37,10 +42,8 @@ class Browser(unittest.TestCase):
             scratch.mkdir()
             with patch("browser.ROOT", fixture), patch("tempfile.tempdir", str(scratch)):
                 with application() as url:
-                    result = subprocess.run(
-                        ["./verify", "focused", "browser", "welcome", "--url", url],
-                        cwd=ROOT, text=True, capture_output=True, timeout=30,
-                        env=dict(os.environ, DEBUG="pw:api", APP_KEY="Synthetic secret marker"),
+                    result = run_welcome(
+                        url, DEBUG="pw:api", APP_KEY="Synthetic secret marker",
                     )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Tab to Documentation", result.stderr)
