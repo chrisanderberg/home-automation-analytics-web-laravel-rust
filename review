@@ -17,7 +17,7 @@ def require(condition, reason):
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], text=True).strip()
+    return subprocess.check_output(["git", *args], text=True).rstrip("\n")
 
 
 def digest(data):
@@ -73,7 +73,8 @@ def snapshot(pin, target_tip=None):
     git("merge-base", "--is-ancestor", tip, head)
     changes = git("diff", "--no-renames", "--name-only", "-z", pin["base"], head)
     require(tip != head and changes, "Empty change")
-    for name in changes.split("\0"):
+    files = changes.removesuffix("\0").split("\0")
+    for name in files:
         file = Path(name).name.lower()
         require(file == ".env.example" or not re.search(
             r"^\.env($|\.)|\.(sqlite3?|db)(-wal|-shm|-journal)?$|\.(key|pem|log)$", file
@@ -81,7 +82,7 @@ def snapshot(pin, target_tip=None):
     sources = instructions(pin)
     sources.append(str(Path.home() / ".codex/skills/code-review/SKILL.md"))
     return dict(branch=git("branch", "--show-current"), directory=str(Path.cwd()),
-                pin=pin, commit=head, tree=git("rev-parse", "HEAD^{tree}"), target_tip=tip,
+                pin=pin, files=files, commit=head, tree=git("rev-parse", "HEAD^{tree}"), target_tip=tip,
                 instructions={name: digest(Path(name).read_bytes()) for name in sources})
 
 
@@ -93,6 +94,10 @@ def unique_keys(pairs):
     obj = dict(pairs)
     require(len(obj) == len(pairs), "Duplicate JSON fields")
     return obj
+
+
+def same_json(actual, expected):
+    return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
 
 
 def validate(output, candidate):
@@ -112,12 +117,12 @@ def validate(output, candidate):
                 "Findings, diagnostics or unexpected progress")
     require(isinstance(final, dict), "Missing completion")
     files = final.pop("reviewedFiles", None)
-    require(isinstance(files, list) and files and all(isinstance(f, str) and f for f in files),
-            "Missing reviewed files")
+    require(isinstance(files, list) and all(isinstance(f, str) for f in files)
+            and sorted(files) == sorted(candidate["files"]), "Reviewed files differ from pinned diff")
     expected = dict(type="complete", status="review_completed", outcome="completed",
                     message="Review completed", findings=0,
                     gate=dict(threshold="info", status="passed", blockingFindings=0))
-    require(json.dumps(final, sort_keys=True) == json.dumps(expected, sort_keys=True),
+    require(same_json(final, expected),
             "Expected explicit warning-free completion with zero findings")
 
 
@@ -130,11 +135,12 @@ def evidence(candidate, output):
 
 def check(path, pin):
     receipt = load(path)
-    recorded = receipt["candidate"]
+    recorded = load(path.with_suffix(".start"))
     candidate = snapshot(pin, recorded["target_tip"])
     candidate.update(branch=recorded["branch"], directory=recorded["directory"])
     output = path.with_suffix(".log").read_bytes()
-    require(receipt == evidence(candidate, output), "Stale or modified evidence")
+    require(same_json(candidate, recorded) and same_json(receipt, evidence(candidate, output)),
+            "Stale or modified evidence")
     print("Review passed", candidate["commit"])
 
 
@@ -223,7 +229,9 @@ def main():
         pin = policy(args)
         require(not session.exists() or load(session)["pin"] == pin, "Pinned scope changed")
         candidate = snapshot(pin)
-        receipt_path(state, pin).unlink(missing_ok=True)
+        path = receipt_path(state, pin)
+        path.unlink(missing_ok=True)
+        save(path.with_suffix(".start"), candidate)
         save(session, candidate)
         print(json.dumps(candidate, indent=2))
     elif args.command == "run":

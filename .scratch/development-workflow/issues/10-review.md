@@ -37,3 +37,13 @@ including 25 tooling tests. ./review start retained the original ticket
 base 3e58908 and recorded the advanced target tip 439ba33. Chromium and
 independent CI await tickets 05 and 11. Fresh independent reviews and
 live CodeRabbit remain pending with the coordinator before integration.
+
+Independent review of bc47a10 found incomplete file coverage and mutable
+target evidence (Spec) and Boolean receipt counts accepted as zero
+(Standards). Focused tests reproduced each failure before its fix and
+passed afterward. The review command now compares all reviewed paths
+against the original diff, checks the receipt against a separate start
+record across fast-forwards and compares JSON with type sensitivity.
+A changed target tip blocks both review checks and pushes.
+./verify fast tooling and ./verify full passed with 27 tooling tests.
+Fresh independent reviews and live CLI verification remain pending.

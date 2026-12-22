@@ -153,6 +153,8 @@ class ReviewTest(unittest.TestCase):
         self.approve()
         receipt = next((self.repo / ".git/haa-reviews").glob("*.json"))
         original = receipt.read_bytes()
+        receipt.write_text(json.dumps({**json.loads(original), "findings": False}))
+        self.call("./review", "check", *self.scope, ok=False)
         receipt.write_text(json.dumps({**json.loads(original), "findings": 1}))
         self.call("./review", "check", *self.scope, ok=False)
         receipt.write_bytes(original)
@@ -189,3 +191,32 @@ class ReviewTest(unittest.TestCase):
         self.call("./review", "check", *self.scope, ok=False)
         (self.home / ".codex/skills/code-review/SKILL.md").write_text("Updated")
         self.call("./review", "check", *ticket, ok=False)
+
+    def test_review_covers_exact_diff_from_original_base(self):
+        (self.repo / "second").touch()
+        self.head = self.commit("correction")
+        self.call("./review", "start", *self.scope)
+        for files in [["unrelated"], ["example"], ["example", "example"]]:
+            with self.subTest(files=files):
+                self.simulate(reviewedFiles=files)
+                self.approve(ok=False)
+                self.call("./review", "check", *self.scope, ok=False)
+        self.simulate(reviewedFiles=["second", "example"])
+        self.approve()
+
+    def test_changed_target_tip_after_fast_forward_blocks_check_and_push(self):
+        self.git("branch", "-f", "main", self.head)
+        self.head = self.commit("correction")
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.approve()
+        self.git("switch", "main")
+        self.git("merge", "--ff-only", "candidate")
+        self.call("./review", "check", *self.scope)
+        receipt = next((self.repo / ".git/haa-reviews").glob("*.json"))
+        altered = json.loads(receipt.read_text())
+        altered["candidate"]["target_tip"] = self.base
+        receipt.write_text(json.dumps(altered))
+        self.call("./review", "check", *self.scope, ok=False)
+        push = f"refs/heads/main {self.head} refs/heads/main {self.base}\n"
+        self.call("./review", "pre-push", stdin=push, ok=False)
