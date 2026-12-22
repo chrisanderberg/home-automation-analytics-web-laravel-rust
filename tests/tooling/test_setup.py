@@ -52,6 +52,17 @@ esac
         self.assertEqual(result.returncode, 42)
         self.assertFalse((self.root / "continued").exists())
 
+    def test_setup_installs_chromium_and_propagates_failure(self):
+        self.command("npm", """
+case "$*" in
+    --version) echo 11.0.0 ;;
+    ci) exit 0 ;;
+    "run browser:install") exit 37 ;;
+    *) exit 1 ;;
+esac
+""")
+        self.assertEqual(self.run_setup().returncode, 37)
+
     def test_parallel_and_solo_cargo_settings(self):
         rust = subprocess.check_output(["rustc", "-vV"], text=True)
         host = next(line.removeprefix("host: ") for line in rust.splitlines() if line.startswith("host: "))

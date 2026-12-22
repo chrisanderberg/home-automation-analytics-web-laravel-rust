@@ -48,9 +48,8 @@ built application and assets.
 Focused runs filter test names and fail if no tests match. Fast Rust checks
 formatting, strict Clippy and Rust tests. Fast frontend runs TypeScript and
 Vite Plus checks. Omit the suite to run all fast checks including tooling.
-Full verification also builds production assets and reports the missing
-Chromium suite until ticket 05 adds browser tests. Verification stops at the
-first failed check and names it for reruns.
+Full verification also builds production assets and runs the [Chromium journey](docs/browser.md).
+Verification stops at the first failed check and names it for reruns.
 
 ## Private installation with Docker Compose
 
