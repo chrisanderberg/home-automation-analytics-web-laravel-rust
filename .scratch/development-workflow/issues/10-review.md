@@ -129,3 +129,12 @@ viewports and retained a synthetic volume marker after forced replacement.
 Synthetic query markers stayed out of direct and Compose logs. Removed
 disposable containers, image, network and volume. Fresh independent
 reviews and live CodeRabbit remain pending.
+
+Standards and Spec reported zero findings at a2c7649. The target advanced
+to 7598bca before live review. Merged it at e0d0bd1 without conflicts.
+The image command runs the unchanged recovery entrypoint and acquires
+the volume lock before migration. All four disposable Docker recovery
+tests passed on the rebuilt image, including refusal of backup and
+restore while serving. ./verify full passed both Chromium viewports and
+48 tooling tests. All five native deployment probes passed. Review retains
+base 3e58908. Fresh independent reviews and live CodeRabbit remain pending.
