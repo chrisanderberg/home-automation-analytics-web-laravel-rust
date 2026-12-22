@@ -197,3 +197,12 @@ migrations and the fixture checks SQLite locking directly.
 ./verify docker passed 3 lifecycle, 5 deployment and 6 recovery tests
 with an uncached build. Target 67d4ae3 remains current. Fresh independent
 reviews and live CodeRabbit remain pending against base 3e58908.
+
+Merged feature/development-workflow at 5f09f2a into workflow/10 at
+61be674 without conflicts. The CI instructions and SQLite test scope
+both survived the README merge. ./verify full passed 63 tooling tests
+and both Chromium sizes. ./verify docker passed 3 lifecycle, 5 deployment
+and 6 recovery tests with an uncached build. Run independent ticket CI
+on the committed candidate and bind its receipt to target 5f09f2a.
+Fresh independent reviews and live CodeRabbit remain pending against
+the original base 3e58908.
