@@ -4,6 +4,7 @@ import base64
 from contextlib import contextmanager
 import os
 from pathlib import Path
+import runpy
 import shutil
 import signal
 import socket
@@ -13,6 +14,8 @@ import tempfile
 import time
 
 from application import ROOT, build_artifact
+
+stop_server = runpy.run_path(str(ROOT / "setup"))["stop_server"]
 
 
 @contextmanager
@@ -48,12 +51,7 @@ def application():
             if server.poll() is not None:
                 sys.exit("Browser application exited unexpectedly")
         finally:
-            server.terminate()
-            try:
-                server.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                server.kill()
-                server.wait()
+            stop_server(server, timeout=3)
 
 
 def journey(url):

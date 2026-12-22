@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Run a named synthetic operator trial on Linux."""
+
+import argparse
+from contextlib import ExitStack
+import fcntl
+import os
+from pathlib import Path
+import re
+import runpy
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+
+MODELS = {"sunset": "Sunset", "fixed": "Fixed time"}
+
+
+def protected_origin(value):
+    match = re.fullmatch(r"https://[a-zA-Z0-9][a-zA-Z0-9.-]*(?::([0-9]{1,5}))?", value)
+    if not match or not 1 <= int(match[1] or 443) <= 65535:
+        raise argparse.ArgumentTypeError("Provide a dedicated authenticated HTTPS origin without a path.")
+    return value
+
+
+def preferred_port(root):
+    try:
+        number = int((root / "port").read_text())
+    except (FileNotFoundError, ValueError):
+        return 0
+    return number if 1024 <= number <= 65535 else 0
+
+
+def trial_failure(root, stage, reason):
+    hint = {
+        "key:generate": "Check write permissions for the trial directory and .env.",
+        "migrate": "Check SQLite write access, database locks and free space.",
+        "serve": "Check loopback port availability and the configured host.",
+    }[stage]
+    sys.exit(f"Trial {stage} failed ({reason}) in {root.relative_to(Path.cwd())}. {hint}")
+
+
+def start(root, name, model, origin):
+    os.environ.update(CARGO_TARGET_DIR=str(Path.cwd() / "target"),
+                      CARGO_BUILD_BUILD_DIR=str(Path.cwd() / "target"))
+    setup = runpy.run_path("setup")
+    app = setup["build_app"]()
+    dev = runpy.run_path("dev")
+    host, cookie = dev["loopback_identity"](root)
+    root.mkdir(exist_ok=True)
+    selection = root / "model"
+    if not model:
+        model = selection.read_text() if selection.exists() else "sunset"
+    banner = f"Synthetic trial {name} · Evening lighting · {MODELS[model]}"
+    with ExitStack() as leases:
+        port = dev["port"](host, preferred_port(root), leases)
+        url = f"http://{host}:{port}"
+        env = dict(APP_ENV="trial", APP_BASE_PATH=str(root), APP_DEBUG="false",
+                   APP_URL=origin or url, SESSION_SECURE_COOKIE="true" if origin else "false",
+                   HAA_TRIAL=banner, OTEL_SDK_DISABLED="true",
+                   SESSION_COOKIE=cookie, SESSION_DRIVER="database",
+                   DB_CONNECTION="sqlite", DATABASE_URL="sqlite://database.sqlite?mode=rwc",
+                   LOG_CHANNEL="stderr")
+        options = dict(cwd=root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for folder in ("public/build", "resources/views"):
+            destination = root / folder
+            if destination.exists():
+                shutil.rmtree(destination)
+            shutil.copytree(folder, destination)
+        stages = ["key:generate", "migrate"] if setup["needs_app_key"](root / ".env") else ["migrate"]
+        try:
+            for stage in stages:
+                result = subprocess.run([app, stage], timeout=30, **options)
+                if result.returncode:
+                    trial_failure(root, stage, f"exit status {result.returncode}")
+            stage = "serve"
+            server = subprocess.Popen([app, stage, "--host", host, "--port", str(port)], **options)
+        except subprocess.TimeoutExpired:
+            trial_failure(root, stage, "timeout after 30 seconds")
+        except OSError:
+            trial_failure(root, stage, "could not launch executable, rerun ./setup")
+        try:
+            deadline = time.monotonic() + 15
+            headers = {"Host": origin.removeprefix("https://")} if origin else {}
+            while not dev["ready"](host, port, "/", headers):
+                if server.poll() is not None:
+                    trial_failure(root, "serve", f"exit status {server.returncode}")
+                if time.monotonic() > deadline:
+                    trial_failure(root, "serve", "HTTP readiness timeout after 15 seconds")
+                time.sleep(0.1)
+            (root / "port").write_text(str(port))
+            selection.write_text(model)
+            route = f"Use an authenticated proxy at {origin}." if origin else "Open the page."
+            alternate = "fixed" if model == "sunset" else "sunset"
+            restart = shlex.join(["./trial", "start", name] + (["--protected-origin", origin] if origin else []))
+            print(f"{url} {route} Expect {banner}. Stop with Ctrl+C. "
+                  f"Run {restart} --model {alternate} to see {MODELS[alternate]}. "
+                  f"After stopping, run ./trial reset {name} then {restart} for Sunset.",
+                  flush=True)
+            trial_failure(root, "serve", f"exit status {server.wait()}")
+        finally:
+            setup["stop_server"](server, timeout=5)
+
+
+if __name__ == "__main__":
+    os.chdir(Path(__file__).resolve().parent)
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["start", "reset", "retire"])
+    parser.add_argument("name")
+    parser.add_argument("--model", choices=MODELS)
+    parser.add_argument("--protected-origin", type=protected_origin,
+                        help="opt in to a dedicated authenticated HTTPS reverse proxy")
+    args = parser.parse_args()
+    if args.action != "start" and (args.model or args.protected_origin):
+        parser.error("Options apply only to start")
+    if not re.fullmatch("[a-z][a-z0-9-]{0,31}", args.name):
+        parser.error("Use a lowercase name starting with a letter, up to 32 letters, digits or hyphens.")
+    parent = Path.cwd() / "storage/app/trials"
+    parent.mkdir(parents=True, exist_ok=True)
+    root = parent / args.name
+    lock = (parent.parent / f"trial-{args.name}.lock").open("a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Stop this trial before changing it.")
+    if root.is_symlink() or parent.is_symlink():
+        sys.exit("Trial directories must not be symbolic links.")
+    if args.action != "start":
+        if not root.is_dir():
+            sys.exit("No such trial.")
+        port = preferred_port(root) if args.action == "reset" else 0
+        shutil.rmtree(root)
+        if args.action == "reset":
+            root.mkdir()
+            if port:
+                (root / "port").write_text(str(port))
+            (root / "model").write_text("sunset")
+            print(f"Reset to Sunset. Run ./trial start {args.name}")
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        start(root, args.name, args.model, args.protected_origin)
+    except KeyboardInterrupt:
+        pass
