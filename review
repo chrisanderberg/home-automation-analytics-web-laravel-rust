@@ -108,7 +108,8 @@ def validate(output, candidate):
     require(isinstance(context, dict) and set(context) == {
         "type", "reviewType", "baseCommit", "currentBranch", "baseBranch",
         "workingDirectory", "expectedDuration"
-    } and context["type"] == "review_context" and context["reviewType"] == "committed"
+    } and all(isinstance(value, str) and value.strip() for value in context.values())
+        and context["type"] == "review_context" and context["reviewType"] == "committed"
         and context["baseCommit"] == candidate["pin"]["base"]
         and context["currentBranch"] == candidate["branch"]
         and context["workingDirectory"] == candidate["directory"], "Unexpected review context")

@@ -64,10 +64,11 @@ class ReviewTest(unittest.TestCase):
         (self.repo / "untracked").touch()
         self.call("./review", "start", *self.scope, ok=False)
 
-    def simulate(self, **overrides):
+    def simulate(self, *, context_overrides=None, **overrides):
         context = dict(type="review_context", reviewType="committed", currentBranch="candidate",
                        baseBranch="main", baseCommit=self.base, workingDirectory=str(self.repo),
                        expectedDuration="Synthetic")
+        context.update(context_overrides or {})
         complete = dict(type="complete", status="review_completed", outcome="completed",
                         reviewedFiles=["example"], findings=0, message="Review completed",
                         gate=dict(threshold="info", status="passed", blockingFindings=0))
@@ -112,6 +113,13 @@ class ReviewTest(unittest.TestCase):
             self.approve()
             self.call("./review", "check", *self.scope)
 
+        for context in [dict(baseBranch={}), dict(expectedDuration={"warning": "partial"}),
+                        dict(baseBranch=""), dict(expectedDuration="   ")]:
+            with self.subTest(context=context):
+                establish_approval()
+                self.simulate(context_overrides=context)
+                self.approve(ok=False)
+                self.call("./review", "check", *self.scope, ok=False)
         for change in [dict(findings=1), dict(findings=False), dict(warning="partial"),
                        dict(status="incomplete"), dict(outcome="quota"), dict(reviewedFiles=[]),
                        dict(message="Warning"), dict(gate={"status": "failed"})]:

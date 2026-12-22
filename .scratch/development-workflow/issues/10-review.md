@@ -96,3 +96,12 @@ the shared loopback identity and browser shutdown helper. ./verify full
 passed both Chromium viewports and 47 tooling tests. All five native
 deployment probes passed. Review retains original base 3e58908 against
 target 2c31701. Fresh independent reviews and live CodeRabbit remain pending.
+
+Standards reported zero findings at 5d1a3f0. Spec found that malformed
+baseBranch and expectedDuration fields could pass review. Four focused
+cases reproduced acceptance of objects, including a nested warning, and
+blank strings. All context values must now be nonblank strings, consistent
+with the observed CLI format. The focused test passed and verified that
+each rejection revokes prior approval. ./verify full passed both Chromium
+viewports and 47 tooling tests. All five native deployment probes passed.
+Fresh independent reviews and live CodeRabbit remain pending.
