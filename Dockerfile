@@ -27,4 +27,7 @@ ENV APP_ENV=production APP_DEBUG=false RUST_LOG=off OTEL_SDK_DISABLED=true \
     APP_URL=http://127.0.0.1:8000 SERVER_HOST=0.0.0.0 SERVER_PORT=8000 \
     DB_CONNECTION=sqlite DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc \
     SESSION_DRIVER=database CACHE_STORE=database QUEUE_CONNECTION=database
+# Compose owns the HTTP health check and startup timing so the
+# supported deployment defines its readiness policy in one place.
+# Direct docker run has no built-in health status.
 CMD ["./docker-entrypoint"]

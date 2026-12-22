@@ -53,7 +53,9 @@ def start(root, name, model, origin):
     root.mkdir(exist_ok=True)
     selection = root / "model"
     if not model:
-        model = selection.read_text() if selection.exists() else "sunset"
+        model = selection.read_text(errors="replace").strip() if selection.exists() else "sunset"
+        if model not in MODELS:
+            model = "sunset"
     banner = f"Synthetic trial {name} · Evening lighting · {MODELS[model]}"
     with ExitStack() as leases:
         port = dev["port"](host, preferred_port(root), leases)

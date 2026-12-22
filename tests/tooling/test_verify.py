@@ -18,6 +18,7 @@ class Verify(unittest.TestCase):
             path = self.root / name
             path.write_text("""#!/bin/sh
 echo "${0##*/} $*" >> commands
+if [ "$1 $2" = "run browser" ]; then printf %s "$BROWSER_TEST_URL" > origin; fi
 if [ "$*" = "$FAIL" ]; then exit 42; fi
 if [ "$1" = test ] && [ "$3" != absent ]; then echo "test result: ok. 1 passed; 0 failed"; fi
 """)
@@ -130,7 +131,19 @@ class Example(unittest.TestCase):
             ["welcome", "--url", "http://user:marker@127.0.0.1"],
             ["welcome", "--url", "http://127.0.0.1/?marker"],
         ]:
-            result = self.verify("focused", "browser", *args)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertNotIn("marker", result.stderr + result.stdout)
-            self.assertFalse((self.root / "commands").exists())
+            with self.subTest(args=args):
+                result = self.verify("focused", "browser", *args)
+                self.assertNotIn("Traceback", result.stderr)
+                expected = "Unknown browser journey" if args == ["unknown"] else "HTTP(S) origin"
+                self.assertIn(expected, result.stderr)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("marker", result.stderr + result.stdout)
+                self.assertFalse((self.root / "commands").exists())
+
+    def test_loopback_url_reaches_browser_without_command_logging(self):
+        url = "http://127.0.0.1:8000"
+        result = self.verify("focused", "browser", "welcome", "--url", url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commands(), ["npm run browser -- welcome"])
+        self.assertNotIn(url, result.stdout + result.stderr)
+        self.assertEqual((self.root / "origin").read_text(), url)

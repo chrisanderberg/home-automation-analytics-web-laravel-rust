@@ -91,9 +91,13 @@ class Recovery(unittest.TestCase):
     def test_running_application_excludes_maintenance(self):
         self.command("./backup", self.project, self.archive)
         self.sql("UPDATE synthetic SET label='fixed'")
-        container = self.command(*self.compose, "run", "-d", "--no-deps", "app").strip().decode()
+        # Simulate slow migrations within the Compose startup grace period.
+        container = self.command(*self.compose, "run", "-d", "--no-deps", "app",
+                                 "sh", "-c", "sleep 16 && exec ./docker-entrypoint").strip().decode()
         self.addCleanup(self.command, "docker", "rm", "-f", container)
-        for _ in range(30):
+        # Allow the 30s start period, a regular 30s interval and the 5s probe timeout.
+        deadline = time.monotonic() + 70
+        while time.monotonic() < deadline:
             if self.command("docker", "inspect", "-f", "{{.State.Health.Status}}", container).strip() == b"healthy":
                 break
             time.sleep(0.5)

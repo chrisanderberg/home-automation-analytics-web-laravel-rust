@@ -4,6 +4,7 @@ import ipaddress
 import os
 import select
 import shutil
+import signal
 import socket
 import subprocess
 import unittest
@@ -25,10 +26,10 @@ class Trial(unittest.TestCase):
         self.env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}")
 
     @contextmanager
-    def start(self, name, *args):
+    def start(self, name, *args, shutdown_timeout=10):
         process = subprocess.Popen(
             ["./trial", "start", name, *args], cwd=self.root, env=self.env,
-            stdout=subprocess.PIPE, text=True,
+            stdout=subprocess.PIPE, text=True, start_new_session=True,
         )
         try:
             self.assertTrue(select.select([process.stdout], [], [], 30)[0])
@@ -39,9 +40,28 @@ class Trial(unittest.TestCase):
             self.assertTrue(ipaddress.ip_address(url.hostname).is_loopback)
             yield url, guide
         finally:
-            process.terminate()
-            process.wait(timeout=10)
-            process.stdout.close()
+            try:
+                process.terminate()
+                process.wait(timeout=shutdown_timeout)
+            except subprocess.TimeoutExpired:
+                # Include the trial's server if its parent stalled before cleanup.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait()
+            finally:
+                process.stdout.close()
+
+    def test_stalled_shutdown_preserves_original_failure(self):
+        (self.root / "trial").write_text("""#!/bin/sh
+trap '' TERM
+echo "http://127.0.0.1:8000 Expect test ./trial reset alpha"
+exec sleep 3
+""")
+        with self.assertRaisesRegex(AssertionError, "original failure"):
+            with self.start("alpha", shutdown_timeout=0.1):
+                self.fail("original failure")
 
     def get(self, url, headers=None):
         connection = HTTPConnection(url.netloc, timeout=5)
@@ -52,6 +72,16 @@ class Trial(unittest.TestCase):
             return response.read().decode(), response.headers
         finally:
             connection.close()
+
+    def test_recovers_persisted_model(self):
+        selection = self.root / "storage/app/trials/alpha/model"
+        selection.parent.mkdir(parents=True)
+        for value, expected in [(b"", "Sunset"), (b"unknown", "Sunset"), (b"\xff", "Sunset"),
+                                (b"fixed\n", "Fixed time")]:
+            with self.subTest(value=value):
+                selection.write_bytes(value)
+                with self.start("alpha") as (url, _):
+                    self.assertIn(expected, self.get(url)[0])
 
     def test_identifiable_trial(self):
         with self.start("alpha") as (url, guide):

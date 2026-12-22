@@ -138,3 +138,25 @@ tests passed on the rebuilt image, including refusal of backup and
 restore while serving. ./verify full passed both Chromium viewports and
 48 tooling tests. All five native deployment probes passed. Review retains
 base 3e58908. Fresh independent reviews and live CodeRabbit remain pending.
+
+Standards and Spec each reported zero findings at 19dd69b. CodeRabbit
+returned an incomplete gate with five findings and one unverified
+question. Confirmed restore is a mode 120000 symlink to backup. The
+invoked filename selects restore or confirmed replacement and both
+paths restored synthetic data in disposable Docker volumes.
+
+Documented why Compose owns readiness. Compose probes every two seconds
+during startup, but a 16-second simulated startup reproduced premature
+failure. Recovery now allows the startup period and a regular probe.
+All four Docker recovery tests passed. Trial tests reproduced corrupt
+model startup failures and shutdown timeouts hiding earlier assertions.
+They passed after normalizing saved selections, defaulting invalid models
+to Sunset and killing stalled trial process groups during test cleanup.
+Browser rejection cases now check specific diagnostics and no traceback.
+The loopback test required the npm stub to record BROWSER_TEST_URL.
+This keeps URLs out of command logs while proving forwarding.
+
+./verify fast tooling and ./verify full passed, including 51 tooling
+tests and both Chromium sizes. All five native deployment probes passed.
+Target 7598bca is already included. Fresh independent reviews and live
+CodeRabbit remain pending against the original base 3e58908.
