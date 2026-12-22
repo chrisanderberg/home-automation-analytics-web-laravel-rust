@@ -74,3 +74,26 @@ markers. Forced container replacement retained the volume marker and
 byte-identical migrated SQLite database. Invalid key and damaged database
 startup each exited 1. Removed the disposable project, volume, image and
 scratch files. Fresh reviews pending.
+
+Standards and Spec passed on a1a8256. CodeRabbit was incomplete with two
+findings. Reproduced startup failure without the default binary and Vite
+HTTP 403 beneath storage/target ancestors. Deployment now uses the same
+Cargo artifact discovery as setup tests. Five probes passed with an
+explicit host CARGO_BUILD_TARGET and no default executable. Vite now
+anchors both private directory patterns to the escaped project path.
+Simultaneous checkouts under storage and target served live edits. Storage,
+target and environment probes were denied even under a bracketed path.
+Separately, live edits timed out with literal brackets in the ancestor,
+including with custom watch exclusions removed. This Vite limitation
+remains open outside the two findings.
+
+On 9c5c6e1, ./verify full (24 tooling tests) and all five native deployment
+probes passed. Built a clean archive with Compose. Verified loopback,
+health, non-root ownership, production settings, five assets and absence
+of the synthetic request marker from logs. A live SQLite checksum differed
+across replacement in the first run. Repeated with stopped snapshots and
+verified integrity and retention of all four migrations, the synthetic
+session and a volume marker. Invalid key and damaged database each
+exited 1 without exposing their marker. Removed disposable resources.
+Fresh reviews remain pending. Browser, backup and restore, automated
+lifecycle and independent CI checks await bootstrap tickets.
