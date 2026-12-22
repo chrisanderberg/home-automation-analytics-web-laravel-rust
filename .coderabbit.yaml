@@ -1,0 +1,10 @@
+reviews:
+    profile: assertive
+    path_instructions:
+        - path: '**/*'
+          instructions: |
+              Check scope against the approved spec and tickets, glossary and ADRs.
+              Verify Laravel for Rust conventions against the installed version.
+              Check privacy, synthetic data, SQLite contention and atomicity,
+              evidence integrity, statistical correctness and behavioral tests.
+              Report all severities including informational findings.

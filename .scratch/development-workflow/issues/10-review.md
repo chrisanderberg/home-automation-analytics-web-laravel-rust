@@ -14,3 +14,19 @@ Status: claimed
 ## Comments
 
 Claimed on workflow/10 from 3e58908. Test the review command and Git pre-push hook in disposable histories with simulated CLI output.
+
+Implemented project-review, the assertive policy and ./review. The
+coordinator attests to both independent passes and synthetic content.
+Private receipts in the Git common directory survive fast-forward and
+bind approvals to scope, revision, instructions and CLI output. Installed
+the shared pre-push guard after checking for custom hooks. Existing
+hooks are preserved. The guard permits reviewed main creation or update
+from the recorded tip. Worktrees without ./review fail closed.
+
+Red steps included missing commands, acceptance of findings on successful
+exit, stale approval after restart and rejected initial branch creation.
+Focused tests passed after each correction. Setup with --parallel and
+./verify full passed including 22 tooling tests after fixing policy YAML
+formatting. Chromium and independent CI await their bootstrap tickets.
+CLI help and the sanitized prior completion format informed simulations.
+Fresh independent reviews, live CodeRabbit and integration remain pending.

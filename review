@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Pin and validate local review evidence for a committed candidate."""
+import argparse
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+def require(condition, reason):
+    if not condition:
+        sys.exit(f"Review pending. {reason}")
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def save(path, value):
+    path.write_text(json.dumps(value, indent=2) + "\n")
+
+
+def load(path):
+    return json.loads(path.read_text(), object_pairs_hook=unique_keys)
+
+
+def revision(ref):
+    return git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
+
+
+def policy(args):
+    spec = Path(args.spec)
+    require(spec.parts[:1] == (".scratch",) and len(spec.parts) == 3
+            and spec.name == "spec.md" and ".." not in spec.parts, "Invalid spec")
+    tickets = sorted(str(p) for p in spec.parent.glob("issues/*.md"))
+    if args.scope == "feature":
+        require(not args.ticket and tickets, "Feature requires all tickets")
+    else:
+        require(args.ticket in tickets, "Provide a ticket in this spec")
+    git("check-ref-format", "refs/heads/" + args.target)
+    require((args.target == "main") == (args.scope != "ticket"), "Wrong target for scope")
+    return dict(base=revision(args.base), scope=args.scope, target=args.target,
+                spec=str(spec), ticket=args.ticket)
+
+
+def instructions(pin):
+    tickets = [pin["ticket"]] if pin["ticket"] else sorted(
+        str(p) for p in Path(pin["spec"]).parent.glob("issues/*.md"))
+    files = ["AGENTS.md", "PROJECT.md", "GLOSSARY.md", ".coderabbit.yaml",
+             ".agents/skills/project-review/SKILL.md", pin["spec"], *tickets,
+             *sorted(str(p) for p in Path("docs/adr").glob("*.md"))]
+    for name in files:
+        require(Path(name).resolve() == Path(name).absolute(), "Unsafe instruction path")
+        git("ls-files", "--error-unmatch", "--", name)
+    return files
+
+
+def snapshot(pin, target_tip=None):
+    require(not git("status", "--porcelain", "--untracked-files=all"), "Dirty checkout")
+    head = revision("HEAD")
+    target = revision("refs/heads/" + pin["target"])
+    tip = target_tip or target
+    require(target in (tip, head), "Target advanced")
+    git("merge-base", "--is-ancestor", pin["base"], tip)
+    git("merge-base", "--is-ancestor", tip, head)
+    changes = git("diff", "--no-renames", "--name-only", "-z", pin["base"], head)
+    require(tip != head and changes, "Empty change")
+    for name in changes.split("\0"):
+        file = Path(name).name.lower()
+        require(file == ".env.example" or not re.search(
+            r"^\.env($|\.)|\.(sqlite3?|db)(-wal|-shm|-journal)?$|\.(key|pem|log)$", file
+        ), "Sensitive path in review range")
+    sources = instructions(pin)
+    sources.append(str(Path.home() / ".codex/skills/code-review/SKILL.md"))
+    return dict(branch=git("branch", "--show-current"), directory=str(Path.cwd()),
+                pin=pin, commit=head, tree=git("rev-parse", "HEAD^{tree}"), target_tip=tip,
+                instructions={name: digest(Path(name).read_bytes()) for name in sources})
+
+
+def receipt_path(state, pin):
+    return state / (revision("HEAD") + "-" + digest(json.dumps(pin, sort_keys=True).encode()) + ".json")
+
+
+def unique_keys(pairs):
+    obj = dict(pairs)
+    require(len(obj) == len(pairs), "Duplicate JSON fields")
+    return obj
+
+
+def validate(output, candidate):
+    events = [json.loads(line, object_pairs_hook=unique_keys)
+              for line in output.decode().splitlines()]
+    require(len(events) >= 2, "Incomplete review")
+    context, *progress, final = events
+    require(isinstance(context, dict) and set(context) == {
+        "type", "reviewType", "baseCommit", "currentBranch", "baseBranch",
+        "workingDirectory", "expectedDuration"
+    } and context["type"] == "review_context" and context["reviewType"] == "committed"
+        and context["baseCommit"] == candidate["pin"]["base"]
+        and context["currentBranch"] == candidate["branch"]
+        and context["workingDirectory"] == candidate["directory"], "Unexpected review context")
+    for event in progress:
+        require(event == {"type": "heartbeat", "status": "reviewing"},
+                "Findings, diagnostics or unexpected progress")
+    require(isinstance(final, dict), "Missing completion")
+    files = final.pop("reviewedFiles", None)
+    require(isinstance(files, list) and files and all(isinstance(f, str) and f for f in files),
+            "Missing reviewed files")
+    expected = dict(type="complete", status="review_completed", outcome="completed",
+                    message="Review completed", findings=0,
+                    gate=dict(threshold="info", status="passed", blockingFindings=0))
+    require(json.dumps(final, sort_keys=True) == json.dumps(expected, sort_keys=True),
+            "Expected explicit warning-free completion with zero findings")
+
+
+def evidence(candidate, output):
+    validate(output, candidate)
+    return dict(candidate=candidate, standards_pass=candidate["commit"],
+                spec_pass=candidate["commit"], completion="review_completed",
+                findings=0, output_sha256=digest(output))
+
+
+def check(path, pin):
+    receipt = load(path)
+    recorded = receipt["candidate"]
+    candidate = snapshot(pin, recorded["target_tip"])
+    candidate.update(branch=recorded["branch"], directory=recorded["directory"])
+    output = path.with_suffix(".log").read_bytes()
+    require(receipt == evidence(candidate, output), "Stale or modified evidence")
+    print("Review passed", candidate["commit"])
+
+
+def run(state, candidate, args):
+    pin = candidate["pin"]
+    path = receipt_path(state, pin)
+    path.unlink(missing_ok=True)
+    require(args.standards_pass == args.spec_pass == candidate["commit"],
+            "Both independent passes must match the candidate")
+    require(candidate == snapshot(pin), "Restart review for changed candidate")
+    command = ["coderabbit", "review", "--agent", "--committed", "--fresh",
+               "--gate", "info", "--base-commit", pin["base"], "--config", *instructions(pin)]
+    log = path.with_suffix(".log")
+    print("Private output", log, flush=True)
+    result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True)
+    log.write_bytes(result.stdout + result.stderr)
+    require(result.returncode == 0 and not result.stderr, "CLI failure or diagnostic")
+    require(candidate == snapshot(pin), "Candidate changed during review")
+    save(path, evidence(candidate, result.stdout))
+    check(path, pin)
+
+
+def install():
+    configured = subprocess.run(["git", "config", "--get", "core.hooksPath"],
+                                stdout=subprocess.DEVNULL)
+    require(configured.returncode == 1, "Check the configured hooks path manually")
+    hook = Path(git("rev-parse", "--git-path", "hooks/pre-push"))
+    hook.parent.mkdir(exist_ok=True)
+    script = '#!/bin/sh\nexec ./review pre-push\n'
+    if hook.exists():
+        require(not hook.is_symlink() and hook.is_file() and hook.read_text() == script
+                and os.access(hook, os.X_OK), "Existing pre-push hook left untouched")
+        return
+    with tempfile.NamedTemporaryFile(dir=hook.parent) as temp:
+        temp.write(script.encode())
+        temp.flush()
+        os.chmod(temp.name, 0o700)
+        os.link(temp.name, hook)
+
+
+def guard(state, branch):
+    require(branch == "refs/heads/main", "Push from integrated main only")
+    head = revision("HEAD")
+    for line in sys.stdin:
+        source, commit, destination, remote = line.split()
+        require(source == destination == branch and commit == head, "Unexpected push ref")
+        for path in state.glob(f"{head}-*.json"):
+            candidate = load(path)["candidate"]
+            pin = candidate["pin"]
+            if (pin["target"] == "main" and pin["scope"] in ("feature", "standalone")
+                    and remote in (candidate["target_tip"], "0" * len(head))
+                    and path == receipt_path(state, pin)):
+                check(path, pin)
+                break
+        else:
+            sys.exit("Review pending. Missing main receipt for pushed range")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("start", "check"):
+        command = commands.add_parser(name)
+        command.add_argument("--base", required=True)
+        command.add_argument("--target", required=True)
+        command.add_argument("--scope", required=True, choices=["feature", "ticket", "standalone"])
+        command.add_argument("--spec", required=True)
+        command.add_argument("--ticket")
+    review = commands.add_parser("run")
+    review.add_argument("--standards-pass", required=True)
+    review.add_argument("--spec-pass", required=True)
+    review.add_argument("--synthetic", action="store_true", required=True)
+    commands.add_parser("install")
+    commands.add_parser("pre-push")
+    args = parser.parse_args()
+    os.umask(0o077)
+    state = Path(git("rev-parse", "--git-common-dir")) / "haa-reviews"
+    state.mkdir(exist_ok=True)
+    branch = git("symbolic-ref", "HEAD")
+    session = state / digest(branch.encode())
+    if args.command == "install":
+        install()
+    elif args.command == "pre-push":
+        guard(state, branch)
+    elif args.command == "start":
+        pin = policy(args)
+        require(not session.exists() or load(session)["pin"] == pin, "Pinned scope changed")
+        candidate = snapshot(pin)
+        receipt_path(state, pin).unlink(missing_ok=True)
+        save(session, candidate)
+        print(json.dumps(candidate, indent=2))
+    elif args.command == "run":
+        run(state, load(session), args)
+    else:
+        pin = policy(args)
+        check(receipt_path(state, pin), pin)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Review pending. {error}")

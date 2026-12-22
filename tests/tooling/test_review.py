@@ -1,0 +1,191 @@
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class ReviewTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.repo = self.home / "repo"
+        self.repo.mkdir()
+        self.env = {**os.environ, "HOME": str(self.home),
+                    "PATH": f"{self.home}:{os.environ['PATH']}"}
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "Synthetic")
+        self.git("config", "user.email", "test@example.invalid")
+        self.spec = ".scratch/example/spec.md"
+        self.ticket = ".scratch/example/issues/01-example.md"
+        for name in ("AGENTS.md", "PROJECT.md", "GLOSSARY.md", self.spec, self.ticket,
+                     ".agents/skills/project-review/SKILL.md", ".coderabbit.yaml",
+                     "docs/adr/0001-example.md"):
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("Synthetic")
+        upstream = self.home / ".codex/skills/code-review/SKILL.md"
+        upstream.parent.mkdir(parents=True)
+        upstream.write_text("Upstream")
+        if (ROOT / "review").exists():
+            shutil.copy(ROOT / "review", self.repo)
+        self.base = self.commit("initial")
+        self.git("switch", "-c", "candidate")
+        self.head = self.commit("change")
+        self.scope = ["--base", self.base, "--target", "main", "--scope", "feature",
+                      "--spec", self.spec]
+
+    def call(self, *args, ok=True, stdin=None):
+        result = subprocess.run(args, cwd=self.repo, env=self.env, text=True, input=stdin,
+                                capture_output=True)
+        self.assertEqual(result.returncode == 0, ok, result.stderr + result.stdout)
+        return result.stdout.strip()
+
+    def git(self, *args):
+        return self.call("git", *args)
+
+    def commit(self, value):
+        (self.repo / "example").write_text(value)
+        self.git("add", ".")
+        self.git("commit", "-qm", value)
+        return self.git("rev-parse", "HEAD")
+
+    def test_start_pins_base_and_rejects_dirty_checkout(self):
+        self.assertIn(self.base, self.call("./review", "start", *self.scope))
+        self.commit("correction")
+        self.call("./review", "start", *self.scope, "--base", self.head, ok=False)
+        self.call("./review", "start", *self.scope)
+        (self.repo / "untracked").touch()
+        self.call("./review", "start", *self.scope, ok=False)
+
+    def simulate(self, **overrides):
+        context = dict(type="review_context", reviewType="committed", currentBranch="candidate",
+                       baseBranch="main", baseCommit=self.base, workingDirectory=str(self.repo),
+                       expectedDuration="Synthetic")
+        complete = dict(type="complete", status="review_completed", outcome="completed",
+                        reviewedFiles=["example"], findings=0, message="Review completed",
+                        gate=dict(threshold="info", status="passed", blockingFindings=0))
+        complete.update(overrides)
+        output = "\n".join(json.dumps(x) for x in [
+            context, dict(type="heartbeat", status="reviewing"), complete])
+        cli = self.home / "coderabbit"
+        cli.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/args"\n' +
+                       f"cat <<'EOF'\n{output}\nEOF\n")
+        cli.chmod(0o700)
+
+    def approve(self, ok=True):
+        self.call("./review", "run", "--standards-pass", self.head,
+                  "--spec-pass", self.head, "--synthetic", ok=ok)
+
+    def test_review_requires_current_passes_and_preserves_evidence_after_fast_forward(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.call("./review", "check", *self.scope, ok=False)
+        self.call("./review", "run", "--standards-pass", self.head, "--synthetic", ok=False)
+        self.call("./review", "run", "--standards-pass", self.base,
+                  "--spec-pass", self.head, "--synthetic", ok=False)
+        self.assertFalse((self.home / "args").exists())
+        self.approve()
+        args = (self.home / "args").read_text().splitlines()
+        for option in ["--fresh", "--committed", "--agent", "--gate", "info",
+                       "--base-commit", self.base, ".coderabbit.yaml", self.spec, self.ticket]:
+            self.assertIn(option, args)
+        self.assertNotIn("--use-credits", args)
+        self.call("./review", "check", *self.scope)
+        self.git("switch", "main")
+        self.git("merge", "--ff-only", "candidate")
+        self.call("./review", "check", *self.scope)
+        self.call("./review", "check", *self.scope, "--scope", "standalone",
+                  "--ticket", self.ticket, ok=False)
+
+    def test_ambiguous_or_failed_reviews_revoke_approval(self):
+        self.call("./review", "start", *self.scope)
+        self.simulate()
+        self.approve()
+        for change in [dict(findings=1), dict(findings=False), dict(warning="partial"),
+                       dict(status="incomplete"), dict(outcome="quota"), dict(reviewedFiles=[]),
+                       dict(message="Warning"), dict(gate={"status": "failed"})]:
+            self.simulate(**change)
+            self.approve(ok=False)
+            self.call("./review", "check", *self.scope, ok=False)
+        for script in ["exit 1", "echo malformed", "echo warning >&2", "echo '{}'", "true"]:
+            (self.home / "coderabbit").write_text(f"#!/bin/sh\n{script}\n")
+            self.approve(ok=False)
+            self.call("./review", "check", *self.scope, ok=False)
+
+    def test_guard_preserves_existing_hooks_and_checks_the_pushed_revision(self):
+        hook = self.repo / ".git/hooks/pre-push"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("existing")
+        self.call("./review", "install", ok=False)
+        self.assertEqual(hook.read_text(), "existing")
+        hook.unlink()
+        self.call("./review", "install")
+        self.call("./review", "install")
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.approve()
+        push = f"refs/heads/main {self.head} refs/heads/main {self.base}\n"
+        self.call(str(hook), stdin=push, ok=False)
+        self.git("switch", "main")
+        self.git("merge", "--ff-only", "candidate")
+        self.call(str(hook), stdin=push)
+        self.call(str(hook), stdin=push.replace(self.base, "0" * len(self.base)))
+        self.call(str(hook), stdin=push + push.replace(self.head, self.base), ok=False)
+        self.call(str(hook), stdin=push.replace(self.base, self.head), ok=False)
+        self.call(str(hook), stdin=push.replace("main", "other"), ok=False)
+        (self.repo / "example").write_text("dirty")
+        self.call(str(hook), stdin=push, ok=False)
+        self.git("restore", "example")
+        log = next((self.repo / ".git/haa-reviews").glob("*.log"))
+        log.write_bytes(log.read_bytes() + b" ")
+        self.call(str(hook), stdin=push, ok=False)
+
+    def test_changed_target_and_altered_receipt_invalidate_review(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.approve()
+        receipt = next((self.repo / ".git/haa-reviews").glob("*.json"))
+        original = receipt.read_bytes()
+        receipt.write_text(json.dumps({**json.loads(original), "findings": 1}))
+        self.call("./review", "check", *self.scope, ok=False)
+        receipt.write_bytes(original)
+        self.git("switch", "main")
+        self.commit("parallel")
+        self.git("switch", "candidate")
+        self.call("./review", "check", *self.scope, ok=False)
+
+    def test_restart_reopens_gate_and_rejects_wrong_context_or_database(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.approve()
+        self.call("./review", "start", *self.scope)
+        self.call("./review", "check", *self.scope, ok=False)
+        cli = self.home / "coderabbit"
+        cli.write_text(cli.read_text().replace('"candidate"', '"other"'))
+        self.approve(ok=False)
+        (self.repo / "sample.sqlite").touch()
+        self.commit("private")
+        self.call("./review", "start", *self.scope, ok=False)
+
+    def test_ticket_cannot_certify_feature_even_in_another_worktree(self):
+        self.git("branch", "feature/example", self.base)
+        self.simulate()
+        ticket = ["--base", self.base, "--target", "feature/example", "--scope", "ticket",
+                  "--spec", self.spec, "--ticket", self.ticket]
+        self.call("./review", "start", *ticket)
+        self.approve()
+        self.call("./review", "check", *ticket)
+        self.git("worktree", "add", str(self.home / "destination"), "feature/example")
+        self.repo = self.home / "destination"
+        self.git("merge", "--ff-only", "candidate")
+        self.call("./review", "check", *ticket)
+        self.call("./review", "check", *self.scope, ok=False)
+        (self.home / ".codex/skills/code-review/SKILL.md").write_text("Updated")
+        self.call("./review", "check", *ticket, ok=False)
