@@ -97,3 +97,17 @@ session and a volume marker. Invalid key and damaged database each
 exited 1 without exposing their marker. Removed disposable resources.
 Fresh reviews remain pending. Browser, backup and restore, automated
 lifecycle and independent CI checks await bootstrap tickets.
+
+Merged feature tip f9b6ae7 including ticket 05 at 73256a8. Setup with
+--parallel, ./verify full (29 tooling tests) and all five native deployment
+probes passed. The Chromium welcome journey passed at 1280×800 and 375×812
+against both native and disposable Docker installations.
+
+Built a clean archive with the updated npm lockfile. Confirmed loopback,
+health, UID/GID 10001, production defaults, five compiled assets and
+absence of synthetic request markers in logs. Forced replacement retained
+the volume marker, four migrations and three synthetic sessions. Both
+stopped snapshots passed SQLite integrity checks. Invalid key and damaged
+database each exited 1 without exposing their marker. Removed the project,
+volume, image and scratch files. Fresh reviews pending. Recovery,
+automated Docker lifecycle and independent CI await bootstrap tickets.
