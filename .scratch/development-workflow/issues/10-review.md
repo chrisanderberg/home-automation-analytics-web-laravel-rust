@@ -230,3 +230,16 @@ and guard both require the verified full SHA as the push source.
 ./verify docker passed 3 lifecycle, 5 deployment and 6 recovery tests
 with an uncached build. Repeat independent CI on the committed candidate.
 Fresh reviews retain the original base 3e58908.
+
+Spec reported zero findings at 6f8c7da. Standards found that a late
+success could restore approval after a restart and a failed review of
+the same commit. A synthetic CLI reproduced the false approval. The
+focused test now passes. A lock in the common Git directory protects
+review state across worktrees. Each run reserves a new attempt before
+calling the CLI. A restart or newer attempt prevents an older result
+from replacing the current log or receipt.
+
+./verify full passed both Chromium sizes and 68 tooling tests. The
+focused test passed again after moving receipt removal ahead of token
+storage and bounding test command duration. Repeat independent CI and
+fresh reviews against base 3e58908 before integration.

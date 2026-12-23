@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Pin and validate local review evidence for a committed candidate."""
 import argparse
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
 import re
+import secrets
 from pathlib import Path
 import subprocess
 import sys
@@ -145,23 +148,39 @@ def check(path, pin):
     print("Review passed", candidate["commit"])
 
 
-def run(state, candidate, args):
-    pin = candidate["pin"]
-    path = receipt_path(state, pin)
-    path.unlink(missing_ok=True)
-    require(args.standards_pass == args.spec_pass == candidate["commit"],
-            "Both independent passes must match the candidate")
-    require(candidate == snapshot(pin), "Restart review for changed candidate")
-    command = ["coderabbit", "review", "--agent", "--committed", "--fresh",
-               "--gate", "info", "--base-commit", pin["base"], "--config", *instructions(pin)]
-    log = path.with_suffix(".log")
+@contextmanager
+def locked(state):
+    with (state / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def run(state, session, args):
+    with locked(state):
+        candidate = load(session)
+        pin = candidate["pin"]
+        path = receipt_path(state, pin)
+        attempt = path.with_suffix(".attempt")
+        token = secrets.token_hex()
+        path.unlink(missing_ok=True)
+        save(attempt, token)
+        require(args.standards_pass == args.spec_pass == candidate["commit"],
+                "Both independent passes must match the candidate")
+        require(candidate == snapshot(pin), "Restart review for changed candidate")
+        command = ["coderabbit", "review", "--agent", "--committed", "--fresh",
+                   "--gate", "info", "--base-commit", pin["base"], "--config", *instructions(pin)]
+        log = path.with_suffix(".log")
+
+    # Allow a restart while the CLI is in flight, even for the same commit.
     print("Private output", log, flush=True)
     result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True)
-    log.write_bytes(result.stdout + result.stderr)
-    require(result.returncode == 0 and not result.stderr, "CLI failure or diagnostic")
-    require(candidate == snapshot(pin), "Candidate changed during review")
-    save(path, evidence(candidate, result.stdout))
-    check(path, pin)
+    with locked(state):
+        require(load(attempt) == token, "Review superseded")
+        log.write_bytes(result.stdout + result.stderr)
+        require(result.returncode == 0 and not result.stderr, "CLI failure or diagnostic")
+        require(candidate == snapshot(pin), "Candidate changed during review")
+        save(path, evidence(candidate, result.stdout))
+        check(path, pin)
 
 
 def install():
@@ -224,22 +243,26 @@ def main():
     session = state / digest(branch.encode())
     if args.command == "install":
         install()
-    elif args.command == "pre-push":
-        guard(state, branch)
-    elif args.command == "start":
-        pin = policy(args)
-        require(not session.exists() or load(session)["pin"] == pin, "Pinned scope changed")
-        candidate = snapshot(pin)
-        path = receipt_path(state, pin)
-        path.unlink(missing_ok=True)
-        save(path.with_suffix(".start"), candidate)
-        save(session, candidate)
-        print(json.dumps(candidate, indent=2))
-    elif args.command == "run":
-        run(state, load(session), args)
-    else:
-        pin = policy(args)
-        check(receipt_path(state, pin), pin)
+        return
+    if args.command == "run":
+        run(state, session, args)
+        return
+    with locked(state):
+        if args.command == "pre-push":
+            guard(state, branch)
+        elif args.command == "start":
+            pin = policy(args)
+            require(not session.exists() or load(session)["pin"] == pin, "Pinned scope changed")
+            candidate = snapshot(pin)
+            path = receipt_path(state, pin)
+            path.with_suffix(".attempt").unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
+            save(path.with_suffix(".start"), candidate)
+            save(session, candidate)
+            print(json.dumps(candidate, indent=2))
+        else:
+            pin = policy(args)
+            check(receipt_path(state, pin), pin)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -43,7 +44,7 @@ class ReviewTest(unittest.TestCase):
 
     def call(self, *args, ok=True, stdin=None):
         result = subprocess.run(args, cwd=self.repo, env=self.env, text=True, input=stdin,
-                                capture_output=True)
+                                capture_output=True, timeout=30)
         self.assertEqual(result.returncode == 0, ok, result.stderr + result.stdout)
         return result.stdout.strip()
 
@@ -104,6 +105,24 @@ class ReviewTest(unittest.TestCase):
         self.call("./review", "check", *self.scope)
         self.call("./review", "check", *self.scope, "--scope", "standalone",
                   "--ticket", self.ticket, ok=False)
+
+    def test_late_success_cannot_replace_a_newer_failure(self):
+        self.call("./review", "start", *self.scope)
+        self.simulate()
+        cli = self.home / "coderabbit"
+        with cli.open("a") as script:
+            script.write(f"""
+if [ "$SECOND_RUN" = yes ]; then
+    touch "$HOME/failed"
+    exit 1
+fi
+./review start {shlex.join(self.scope)} >/dev/null || exit 1
+SECOND_RUN=yes ./review run --standards-pass {self.head} --spec-pass {self.head} --synthetic >/dev/null 2>&1
+exit 0
+""")
+        self.approve(ok=False)
+        self.assertTrue((self.home / "failed").exists())
+        self.call("./review", "check", *self.scope, ok=False)
 
     def test_ambiguous_or_failed_reviews_revoke_approval(self):
         self.call("./review", "start", *self.scope)
