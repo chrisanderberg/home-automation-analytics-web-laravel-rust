@@ -96,11 +96,13 @@ migrates before listening and exits on failure. The health check probes
 `/up`. Debug pages, application request logging and OpenTelemetry are disabled.
 Keep proxy access logging disabled too.
 
-Compose leaves the app stopped after a crash or host reboot. This gives
-the operator time to investigate startup or migration failures before
-another attempt. After resolving any failure, unset `HAA_APP_KEY` and run
-`docker compose -p haa --env-file .env.production up --wait` to restart
-the same release.
+Compose uses `unless-stopped`. Docker restarts the app after a crash
+or daemon restart unless you stopped it manually. Failed key checks or
+migrations exit before serving and Docker retries startup. To halt retries,
+unset `HAA_APP_KEY` and run
+`docker compose -p haa --env-file .env.production stop`.
+Resolve the failure before running
+`docker compose -p haa --env-file .env.production up --wait`.
 
 Run exactly one instance per volume. The named `haa_data` volume stores
 `/app/storage/app/database.sqlite`. To stop, use

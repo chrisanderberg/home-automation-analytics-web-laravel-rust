@@ -333,3 +333,47 @@ Docker passed 3 lifecycle, 5 deployment and 7 recovery tests, including
 the uncached build. The surrounding shell failed assigning a read-only
 status variable after both suites completed. Checked their separate
 logs for all results. Repeat CI and reviews against base 3e58908.
+
+Independent CI run and check passed full and Docker at 12dfd9e.
+Standards and Spec both reported zero findings. Live CodeRabbit was
+incomplete with six findings and two unverified questions.
+
+Laravel Rust core 0.4.0 config/env.rs collects process variables first
+and fills missing keys from dotenv. After building, dev calls setup's
+configure_checkout before launching the web server, queue worker or
+Vite. This removes APP_KEY and pins the base path and both SQLite URLs.
+The checkout probe passed with a malformed inherited key and both
+database URLs pointing to another synthetic database, which stayed intact.
+
+Seven local CLI streams had 109 reviewing heartbeats and no separate
+status event. The installed 1.20261221.1 agent emitter includes phase,
+status and a trimmed message when progress carries a message. The
+[agent output contract](https://docs.coderabbit.ai/cli/agent-mode)
+also identifies skipped reviews. Focused tests reproduced rejection of
+benign progress. The validator now accepts exact tuples using the
+installed phase mapping and known progress labels. Skips, errors,
+unknown messages, extra fields, warnings and usage notices block.
+The strict complete event and file coverage checks remain unchanged.
+
+Reproduced a Vite exit reported as dev and a second interrupt leaving a
+worker listener open. Focused tests passed after naming the process and
+ignoring repeated signals through bounded cleanup. CI left its checkout
+and a listening descendant after hangup and termination. Both tests
+passed with separate process groups, a grace period and escalation.
+An interrupted lifecycle test continued into Docker commands before
+the signal fix. A synthetic Docker probe now confirms it stops the suite.
+
+The operator chose unless-stopped, accepting automatic retries after
+startup failures. Updated the deployment decision, spec and runbook.
+Resolved Compose configuration lacked a restart policy before this
+change. The new setting passed verification. A disposable installation
+with a malformed key retried at least twice without becoming healthy.
+Manual stop ended the retries. Native invalid key and failed migration
+checks still require exit before serving.
+
+Full verification passed both Chromium sizes and 83 tooling tests.
+Docker passed 4 lifecycle, 5 deployment and 7 recovery tests with an
+uncached build. After the server process exited, Docker restarted it
+and restored healthy status with synthetic rows intact. Manual stops,
+replacement, backup and restoration passed. Repeat independent CI and
+fresh reviews against original base 3e58908 before integration.

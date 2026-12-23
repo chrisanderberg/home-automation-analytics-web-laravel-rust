@@ -2,8 +2,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
+import socket
 import subprocess
 import tempfile
+import time
 import unittest
 
 from git_fixture import git_environment
@@ -91,6 +94,48 @@ echo "checked $*"
         for scope in ["standalone", "feature"]:
             self.args = ["--target", "main", "--scope", scope]
             self.assertIn("checked docker", self.ci("run"))
+
+    def test_interruption_removes_checkout_and_stops_descendants(self):
+        marker = self.root / "started"
+        self.script("setup", f"""
+python3 -c '
+import os, signal, socket, time
+from pathlib import Path
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+with socket.create_server(("127.0.0.1", 0)) as server:
+    Path("{marker}").write_text(f"{{os.getpid()}} {{server.getsockname()[1]}} {{Path.cwd().parent}}")
+    time.sleep(30)
+' &
+wait
+""")
+        self.commit()
+        for signum in (signal.SIGHUP, signal.SIGTERM):
+            with self.subTest(signum=signum):
+                marker.unlink(missing_ok=True)
+                process = subprocess.Popen(["./ci", "run", *self.args], cwd=self.root,
+                                           env=dict(self.env, TMPDIR=str(self.root)))
+                pid = None
+                try:
+                    deadline = time.monotonic() + 5
+                    while not marker.exists() or not marker.stat().st_size:
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.05)
+                    pid, port, directory = marker.read_text().split(" ", 2)
+                    process.send_signal(signum)
+                    self.assertNotEqual(process.wait(timeout=12), 0)
+                    self.assertFalse(Path(directory).exists())
+                    with socket.create_server(("127.0.0.1", int(port))):
+                        pass
+                    self.ci("check", success=False)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                        process.wait()
+                    if pid and Path(directory).exists():
+                        try:
+                            os.kill(int(pid), signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
 
     def test_ci_failure_invalidates_previous_success_for_same_candidate(self):
         switch = self.root / "stop"

@@ -5,7 +5,6 @@ import os
 import signal
 import socket
 import subprocess
-import sys
 import time
 import unittest
 
@@ -71,15 +70,50 @@ class Privacy(unittest.TestCase):
 
 
 class Lifecycle(Installation):
-    def test_upgrade(self):
+    def test_invalid_key_retries_without_serving_until_stopped(self):
+        self.use_disposable_port()
+        self.env["HAA_APP_KEY"] = "invalid-synthetic-key"
+        self.command(*self.compose, "up", "--build", "-d")
+        container = self.command(*self.compose, "ps", "-aq", "app").decode().strip()
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            state = self.command("docker", "inspect", "-f",
+                                 "{{.RestartCount}} {{.State.Health.Status}}", container)
+            count, health = state.split()
+            self.assertNotEqual(health, b"healthy")
+            if int(count) >= 2:
+                break
+            time.sleep(0.25)
+        else:
+            self.fail("Docker did not retry startup")
+        logs = self.stop_and_check_logs(container)
+        self.assertIn(b"Invalid application key", logs)
+
+    def use_disposable_port(self):
         override = self.root / "ports.yaml"
         override.write_text("services:\n  app:\n    ports: !override ['127.0.0.1::8000']\n")
         self.compose.extend(["-f", str(override)])
+
+    def test_upgrade(self):
+        self.use_disposable_port()
         print("Building deployment without cached layers", flush=True)
         self.command(*self.compose, "build", "--no-cache", "app")
         original = self.start()
         self.sql("CREATE TABLE synthetic (label TEXT)")
         self.sql("INSERT INTO synthetic VALUES ('synthetic_sunset')")
+        # Terminate the process inside the container without issuing a manual Docker stop.
+        self.command("docker", "exec", original, "sh", "-c", "kill -TERM 1")
+        deadline = time.monotonic() + 70
+        while time.monotonic() < deadline:
+            state = self.command("docker", "inspect", "-f",
+                                 "{{.RestartCount}} {{.State.Health.Status}}", original)
+            count, health = state.split()
+            if int(count) > 0 and health == b"healthy":
+                break
+            time.sleep(0.5)
+        else:
+            self.fail("Application did not recover automatically")
+        self.assert_snapshot()
         self.stop_and_check_logs(original)
         self.command("./backup", self.project, self.archive)
 
@@ -127,10 +161,14 @@ class Lifecycle(Installation):
 
     def stop_and_check_logs(self, container):
         self.command(*self.compose, "stop")
+        self.assertEqual(self.command("docker", "inspect", "-f", "{{.State.Status}}",
+                                      container).strip(), b"exited")
         logs = subprocess.run(["docker", "logs", container], env=self.env,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True, timeout=30)
         self.check_diagnostics(logs.stdout)
         self.check_diagnostics(self.command("docker", "inspect", "-f", "{{json .State.Health}}", container))
+
+        return logs.stdout
 
     def check_diagnostics(self, output):
         check_private(output, [b"synthetic_missing", b"synthetic_query", b"synthetic_agent",
@@ -138,5 +176,9 @@ class Lifecycle(Installation):
 
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    unittest.main()
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        unittest.main()
+    except KeyboardInterrupt:
+        raise SystemExit("Lifecycle tests interrupted")

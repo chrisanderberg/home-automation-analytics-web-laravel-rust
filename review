@@ -106,6 +106,25 @@ def same_json(actual, expected):
     return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
 
 
+# Exact progress labels and phases from the installed CodeRabbit CLI.
+PROGRESS = [
+    dict(type="heartbeat", status="reviewing"),
+    dict(type="status", phase="connecting", status="connecting_to_review_service", message="Connecting to CodeRabbit"),
+    dict(type="status", phase="setup", status="setting_up", message="Preparing review"),
+    dict(type="status", phase="setup", status="preparing_sandbox", message="Preparing sandbox"),
+    *[dict(type="status", phase="analyzing", status=status, message=message)
+      for status, message in (
+          ("review_started", "Starting review"),
+          ("analyzing", "Analyzing changes"),
+          ("building_code_graph", "Mapping code changes"),
+          ("tools_completed", "Finishing analysis tools"),
+          ("summarizing", "Summarizing changes"),
+          ("reviewing", "Writing review comments"),
+          ("review_completed", "Completing review"),
+      )],
+]
+
+
 def validate(output, candidate):
     events = [json.loads(line, object_pairs_hook=unique_keys)
               for line in output.decode().splitlines()]
@@ -120,7 +139,7 @@ def validate(output, candidate):
         and context["currentBranch"] == candidate["branch"]
         and context["workingDirectory"] == candidate["directory"], "Unexpected review context")
     for event in progress:
-        require(event == {"type": "heartbeat", "status": "reviewing"},
+        require(event in PROGRESS,
                 "Findings, diagnostics or unexpected progress")
     require(isinstance(final, dict), "Missing completion")
     files = final.pop("reviewedFiles", None)

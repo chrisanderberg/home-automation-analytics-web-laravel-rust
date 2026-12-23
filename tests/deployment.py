@@ -133,6 +133,7 @@ class Deployment(unittest.TestCase):
         self.assertEqual(list(services), ["app"])
         app = services["app"]
         self.assertIsNone(app.get("command"))
+        self.assertEqual(app.get("restart"), "unless-stopped")
         self.assertIsNone(app.get("entrypoint"))
         self.assertEqual(app["environment"]["APP_KEY"], "synthetic")
         self.assertGreater(int(app["user"].split(":")[0]), 0)

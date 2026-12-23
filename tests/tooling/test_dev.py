@@ -100,6 +100,18 @@ class Development(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_reports_vite_failure_by_name(self):
+        root = self.checkout()
+        (root / "node_modules").unlink()
+        vp = root / "node_modules/.bin/vp"
+        vp.parent.mkdir(parents=True)
+        vp.write_text("#!/bin/sh\nexit 17\n")
+        vp.chmod(0o755)
+        result = subprocess.run(["./dev"], cwd=root, text=True, capture_output=True, timeout=15,
+                                env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Vite stopped with status 17", result.stderr)
+
     def test_local_app_uses_live_assets(self):
         root = self.checkout()
         app, vite = self.ready(self.launch(root))
@@ -163,7 +175,7 @@ if [ "$1" = queue:work ]; then
     python3 -c '
 from pathlib import Path
 import signal, socket, time
-signal.signal(signal.SIGTERM, signal.SIG_IGN)
+signal.signal(signal.SIGTERM, lambda *_: Path("stopping").write_text("1"))
 with socket.create_server(("127.0.0.1", 0)) as listener:
     Path("listener").write_text(str(listener.getsockname()[1]))
     time.sleep(15)
@@ -176,6 +188,9 @@ fi
         process = self.launch(root)
         self.ready(process)
         address = ("127.0.0.1", self.read_number(root / "listener"))
+        process.send_signal(signal.SIGINT)
+        self.read_number(root / "stopping")
+        process.send_signal(signal.SIGINT)
         self.stop(process)
         self.assertEqual(process.returncode, 0)
         deadline = time.monotonic() + 1
@@ -293,7 +308,8 @@ try {
             with closing(sqlite3.connect(trial)) as db:
                 db.execute("CREATE TABLE synthetic (id INTEGER)")
             before = trial.read_bytes()
-            with patch.dict(os.environ, DB_WRITE_URL=f"sqlite://{trial}?mode=rwc"):
+            with patch.dict(os.environ, APP_KEY="invalid-inherited-key",
+                            DATABASE_URL=f"sqlite://{trial}?mode=rwc", DB_WRITE_URL=f"sqlite://{trial}?mode=rwc"):
                 root = self.checkout()
                 self.assertEqual(trial.read_bytes(), before)
                 self.ready(self.launch(root))

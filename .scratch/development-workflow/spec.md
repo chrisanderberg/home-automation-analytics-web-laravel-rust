@@ -70,7 +70,7 @@ Retire integrated agent worktrees automatically only when safe. Protect active t
 
 ### Deployment
 
-Follow the [deployment decision](../../docs/adr/0002-deployment.md). Build locally with Compose. Use one non-root application container and persistent SQLite volume. Supply secrets at runtime, run migrations before traffic and stop on failure. Disable production debug output, request logging and external telemetry. Protect remote access and require installation-specific API credentials for external systems when ingestion arrives.
+Follow the [deployment decision](../../docs/adr/0002-deployment.md). Build locally with Compose. Use one non-root application container and persistent SQLite volume. Supply secrets at runtime, run migrations before traffic and exit before serving on failure. Use Compose `unless-stopped` to retry after failures and restart after host reboots while respecting manual stops. Disable production debug output, request logging and external telemetry. Protect remote access and require installation-specific API credentials for external systems when ingestion arrives.
 
 Provide consistent backup and tested recovery with explicit confirmation before replacing production data. Separate the application key from volume backups and document how to retain both.
 

@@ -6,9 +6,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 
 def git(*args):
@@ -38,7 +40,46 @@ def snapshot(args):
     return dict(commit=commit, target=args.target, target_tip=tip, scope=args.scope, checks=checks)
 
 
+# Defer cancellation until the process group exists, including during spawn.
+interrupted = False
+
+
+def cancel(*_):
+    global interrupted
+    interrupted = True
+
+
+def run_step(command, **options):
+    if interrupted:
+        sys.exit("CI interrupted")
+    process = subprocess.Popen(command, start_new_session=True, **options)
+    while not interrupted:
+        try:
+            result = process.wait(timeout=0.2)
+            break
+        except subprocess.TimeoutExpired:
+            continue
+    if interrupted:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+            # Let Compose finish its 30-second stop grace period during cleanup.
+            deadline = time.monotonic() + (45 if command == ["./verify", "docker"] else 5)
+            while time.monotonic() < deadline:
+                process.poll()
+                os.killpg(process.pid, 0)
+                time.sleep(0.05)
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
+        sys.exit("CI interrupted")
+    if result:
+        raise subprocess.CalledProcessError(result, command)
+
+
 def verify(commit, checks):
+    for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(signum, cancel)
     with tempfile.TemporaryDirectory(prefix="haa-ci-") as directory:
         root = Path(directory)
         checkout = root / "checkout"
@@ -49,18 +90,18 @@ def verify(commit, checks):
             CARGO_HOME=str(home / ".cargo"), npm_config_cache=str(home / ".npm"),
             RUSTUP_HOME=os.environ.get("RUSTUP_HOME", str(Path.home() / ".rustup")),
         )
-        subprocess.run(["git", "clone", "--quiet", "--no-hardlinks", "--no-checkout",
-                        str(Path.cwd()), checkout], env=env, check=True)
-        subprocess.run(["git", "checkout", "--quiet", "--detach", commit],
-                       cwd=checkout, env=env, check=True, umask=0o022)
-        subprocess.run(["./setup", "--parallel"], cwd=checkout, env=env, check=True)
+        run_step(["git", "clone", "--quiet", "--no-hardlinks", "--no-checkout",
+                  str(Path.cwd()), checkout], env=env)
+        run_step(["git", "checkout", "--quiet", "--detach", commit],
+                 cwd=checkout, env=env, umask=0o022)
+        run_step(["./setup", "--parallel"], cwd=checkout, env=env)
         for check in checks:
             if check == "docker":
                 env["DOCKER_CONFIG"] = str(Path.home() / ".docker")
                 for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"):
                     if key in os.environ:
                         env[key] = os.environ[key]
-            subprocess.run(["./verify", check], cwd=checkout, env=env, check=True)
+            run_step(["./verify", check], cwd=checkout, env=env)
 
 
 def main():
@@ -94,6 +135,8 @@ def main():
         if args.command == "run":
             pending = receipt.with_suffix(".pending")
             pending.write_text(evidence)
+            if interrupted:
+                sys.exit("CI interrupted")
             pending.replace(receipt)
         elif not receipt.exists() or receipt.read_text() != evidence:
             sys.exit("Missing or mismatched CI receipt")

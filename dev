@@ -102,7 +102,7 @@ def run_servers(app, host, web, vite, saved):
         deadline = time.monotonic() + 30
         announced = False
         while True:
-            for child, number in zip(children, (vite, web, None)):
+            for child, number, name in zip(children, (vite, web, None), ("Vite", "serve", "queue:work")):
                 if child.poll() is not None:
                     if not announced and number:
                         try:
@@ -111,7 +111,7 @@ def run_servers(app, host, web, vite, saved):
                             if error.errno == errno.EADDRINUSE:
                                 return number
                             raise
-                    sys.exit(f"{child.args[1]} stopped with status {child.returncode}")
+                    sys.exit(f"{name} stopped with status {child.returncode}")
             if not announced:
                 if time.monotonic() > deadline:
                     sys.exit("Development servers failed to start.")
@@ -124,20 +124,24 @@ def run_servers(app, host, web, vite, saved):
                     announced = True
             time.sleep(0.1)
     finally:
-        for child in children:
-            with suppress(ProcessLookupError):
-                os.killpg(child.pid, signal.SIGTERM)
-        # A launcher may exit before the rest of its process group.
-        deadline = time.monotonic() + 2
-        for child in children:
-            with suppress(ProcessLookupError):
-                while time.monotonic() < deadline:
-                    child.poll()
-                    os.killpg(child.pid, 0)
-                    time.sleep(0.05)
-                os.killpg(child.pid, signal.SIGKILL)
-            child.wait()
-        hot.unlink(missing_ok=True)
+        with ExitStack() as handlers:
+            for signum in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+                previous = signal.signal(signum, signal.SIG_IGN)
+                handlers.callback(signal.signal, signum, previous)
+            for child in children:
+                with suppress(ProcessLookupError):
+                    os.killpg(child.pid, signal.SIGTERM)
+            # A launcher may exit before the rest of its process group.
+            deadline = time.monotonic() + 2
+            for child in children:
+                with suppress(ProcessLookupError):
+                    while time.monotonic() < deadline:
+                        child.poll()
+                        os.killpg(child.pid, 0)
+                        time.sleep(0.05)
+                    os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+            hot.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

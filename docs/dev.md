@@ -12,5 +12,9 @@ reassigned when busy. If another process takes a port during startup,
 the launcher retries with a new port for that server, up to three total
 attempts. One launcher runs per checkout. Use separate
 worktrees for concurrent instances, each with its own setup-generated
-key and persistent development database. The launcher suppresses child
+key and persistent development database. Before launching the server,
+worker and Vite, `configure_checkout` removes inherited `APP_KEY` so
+Laravel reads this checkout's key from `.env`. It also pins the SQLite
+read and write URLs to `storage/app/database.sqlite` under this checkout.
+The launcher suppresses child
 output to avoid retaining request logs. It has no LAN or trial mode.

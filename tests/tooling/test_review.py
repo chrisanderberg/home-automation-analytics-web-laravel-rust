@@ -67,7 +67,7 @@ class ReviewTest(unittest.TestCase):
         (self.repo / "untracked").touch()
         self.call("./review", "start", *self.scope, ok=False)
 
-    def simulate(self, *, context_overrides=None, **overrides):
+    def simulate(self, *, context_overrides=None, progress=(), **overrides):
         context = dict(type="review_context", reviewType="committed", currentBranch="candidate",
                        baseBranch="main", baseCommit=self.base, workingDirectory=str(self.repo),
                        expectedDuration="Synthetic")
@@ -77,7 +77,7 @@ class ReviewTest(unittest.TestCase):
                         gate=dict(threshold="info", status="passed", blockingFindings=0))
         complete.update(overrides)
         output = "\n".join(json.dumps(x) for x in [
-            context, dict(type="heartbeat", status="reviewing"), complete])
+            context, *progress, dict(type="heartbeat", status="reviewing"), complete])
         cli = self.home / "coderabbit"
         cli.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/args"\n' +
                        f"cat <<'EOF'\n{output}\nEOF\n")
@@ -107,6 +107,25 @@ class ReviewTest(unittest.TestCase):
         self.call("./review", "check", *self.scope)
         self.call("./review", "check", *self.scope, "--scope", "standalone",
                   "--ticket", self.ticket, ok=False)
+
+    def test_known_progress_requires_an_explicit_clean_completion(self):
+        self.call("./review", "start", *self.scope)
+        start = dict(type="status", phase="setup", status="setting_up", message="Preparing review")
+        writing = dict(type="status", phase="analyzing", status="reviewing", message="Writing review comments")
+        for event in (dict(start, status="review_skipped", message="Skipping review"),
+                      dict(start, status="failed"), dict(writing, message="Warning"),
+                      dict(writing, warning="partial"), dict(writing, phase="unknown"),
+                      dict(writing, status="usage_cap_approaching"), dict(writing, type="error"),
+                      dict(writing, status="unknown")):
+            with self.subTest(event=event):
+                self.simulate(progress=[start, writing])
+                self.approve()
+                self.call("./review", "check", *self.scope)
+                self.simulate(progress=[start, event, writing])
+                self.approve(ok=False)
+                self.call("./review", "check", *self.scope, ok=False)
+        self.simulate(progress=[start, writing], status="review_skipped")
+        self.approve(ok=False)
 
     def test_late_success_cannot_replace_a_newer_failure(self):
         self.call("./review", "start", *self.scope)
