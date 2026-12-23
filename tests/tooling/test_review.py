@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 import unittest
 
+from git_fixture import git_environment
+
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -18,7 +20,7 @@ class ReviewTest(unittest.TestCase):
         self.home = Path(temp.name)
         self.repo = self.home / "repo"
         self.repo.mkdir()
-        self.env = {**os.environ, "HOME": str(self.home),
+        self.env = {**git_environment(), "HOME": str(self.home),
                     "PATH": f"{self.home}:{os.environ['PATH']}"}
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.name", "Synthetic")

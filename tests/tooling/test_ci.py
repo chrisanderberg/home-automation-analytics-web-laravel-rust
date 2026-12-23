@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from git_fixture import git_environment
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -14,7 +16,7 @@ class LocalCI(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_COUNT="0")
+        self.env = git_environment()
         self.git("init", "-b", "main")
         self.git("config", "user.name", "Synthetic")
         self.git("config", "user.email", "test@example.invalid")

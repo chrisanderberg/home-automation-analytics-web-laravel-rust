@@ -319,3 +319,17 @@ exit unsuccessfully and clean up the test installation. Full verification
 passed both Chromium sizes and 79 tooling tests. Docker passed 3 lifecycle,
 5 deployment and 7 recovery tests with an uncached build. Repeat CI and
 fresh independent reviews before live review against base 3e58908.
+
+Independent CI run and check passed full and Docker at d945f6c. Spec
+reported zero findings. Standards found that Git environment settings
+could still redirect fixture indexes and force signing. A regression
+test reproduced an external index write and a rejected signed commit.
+Both CI and review fixtures now strip inherited Git variables and
+disable global and system Git configuration. The focused test and
+pinned publication test passed. Production hook behavior is unchanged.
+
+Full verification passed 80 tooling tests and both Chromium sizes.
+Docker passed 3 lifecycle, 5 deployment and 7 recovery tests, including
+the uncached build. The surrounding shell failed assigning a read-only
+status variable after both suites completed. Checked their separate
+logs for all results. Repeat CI and reviews against base 3e58908.
