@@ -13,7 +13,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import test_setup
 
@@ -74,6 +74,14 @@ class Development(unittest.TestCase):
         finally:
             process.stdout.close()
 
+    def read_number(self, path):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if path.exists() and (value := path.read_text().strip()):
+                return int(value)
+            time.sleep(0.05)
+        self.fail(f"Missing number in {path.name}")
+
     def ready(self, process):
         self.assertTrue(select.select([process.stdout], [], [], 30)[0])
         app, vite = process.stdout.readline().split()
@@ -128,10 +136,19 @@ class Development(unittest.TestCase):
             while marker not in self.get(asset)[0]:
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(0.1)
-        self.stop(one)
+        first_worker = self.read_number(first / "worker")
+        groups = subprocess.check_output(["ps", "--ppid", str(one.pid), "-o", "pgid="], text=True)
+        one.send_signal(signal.SIGHUP)
+        try:
+            self.assertEqual(one.wait(timeout=10), 0)
+        finally:
+            if one.returncode != 0:
+                for group in groups.split():
+                    with suppress(ProcessLookupError):
+                        os.killpg(int(group), signal.SIGKILL)
         with self.assertRaises(ProcessLookupError):
-            os.kill(int((first / "worker").read_text()), 0)
-        os.kill(int((second / "worker").read_text()), 0)
+            os.kill(first_worker, 0)
+        os.kill(self.read_number(second / "worker"), 0)
         self.assertEqual(one.returncode, 0)
         for url in (app1, vite1):
             with self.assertRaises(ConnectionRefusedError):
@@ -158,8 +175,9 @@ fi
 """)
         process = self.launch(root)
         self.ready(process)
-        address = ("127.0.0.1", int((root / "listener").read_text()))
+        address = ("127.0.0.1", self.read_number(root / "listener"))
         self.stop(process)
+        self.assertEqual(process.returncode, 0)
         deadline = time.monotonic() + 1
         while True:
             try:
@@ -174,7 +192,7 @@ fi
         root = self.checkout()
         stalled = self.launch(root)
         urls = self.ready(stalled)
-        worker = int((root / "worker").read_text())
+        worker = self.read_number(root / "worker")
         other = self.ready(self.launch(self.checkout()))
         stalled.send_signal(signal.SIGSTOP)
         try:
@@ -233,18 +251,41 @@ fi
                 asset = f"{vite}/resources/js/features/{name}/index.ts"
                 self.assertIn("synthetic", self.get(asset)[0])
 
+    def test_vite_watcher_ignores_only_root_private_directories(self):
+        root = self.nested_checkout("app (copy)")
+        (root / "resources/js/storage").mkdir()
+        subprocess.run(["node", "--input-type=module", "-e", """
+import {createServer} from 'vite';
+import {setTimeout as delay} from 'node:timers/promises';
+import assert from 'node:assert/strict';
+const server = await createServer({server: {middlewareMode: true}});
+try {
+    while (!server.watcher.getWatched()[process.cwd() + '/resources/js/storage']) await delay(50);
+    const watched = server.watcher.getWatched();
+    assert.ok(watched[process.cwd() + '/resources/js/storage']);
+    for (const name of ['storage', 'target']) {
+        assert.ok(!watched[process.cwd() + '/' + name], name);
+    }
+} finally {
+    await server.close();
+}
+"""], cwd=root, timeout=15, check=True)
+
     def test_vite_does_not_serve_private_files(self):
         root = self.nested_checkout("storage/target/[worktrees]")
         _, vite = self.ready(self.launch(root))
         for path in ("storage/app/synthetic.txt", "target/synthetic.txt", ".env.synthetic"):
-            (root / path).write_text("private")
-            with self.subTest(path=path):
-                connection = HTTPConnection(urlsplit(vite).netloc, timeout=10)
-                try:
-                    connection.request("GET", "/" + path)
-                    self.assertIn(connection.getresponse().status, (403, 404))
-                finally:
-                    connection.close()
+            (root / path).write_text("synthetic-private-marker")
+            for request in ("/" + path, "/" + path + "?raw", "/@fs/" + quote(str(root / path))):
+                with self.subTest(request=request):
+                    connection = HTTPConnection(urlsplit(vite).netloc, timeout=10)
+                    try:
+                        connection.request("GET", request)
+                        response = connection.getresponse()
+                        self.assertIn(response.status, (403, 404))
+                        self.assertNotIn(b"synthetic-private-marker", response.read())
+                    finally:
+                        connection.close()
 
     def test_environment_cannot_redirect_setup_or_development_writes(self):
         with tempfile.TemporaryDirectory() as directory:

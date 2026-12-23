@@ -28,6 +28,7 @@ if [ "$1" = test ] && [ "$3" != absent ]; then echo "test result: ok. 1 passed; 
         return subprocess.run(
             ["./verify", *args], cwd=self.root, text=True, capture_output=True,
             env=dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", FAIL=fail,
+                     BROWSER_TEST_URL="https://stale.invalid",
                      CARGO_TARGET_DIR="shared", CARGO_BUILD_BUILD_DIR="shared"),
             timeout=10,
         )
@@ -135,6 +136,7 @@ class Example(unittest.TestCase):
         result = self.verify("focused", "browser", "welcome")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.commands(), ["npm run build", "npm run browser -- welcome"])
+        self.assertEqual((self.root / "origin").read_text(), "")
 
     def test_rejects_unknown_browser_journey_and_private_urls_before_logging(self):
         for args in [

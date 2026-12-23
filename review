@@ -14,9 +14,12 @@ import sys
 import tempfile
 
 
+REVIEW_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError)
+
+
 def require(condition, reason):
     if not condition:
-        sys.exit(f"Review pending. {reason}")
+        raise ValueError(reason)
 
 
 def git(*args):
@@ -208,13 +211,16 @@ def guard(state, branch):
         source, commit, destination, remote = line.split()
         require(source == commit == head and destination == branch, "Unexpected push ref")
         for path in state.glob(f"{head}-*.json"):
-            candidate = load(path)["candidate"]
-            pin = candidate["pin"]
-            if (pin["target"] == "main" and pin["scope"] in ("feature", "standalone")
-                    and remote in (candidate["target_tip"], "0" * len(head))
-                    and path == receipt_path(state, pin)):
-                check(path, pin)
-                break
+            try:
+                candidate = load(path)["candidate"]
+                pin = candidate["pin"]
+                if (pin["target"] == "main" and pin["scope"] in ("feature", "standalone")
+                        and remote in (candidate["target_tip"], "0" * len(head))
+                        and path == receipt_path(state, pin)):
+                    check(path, pin)
+                    break
+            except REVIEW_ERRORS:
+                continue
         else:
             sys.exit("Review pending. Missing main receipt for pushed range")
 
@@ -268,5 +274,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+    except REVIEW_ERRORS as error:
         sys.exit(f"Review pending. {error}")

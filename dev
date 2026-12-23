@@ -156,6 +156,7 @@ if __name__ == "__main__":
     setup = runpy.run_path("setup")
     app = setup["build_app"]()
     setup["configure_checkout"]()
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         with ExitStack() as leases:

@@ -146,7 +146,13 @@ exit 0
             self.simulate(**change)
             self.approve(ok=False)
             self.call("./review", "check", *self.scope, ok=False)
-        for script in ["exit 1", "echo malformed", "echo warning >&2", "echo '{}'", "true"]:
+        for script in ["exit 1", "echo warning >&2"]:
+            establish_approval()
+            with (self.home / "coderabbit").open("a") as cli:
+                cli.write(script + "\n")
+            self.approve(ok=False)
+            self.call("./review", "check", *self.scope, ok=False)
+        for script in ["echo malformed", "echo '{}'", "true"]:
             establish_approval()
             (self.home / "coderabbit").write_text(f"#!/bin/sh\n{script}\n")
             self.approve(ok=False)
@@ -182,6 +188,30 @@ exit 0
         log = next((self.repo / ".git/haa-reviews").glob("*.log"))
         log.write_bytes(log.read_bytes() + b" ")
         self.call(str(hook), stdin=push, ok=False)
+
+    def test_guard_skips_stale_receipts_but_requires_a_matching_success(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.approve()
+        self.git("switch", "-c", "standalone")
+        self.simulate(context_overrides={"currentBranch": "standalone"})
+        self.call("./review", "start", *self.scope, "--scope", "standalone", "--ticket", self.ticket)
+        self.approve()
+        self.git("switch", "main")
+        self.git("merge", "--ff-only", "candidate")
+        push = f"{self.head} {self.head} refs/heads/main {self.base}\n"
+        first, second = (self.repo / ".git/haa-reviews").glob("*.json")
+        for path in (first, second):
+            original = path.read_bytes()
+            path.write_text("{}")
+            self.call("./review", "pre-push", stdin=push)
+            path.write_bytes(original)
+        first.with_suffix(".log").unlink()
+        self.call("./review", "pre-push", stdin=push)
+        wrong = push.replace(self.base, self.head)
+        self.call("./review", "pre-push", stdin=wrong, ok=False)
+        second.with_suffix(".log").unlink()
+        self.call("./review", "pre-push", stdin=push, ok=False)
 
     def test_only_pinned_publication_while_main_matches_review(self):
         remote = str(self.home / "synthetic.git")

@@ -69,10 +69,15 @@ class Installation(unittest.TestCase):
             self.fail(f"Unexpected exit {result.returncode} from {action}")
         return result.stdout if success else result.stderr
 
-    def sql(self, query):
+    def volume_python(self, script, *args):
         return self.command(
             "docker", "run", "--rm", "--network", "none", "--user", "10001:10001",
             "-v", self.project + "_data:/data", "python:3.13-slim-bookworm", "python", "-c",
+            script, *args,
+        )
+
+    def sql(self, query):
+        return self.volume_python(
             "import sqlite3, sys\nwith sqlite3.connect('/data/database.sqlite') as db:\n"
             "    print(db.execute(sys.argv[1]).fetchall())", query,
         )
@@ -108,7 +113,7 @@ class Recovery(Installation):
     def test_replacement(self):
         self.command("./backup", self.project, self.archive)
         self.sql("PRAGMA journal_mode=WAL")
-        self.sql("UPDATE synthetic SET label='fixed'")
+        self.sql("UPDATE synthetic SET label='intermediate'")
         self.command("./restore", self.project, self.archive, success=False)
         damaged = self.root / "damaged.zip"
         damaged.write_bytes(self.archive.read_bytes()[:-32])
@@ -116,13 +121,28 @@ class Recovery(Installation):
         with zipfile.ZipFile(damaged, "w") as archive:
             archive.writestr("database.sqlite", b"invalid database")
         self.command("./restore", self.project, damaged, "--replace", success=False)
-        self.assertEqual(self.sql("SELECT * FROM synthetic"), b"[('fixed',)]\n")
+        self.assertEqual(self.sql("SELECT * FROM synthetic"), b"[('intermediate',)]\n")
         unrelated = self.root / "unrelated.sqlite"
         with sqlite3.connect(unrelated) as db:
             db.execute("CREATE TABLE other(value)")
         with zipfile.ZipFile(damaged, "w") as archive:
             archive.write(unrelated, "database.sqlite")
         self.command("./restore", self.project, damaged, "--replace", success=False)
+        # Simulate a stopped writer without a clean close or final checkpoint.
+        self.volume_python("""
+import os, sqlite3
+db = sqlite3.connect("/data/database.sqlite")
+db.execute("UPDATE synthetic SET label='fixed'")
+db.commit()
+os._exit(0)
+""")
+        self.volume_python("""
+from pathlib import Path
+import sqlite3
+assert Path("/data/database.sqlite-wal").stat().st_size > 32
+db = sqlite3.connect("file:/data/database.sqlite?immutable=1", uri=True)
+assert db.execute("SELECT * FROM synthetic").fetchall() == [("intermediate",)]
+""")
         report = self.command("./restore", self.project, self.archive, "--replace")
         previous = Path(report.decode().split()[-1]).name
         self.command(*self.compose, "cp", f"app:/app/storage/app/{previous}", self.root)

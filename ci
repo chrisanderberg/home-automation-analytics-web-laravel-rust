@@ -19,7 +19,7 @@ DEPLOYMENT = (
     "verify", "setup", "tests/tooling/application.py", "tests/tooling/browser.py",
     "tests/browser.ts", ".cargo", ".env.example",
     "Dockerfile", ".dockerignore", "compose.yaml", "docker-entrypoint",
-    "backup", "restore", "recovery.py", "tests/deployment.py", "tests/lifecycle.py",
+    "backup", "restore", "maintenance.py", "recovery.py", "tests/deployment.py", "tests/lifecycle.py",
     "tests/recovery.py", "Cargo.toml", "Cargo.lock", "build.rs", "src", "database",
     "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts", "resources", "public",
 )
@@ -56,6 +56,7 @@ def verify(commit, checks):
         subprocess.run(["./setup", "--parallel"], cwd=checkout, env=env, check=True)
         for check in checks:
             if check == "docker":
+                env["DOCKER_CONFIG"] = str(Path.home() / ".docker")
                 for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"):
                     if key in os.environ:
                         env[key] = os.environ[key]

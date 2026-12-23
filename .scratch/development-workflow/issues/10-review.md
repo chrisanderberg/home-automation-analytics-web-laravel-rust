@@ -243,3 +243,41 @@ from replacing the current log or receipt.
 focused test passed again after moving receipt removal ahead of token
 storage and bounding test command duration. Repeat independent CI and
 fresh reviews against base 3e58908 before integration.
+
+Independent CI run and check passed full and Docker for ed2b92d.
+Standards and Spec each reported zero findings. Live CodeRabbit was
+incomplete with 15 findings and a question about restore dispatch.
+
+Reproduced a terminal hangup leaving development children alive and a
+killed trial launcher allowing reset while still serving. The focused
+tests passed after handling SIGHUP in dev and inheriting the trial lock
+in the app. Shutdown tests await worker and listener markers, require
+clean exits and preserve the original failure during cleanup.
+
+Reproduced Vite watching private directories in a checkout with
+parentheses. The watcher now compares literal root paths. Tests cover
+nested source directories and deny synthetic private markers through
+direct, raw and absolute file requests. Reproduced an inherited Git
+signing setting blocking synthetic commits, missing default Docker
+configuration in independent CI and a stale receipt hiding a valid one.
+Focused tests passed. CI forwards client configuration only to Docker.
+The guard still requires one fully matching approval. Strengthened checks
+for target movement, stale browser URLs and otherwise valid completion
+streams with stderr or a nonzero exit.
+
+The original symlink selected restore correctly. Separate executable
+entrypoints now explicitly choose backup or restore in maintenance.py.
+Added this shared module to the Docker selection test after reproducing
+a skipped Docker check. The old replacement fixture failed the WAL
+precondition. A stopped synthetic writer now leaves a committed change
+outside the main SQLite file. Confirmed replacement preserves it in the
+rollback archive. Both replacement and empty-volume restore passed.
+
+Kept the existing stop-on-failure policy. Automatic restart would change
+operator control after migration failures and host reboots. Documented
+manual restart. ./verify full passed 72 tooling tests and both Chromium
+sizes.
+
+./verify docker passed 3 lifecycle, 5 deployment and 6 recovery tests,
+including the uncached build. Repeat independent CI on the committed
+candidate. Fresh reviews retain the original base 3e58908.

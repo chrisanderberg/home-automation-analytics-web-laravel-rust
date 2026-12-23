@@ -43,7 +43,7 @@ def trial_failure(root, stage, reason):
     sys.exit(f"Trial {stage} failed ({reason}) in {root.relative_to(Path.cwd())}. {hint}")
 
 
-def start(root, name, model, origin):
+def start(root, name, model, origin, lock):
     if not Path("public/build").is_dir():
         sys.exit("Trial assets missing from public/build. Run ./setup before starting the trial.")
     os.environ.update(CARGO_TARGET_DIR=str(Path.cwd() / "target"),
@@ -68,7 +68,8 @@ def start(root, name, model, origin):
                    SESSION_COOKIE=cookie, SESSION_DRIVER="database",
                    DB_CONNECTION="sqlite", DATABASE_URL="sqlite://database.sqlite?mode=rwc",
                    LOG_CHANNEL="stderr")
-        options = dict(cwd=root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        options = dict(cwd=root, env=env, pass_fds=(lock.fileno(),),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for folder in ("public/build", "resources/views"):
             destination = root / folder
             if destination.exists():
@@ -147,6 +148,6 @@ if __name__ == "__main__":
         sys.exit(0)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
-        start(root, args.name, args.model, args.protected_origin)
+        start(root, args.name, args.model, args.protected_origin, lock)
     except KeyboardInterrupt:
         pass

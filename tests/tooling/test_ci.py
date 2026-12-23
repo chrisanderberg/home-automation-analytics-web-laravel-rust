@@ -42,7 +42,7 @@ echo "checked $*"
         self.args = ["--target", "feature/test", "--scope", "ticket"]
 
     def git(self, *args):
-        return subprocess.check_output(["git", *args], cwd=self.root, text=True,
+        return subprocess.check_output(["git", "-c", "commit.gpgsign=false", *args], cwd=self.root, text=True,
                                        stderr=subprocess.PIPE).strip()
 
     def commit(self):
@@ -54,10 +54,14 @@ echo "checked $*"
         path.write_text("#!/bin/sh\nset -eu\n" + contents)
         path.chmod(0o755)
 
-    def ci(self, command, success=True):
+    def ci(self, command, success=True, docker_config=None):
+        env = dict(os.environ)
+        env.pop("DOCKER_CONFIG", None)
+        if docker_config:
+            env["DOCKER_CONFIG"] = docker_config
         result = subprocess.run(
             ["./ci", command, *self.args], cwd=self.root, text=True, capture_output=True,
-            env=dict(os.environ, HOME=str(self.root), APP_KEY="synthetic",
+            env=dict(env, HOME=str(self.root), APP_KEY="synthetic",
                      PATH=f"{self.root}:{os.environ['PATH']}",
                      CARGO_HOME=str(self.root), npm_config_cache=str(self.root)), timeout=15,
         )
@@ -123,8 +127,17 @@ echo "checked $*"
         self.script("verify", f'git -C "{self.root}" branch -f feature/test candidate')
         self.commit()
         self.ci("run", success=False)
+        self.assertEqual(self.git("rev-parse", "feature/test"), self.git("rev-parse", "candidate"))
         self.git("branch", "-f", "feature/test", "main")
         self.ci("check", success=False)
+
+    def test_only_docker_check_uses_original_client_configuration(self):
+        self.script("verify", 'echo "$1 config=${DOCKER_CONFIG:-}"')
+        self.commit()
+        for explicit in (None, str(self.root / "custom")):
+            output = self.ci("run", docker_config=explicit)
+            self.assertIn("full config=\n", output)
+            self.assertIn(f"docker config={explicit or self.root / '.docker'}\n", output)
 
     def test_ci_docker_files_are_readable_by_runtime_user(self):
         self.script("docker-entrypoint", "exit 0")
@@ -141,7 +154,7 @@ test "$(stat -c %a resources/views/example)" = 644
 
     def test_ci_shared_deployment_inputs_trigger_docker(self):
         for name in ("verify", "setup", "tests/tooling/application.py",
-                     "tests/tooling/browser.py", "tests/browser.ts", ".cargo/config.toml"):
+                     "tests/tooling/browser.py", "tests/browser.ts", ".cargo/config.toml", "maintenance.py"):
             with self.subTest(name=name):
                 self.git("branch", "-f", "feature/test", "HEAD")
                 path = self.root / name

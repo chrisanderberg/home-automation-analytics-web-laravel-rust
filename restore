@@ -1,1 +1,5 @@
-backup
+#!/usr/bin/env -S python3 -B
+from maintenance import main
+
+if __name__ == "__main__":
+    main(restoring=True)

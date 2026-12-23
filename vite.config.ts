@@ -5,7 +5,8 @@ import laravel from 'laravel-vite-plugin';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 const root = import.meta.dirname.replace(/[\\*?[\]{}()!+@|]/g, '\\$&');
-const privateDirectories = ['storage', 'target'].map((name) => `${root}/${name}/**`);
+const privateDirectories = ['storage', 'target'];
+const ignoredPaths = privateDirectories.map((name) => `${import.meta.dirname}/${name}`);
 
 export default defineConfig(({ isSsrBuild }) => ({
     lint: {
@@ -39,9 +40,11 @@ export default defineConfig(({ isSsrBuild }) => ({
                 '.npmrc',
                 '.yarnrc.yml',
                 '**/.git/**',
-                ...privateDirectories,
+                ...privateDirectories.map((name) => `${root}/${name}/**`),
             ],
         },
-        watch: { ignored: privateDirectories },
+        watch: {
+            ignored: (path) => ignoredPaths.some((dir) => path === dir || path.startsWith(`${dir}/`)),
+        },
     },
 }));

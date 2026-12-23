@@ -25,12 +25,16 @@ class Trial(unittest.TestCase):
         fixture.built_checkout()
         self.env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}")
 
-    @contextmanager
-    def start(self, name, *args, shutdown_timeout=10):
-        process = subprocess.Popen(
+    def launch(self, name, *args):
+        return subprocess.Popen(
             ["./trial", "start", name, *args], cwd=self.root, env=self.env,
             stdout=subprocess.PIPE, text=True, start_new_session=True,
         )
+
+    @contextmanager
+    def start(self, name, *args, shutdown_timeout=10):
+        process = self.launch(name, *args)
+        timed_out = False
         try:
             self.assertTrue(select.select([process.stdout], [], [], 30)[0])
             guide = process.stdout.readline()
@@ -44,6 +48,7 @@ class Trial(unittest.TestCase):
                 process.terminate()
                 process.wait(timeout=shutdown_timeout)
             except subprocess.TimeoutExpired:
+                timed_out = True
                 # Include the trial's server if its parent stalled before cleanup.
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
@@ -52,6 +57,26 @@ class Trial(unittest.TestCase):
                 process.wait()
             finally:
                 process.stdout.close()
+        self.assertFalse(timed_out, "Trial shutdown timed out")
+        self.assertEqual(process.returncode, 0, "Trial shutdown failed")
+
+    def test_orphaned_server_still_protects_the_trial(self):
+        process = self.launch("alpha")
+        try:
+            self.assertTrue(select.select([process.stdout], [], [], 30)[0])
+            url = urlsplit(process.stdout.readline().split()[0])
+            process.kill()
+            process.wait(timeout=5)
+            self.get(url)
+            for action in ("reset", "retire"):
+                self.assertIn("Stop this trial", self.command(action, "alpha").stderr)
+        finally:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+            process.stdout.close()
 
     def test_stalled_shutdown_preserves_original_failure(self):
         (self.root / "trial").write_text("""#!/bin/sh
@@ -62,6 +87,9 @@ exec sleep 3
         with self.assertRaisesRegex(AssertionError, "original failure"):
             with self.start("alpha", shutdown_timeout=0.1):
                 self.fail("original failure")
+        with self.assertRaisesRegex(AssertionError, "shutdown"):
+            with self.start("alpha", shutdown_timeout=0.1):
+                pass
 
     def get(self, url, headers=None):
         connection = HTTPConnection(url.netloc, timeout=5)
