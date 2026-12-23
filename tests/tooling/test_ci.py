@@ -74,6 +74,33 @@ echo "checked $*"
         self.assertEqual(result.returncode == 0, success, result)
         return result.stdout
 
+    def test_checkout_avoids_dirty_cargo_ancestors(self):
+        self.script("verify", "cargo check --offline --quiet")
+        (self.root / "Cargo.toml").write_text('[package]\nname = "synthetic"\nversion = "0.1.0"\nedition = "2021"\n')
+        (self.root / "src").mkdir()
+        (self.root / "src/main.rs").write_text("fn main() {}")
+        self.commit()
+        (self.root / ".cargo").mkdir()
+        (self.root / ".cargo/config.toml").write_text('[build]\nrustc = "/synthetic-missing-rustc"\n')
+        self.env.setdefault("RUSTUP_HOME", str(Path.home() / ".rustup"))
+        for name in ("TMPDIR", "TEMP", "TMP"):
+            with self.subTest(name=name):
+                for key in ("TMPDIR", "TEMP", "TMP"):
+                    self.env.pop(key, None)
+                self.env[name] = str(self.root)
+                output = self.ci("run")
+                checkout = Path(output.split("checkout=")[1].splitlines()[0])
+                self.assertNotIn(self.root, checkout.parents)
+                self.assertFalse(checkout.exists())
+
+        with tempfile.TemporaryDirectory() as other:
+            parent = Path(other)
+            shutil.copytree(self.root / ".cargo", parent / ".cargo")
+            scratch = parent / "scratch"
+            scratch.mkdir()
+            self.env["TMPDIR"] = str(scratch)
+            self.ci("run")
+
     def test_ci_uses_only_committed_content_and_disposes_checkout(self):
         self.script("verify", "exit 1")
         self.script("synthetic-worktree-command", "exit 1")

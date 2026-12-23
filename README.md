@@ -241,7 +241,9 @@ Use `--scope feature --target main` for an assembled feature or
 `--scope standalone --target main` for an independent main candidate.
 CI uses the installed toolchain and downloads dependencies again. It runs
 `./setup --parallel` and `./verify full` at committed HEAD in a disposable
-clone with its own home, storage and dependency caches. Local edits are
+clone with its own home, storage and dependency caches. CI skips temporary
+directories inside the source worktree or under Cargo configuration,
+trying `/tmp` and `/var/tmp` as fallbacks. Local edits are
 excluded. Commit changes to `ci` itself before running it. Use a trusted
 local checkout and system tools. The clone provides isolation for tests,
 not a sandbox for untrusted code.

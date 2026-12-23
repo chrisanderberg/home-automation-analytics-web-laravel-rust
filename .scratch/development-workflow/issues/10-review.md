@@ -422,3 +422,22 @@ stopped the suite in the repeated probe.
 Full verification passed both Chromium sizes and 88 tooling tests.
 Docker passed 4 lifecycle, 5 deployment and 7 recovery tests with an
 uncached build. Repeat CI and fresh reviews against original base 3e58908.
+
+Independent CI passed full and Docker for ce17eec. The check refused
+the edited CI command during corrections. Checked the receipt in a clean
+detached worktree at ce17eec. Standards reproduced an inherited browser
+URL bypassing disposable server startup. The focused test failed with
+a synthetic override before clearing it and passed afterward. Spec found
+that CI could nest a disposable clone under the source worktree.
+
+Real Cargo tried to use a missing compiler from an uncommitted parent
+configuration with TMPDIR, TEMP or TMP pointing inside the worktree and
+with an external temporary directory under similar configuration. Each
+case passed after CI selected a writable location outside the worktree
+without ancestor Cargo configuration. Documented the fallback paths.
+
+Full verification passed both Chromium sizes and 89 tooling tests with
+the synthetic browser URL override set. An uncached Compose build exited
+1 without diagnostic detail. An unchanged retry passed 4 lifecycle,
+5 deployment and 7 recovery tests. Repeat independent CI and reviews
+against original base 3e58908.

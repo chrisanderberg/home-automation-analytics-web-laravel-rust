@@ -63,6 +63,7 @@ class Setup(unittest.TestCase):
                              ([sys.executable, "-B", "tests/tooling/browser.py"], ROOT)]:
             with self.subTest(command=command):
                 env = dict(os.environ, PYTHONPATH=str(self.root))
+                env.pop("BROWSER_TEST_URL", None)
                 if cwd == self.root:
                     env["PATH"] = f"{cwd}:{env['PATH']}"
                 result = subprocess.run(command, cwd=cwd, env=env, timeout=30, capture_output=True)
