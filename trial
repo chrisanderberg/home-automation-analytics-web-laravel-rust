@@ -81,36 +81,36 @@ def start(root, name, model, origin, lock):
         stages = ["key:generate", "migrate"] if setup["needs_app_key"](root / ".env") else ["migrate"]
         try:
             for stage in stages:
-                result = subprocess.run([app, stage], timeout=30, **options)
+                with setup["defer_interrupts"]():
+                    result = subprocess.run([app, stage], timeout=30, **options)
                 if result.returncode:
                     trial_failure(root, stage, f"exit status {result.returncode}")
             stage = "serve"
-            server = subprocess.Popen([app, stage, "--host", host, "--port", str(port)], **options)
+            server = setup["launch_server"](
+                leases, [app, stage, "--host", host, "--port", str(port)], timeout=5, **options,
+            )
         except subprocess.TimeoutExpired:
             trial_failure(root, stage, "timeout after 30 seconds")
         except OSError:
             trial_failure(root, stage, "could not launch executable, rerun ./setup")
-        try:
-            deadline = time.monotonic() + 15
-            headers = {"Host": origin.removeprefix("https://")} if origin else {}
-            while not dev["ready"](host, port, "/", headers):
-                if server.poll() is not None:
-                    trial_failure(root, "serve", f"exit status {server.returncode}")
-                if time.monotonic() > deadline:
-                    trial_failure(root, "serve", "HTTP readiness timeout after 15 seconds")
-                time.sleep(0.1)
-            (root / "port").write_text(str(port))
-            selection.write_text(model)
-            route = f"Use an authenticated proxy at {origin}." if origin else "Open the page."
-            alternate = "fixed" if model == "sunset" else "sunset"
-            restart = shlex.join(["./trial", "start", name] + (["--protected-origin", origin] if origin else []))
-            print(f"{url} {route} Expect {banner}. Stop with Ctrl+C. "
-                  f"Run {restart} --model {alternate} to see {MODELS[alternate]}. "
-                  f"After stopping, run ./trial reset {name} then {restart} for Sunset.",
-                  flush=True)
-            trial_failure(root, "serve", f"exit status {server.wait()}")
-        finally:
-            setup["stop_server"](server, timeout=5)
+        deadline = time.monotonic() + 15
+        headers = {"Host": origin.removeprefix("https://")} if origin else {}
+        while not dev["ready"](host, port, "/", headers):
+            if server.poll() is not None:
+                trial_failure(root, "serve", f"exit status {server.returncode}")
+            if time.monotonic() > deadline:
+                trial_failure(root, "serve", "HTTP readiness timeout after 15 seconds")
+            time.sleep(0.1)
+        (root / "port").write_text(str(port))
+        selection.write_text(model)
+        route = f"Use an authenticated proxy at {origin}." if origin else "Open the page."
+        alternate = "fixed" if model == "sunset" else "sunset"
+        restart = shlex.join(["./trial", "start", name] + (["--protected-origin", origin] if origin else []))
+        print(f"{url} {route} Expect {banner}. Stop with Ctrl+C. "
+              f"Run {restart} --model {alternate} to see {MODELS[alternate]}. "
+              f"After stopping, run ./trial reset {name} then {restart} for Sunset.",
+              flush=True)
+        trial_failure(root, "serve", f"exit status {server.wait()}")
 
 
 def main():
@@ -154,7 +154,8 @@ def main():
             (root / "model").write_text("sunset")
             print(f"Reset to Sunset. Run ./trial start {args.name}")
         sys.exit(0)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(signum, lambda *_: sys.exit(0))
     start(root, args.name, args.model, args.protected_origin, lock)
 
 

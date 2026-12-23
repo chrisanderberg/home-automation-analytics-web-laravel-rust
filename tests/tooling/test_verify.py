@@ -165,3 +165,31 @@ class Example(unittest.TestCase):
         self.assertEqual(self.commands(), ["npm run browser -- welcome"])
         self.assertNotIn(url, result.stdout + result.stderr)
         self.assertEqual((self.root / "origin").read_text(), url)
+
+    def test_interrupted_compose_cleanup_retries_before_exiting(self):
+        docker = self.root / "docker"
+        docker.write_text(f"""#!/bin/sh
+case "$*" in
+    "context inspect "*) echo unix:///synthetic ;;
+    *" down "*)
+        if test -f "{self.root}/first"; then
+            touch "{self.root}/removed"
+            exit 0
+        fi
+        touch "{self.root}/first"
+        kill -TERM "$PPID"
+        sleep 0.2
+        exit 143 ;;
+    *" create "*) exit 1 ;;
+    *) exit 2 ;;
+esac
+""")
+        docker.chmod(0o755)
+        result = subprocess.run(
+            ["python3", "-B", "tests/recovery.py", "Recovery.test_verified_snapshot"], cwd=ROOT,
+            env=dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}"),
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Recovery tests interrupted", result.stderr)
+        self.assertTrue((self.root / "removed").exists())

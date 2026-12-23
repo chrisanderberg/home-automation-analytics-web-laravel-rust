@@ -13,6 +13,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+from recovery import InterruptibleTest, defer_interrupts, run_suite
 from tooling.application import ROOT, build_artifact
 
 
@@ -27,11 +28,12 @@ def compose(key):
     )
 
 
-class Deployment(unittest.TestCase):
+class Deployment(InterruptibleTest):
     @classmethod
     def setUpClass(cls):
         cls.executable = build_artifact()["executable"]
 
+    @defer_interrupts()
     def start(self, corrupt=False, key=None):
         key = key or "base64:" + base64.b64encode(os.urandom(32)).decode()
         app = json.loads(compose(key).stdout)["services"]["app"]
@@ -58,6 +60,7 @@ class Deployment(unittest.TestCase):
         self.addCleanup(self.stop, server)
         return server
 
+    @defer_interrupts()
     def stop(self, server):
         if server.stdout.closed:
             return
@@ -145,4 +148,4 @@ class Deployment(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    run_suite("Deployment")

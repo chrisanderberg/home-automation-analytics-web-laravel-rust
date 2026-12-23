@@ -113,22 +113,7 @@ with socket.create_server(("127.0.0.1", 0)) as listener:
     time.sleep(20)
 """)
         vp.chmod(0o755)
-        # Hold the launcher between a successful spawn and Popen returning.
-        (root / "sitecustomize.py").write_text("""
-import os, signal, subprocess, time
-from pathlib import Path
-original = subprocess.Popen
-class SlowReturn(original):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        if kwargs.get("start_new_session"):
-            Path("group").write_text(str(self.pid))
-            deadline = time.monotonic() + 4
-            while not Path("listening").exists() and time.monotonic() < deadline:
-                time.sleep(0.01)
-            os.kill(os.getpid(), signal.SIGTERM)
-subprocess.Popen = SlowReturn
-""")
+        test_setup.interrupt_launch(root, "dev", signal.SIGTERM)
         with patch.dict(os.environ, PYTHONPATH=str(root)):
             process = self.launch(root)
         try:

@@ -397,3 +397,28 @@ Both the early and repeated signal tests passed.
 Full verification passed both Chromium sizes and 85 tooling tests.
 Docker passed 4 lifecycle, 5 deployment and 7 recovery tests with an
 uncached build. Repeat CI and fresh reviews against original base 3e58908.
+
+Independent CI run and check passed full and Docker for 24be1a3.
+Fresh reviews found two more cancellation windows. Trial could exit
+before registering its server cleanup. A signal during Compose down
+could interrupt the cleanup after unittest removed it from its queue.
+
+The shared delayed launch fixture reproduced a retained trial lock
+after SIGINT or SIGTERM during serving and SIGTERM during migration.
+Probes also reproduced orphaned setup and browser servers, a native
+deployment server and a lifecycle browser launcher. Focused retries
+passed after deferring signal delivery through child registration
+and shutdown. The trial finishes each bounded preparation command
+before handling cancellation. Signal masks remain unchanged in children.
+
+A simulated interrupted Compose down failed to retry. The focused test
+passed after deferring interrupts throughout registered cleanup, running
+teardown in its own session and retrying failed cleanup once. The
+standalone recovery container launch also protects registration of its
+removal. A simultaneous signal and failing configuration command let a
+later deployment test run. Replaying pending signals even on exceptions
+stopped the suite in the repeated probe.
+
+Full verification passed both Chromium sizes and 88 tooling tests.
+Docker passed 4 lifecycle, 5 deployment and 7 recovery tests with an
+uncached build. Repeat CI and fresh reviews against original base 3e58908.

@@ -60,6 +60,30 @@ class Trial(unittest.TestCase):
         self.assertFalse(timed_out, "Trial shutdown timed out")
         self.assertEqual(process.returncode, 0, "Trial shutdown failed")
 
+    def test_signal_during_launch_releases_trial_lock(self):
+        for stage, signum in (("serve", signal.SIGTERM), ("serve", signal.SIGINT), ("migrate", signal.SIGTERM)):
+            with self.subTest(stage=stage, signum=signum):
+                if stage == "migrate":
+                    app = self.root / test_setup.APP
+                    app.rename(self.root / "app")
+                    app.write_text(f'#!/bin/sh\nif [ "$1" = migrate ]; then sleep 1; fi\nexec "{self.root}/app" "$@"\n')
+                    app.chmod(0o755)
+                test_setup.interrupt_launch(self.root, stage, signum)
+                self.env["PYTHONPATH"] = str(self.root)
+                process = self.launch("alpha")
+                try:
+                    self.assertEqual(process.wait(timeout=10), 0)
+                    self.assertTrue((self.root / "group").exists())
+                    self.assertEqual(self.command("reset", "alpha").returncode, 0)
+                finally:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait()
+                    process.stdout.close()
+                    (self.root / "group").unlink(missing_ok=True)
+
     def test_orphaned_server_still_protects_the_trial(self):
         process = self.launch("alpha")
         try:

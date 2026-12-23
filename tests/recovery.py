@@ -2,6 +2,7 @@
 import base64
 import os
 from pathlib import Path
+import runpy
 import signal
 import sqlite3
 import subprocess
@@ -13,6 +14,7 @@ import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+defer_interrupts = runpy.run_path(str(ROOT / "setup"))["defer_interrupts"]
 
 
 def docker_environment():
@@ -51,7 +53,11 @@ class DockerConnection(unittest.TestCase):
                 docker_environment()
 
 
-class Installation(unittest.TestCase):
+class InterruptibleTest(unittest.TestCase):
+    @defer_interrupts()
+    def doCleanups(self):
+        return super().doCleanups()
+
     def run(self, result=None):
         try:
             return super().run(result)
@@ -60,6 +66,8 @@ class Installation(unittest.TestCase):
             self.doCleanups()
             raise
 
+
+class Installation(InterruptibleTest):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -69,9 +77,16 @@ class Installation(unittest.TestCase):
         self.env = docker_environment()
         self.compose = ["docker", "compose", "-p", self.project, "--env-file", "/dev/null",
                         "-f", "compose.yaml"]
-        self.addCleanup(self.command, *self.compose, "down", "-v", "--rmi", "local")
+        self.addCleanup(self.cleanup_command, *self.compose, "down", "-v", "--rmi", "local")
 
-    def command(self, *args, success=True):
+    def cleanup_command(self, *args):
+        try:
+            self.command(*args, isolated=True)
+        except self.failureException:
+            # Compose may itself have been interrupted during a partial teardown.
+            self.command(*args, isolated=True)
+
+    def command(self, *args, success=True, isolated=False):
         action = args[1] if args[0] == "docker" else args[0]
         if action == "compose":
             index = 2
@@ -80,7 +95,8 @@ class Installation(unittest.TestCase):
             action = f"compose {args[index]}"
         timeout = 1800 if action == "compose build" or "--build" in args else 120
         try:
-            result = subprocess.run(args, cwd=ROOT, env=self.env, capture_output=True, timeout=timeout)
+            result = subprocess.run(args, cwd=ROOT, env=self.env, capture_output=True,
+                                    timeout=timeout, start_new_session=isolated)
         except subprocess.TimeoutExpired:
             self.fail(f"Timeout after {timeout}s from {action}")
         if (result.returncode == 0) != success:
@@ -193,9 +209,10 @@ assert db.execute("SELECT * FROM synthetic").fetchall() == [("intermediate",)]
         self.command("./backup", self.project, self.archive)
         self.sql("UPDATE synthetic SET label='fixed'")
         # Simulate slow migrations within the Compose startup grace period.
-        container = self.command(*self.compose, "run", "-d", "--no-deps", "app",
-                                 "sh", "-c", "sleep 16 && exec ./docker-entrypoint").strip().decode()
-        self.addCleanup(self.command, "docker", "rm", "-f", container)
+        with defer_interrupts():
+            container = self.command(*self.compose, "run", "-d", "--no-deps", "app",
+                                     "sh", "-c", "sleep 16 && exec ./docker-entrypoint", isolated=True).strip().decode()
+            self.addCleanup(self.cleanup_command, "docker", "rm", "-f", container)
         # Allow the 30s start period, a regular 30s interval and the 5s probe timeout.
         deadline = time.monotonic() + 70
         while time.monotonic() < deadline:
@@ -214,10 +231,14 @@ assert db.execute("SELECT * FROM synthetic").fetchall() == [("intermediate",)]
                 self.assertEqual(self.sql("SELECT * FROM synthetic"), b"[('fixed',)]\n")
 
 
-if __name__ == "__main__":
-    signal.signal(signal.SIGINT, signal.default_int_handler)
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
+def run_suite(name):
+    for signum in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+        signal.signal(signum, signal.default_int_handler)
     try:
         unittest.main()
     except KeyboardInterrupt:
-        raise SystemExit("Recovery tests interrupted")
+        raise SystemExit(f"{name} tests interrupted")
+
+
+if __name__ == "__main__":
+    run_suite("Recovery")

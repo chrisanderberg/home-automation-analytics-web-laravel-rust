@@ -8,7 +8,7 @@ import subprocess
 import time
 import unittest
 
-from recovery import Installation, ROOT
+from recovery import Installation, ROOT, defer_interrupts, run_suite
 
 
 def check_private(output, markers):
@@ -19,17 +19,22 @@ def check_private(output, markers):
 @contextmanager
 def browser_session(address, output=None):
     command = ["./verify", "focused", "browser", "welcome", "--url", f"http://{address}"]
-    with subprocess.Popen(command, cwd=ROOT, start_new_session=True,
-                          stdout=output, stderr=output) as browser:
-        try:
-            yield browser
-        except BaseException:
-            # Give Playwright time to close its detached Chromium process.
-            with suppress(ProcessLookupError):
-                os.killpg(browser.pid, signal.SIGTERM)
-                time.sleep(1)
-                os.killpg(browser.pid, signal.SIGKILL)
-            raise
+    browser = None
+    try:
+        with defer_interrupts():
+            browser = subprocess.Popen(command, cwd=ROOT, start_new_session=True,
+                                       stdout=output, stderr=output)
+        yield browser
+    finally:
+        if browser is not None:
+            with defer_interrupts():
+                if browser.poll() is None:
+                    # Give Playwright time to close its detached Chromium process.
+                    with suppress(ProcessLookupError):
+                        os.killpg(browser.pid, signal.SIGTERM)
+                        time.sleep(1)
+                        os.killpg(browser.pid, signal.SIGKILL)
+                    browser.wait()
 
 
 def run_browser(address):
@@ -176,9 +181,4 @@ class Lifecycle(Installation):
 
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGINT, signal.default_int_handler)
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
-    try:
-        unittest.main()
-    except KeyboardInterrupt:
-        raise SystemExit("Lifecycle tests interrupted")
+    run_suite("Lifecycle")

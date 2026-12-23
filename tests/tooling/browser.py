@@ -1,7 +1,7 @@
 """Run Playwright against disposable SQLite and built assets."""
 import argparse
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import os
 from pathlib import Path
 import runpy
@@ -15,7 +15,7 @@ import time
 
 from application import ROOT, build_artifact
 
-stop_server = runpy.run_path(str(ROOT / "setup"))["stop_server"]
+launch_server = runpy.run_path(str(ROOT / "setup"))["launch_server"]
 
 
 @contextmanager
@@ -48,9 +48,11 @@ def application():
         with stage("database migration"):
             if subprocess.run([app, "migrate"], timeout=30, **options).returncode:
                 sys.exit("Browser database migration failed")
-        with stage("server startup"):
-            server = subprocess.Popen([app, "serve", "--host", host, "--port", str(port)], **options)
-        try:
+        with ExitStack() as stack:
+            with stage("server startup"):
+                server = launch_server(
+                    stack, [app, "serve", "--host", host, "--port", str(port)], timeout=3, **options,
+                )
             deadline = time.monotonic() + 15
             while server.poll() is None and time.monotonic() < deadline:
                 with socket.socket() as probe:
@@ -62,8 +64,6 @@ def application():
             yield url
             if server.poll() is not None:
                 sys.exit("Browser application exited unexpectedly")
-        finally:
-            stop_server(server, timeout=3)
 
 
 @stage("journey")
@@ -81,7 +81,8 @@ if __name__ == "__main__":
     try:
         if supplied := os.environ.get("BROWSER_TEST_URL"):
             sys.exit(journey(supplied))
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+        for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(signum, lambda number, _: sys.exit(128 + number))
         with application() as url:
             result = journey(url)
         sys.exit(result)

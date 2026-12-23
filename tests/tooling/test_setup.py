@@ -2,8 +2,10 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,6 +13,25 @@ from unittest.mock import patch
 from application import ROOT, build_artifact
 
 APP = Path("target/fixture/app")
+
+
+def interrupt_launch(root, command, signum):
+    # Hold the launcher between a successful spawn and Popen returning.
+    (root / "sitecustomize.py").write_text(f"""
+import os, signal, subprocess, time
+from pathlib import Path
+original = subprocess.Popen
+class SlowReturn(original):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if isinstance(self.args, list) and {command!r} in self.args[:2]:
+            Path(__file__).with_name("group").write_text(str(self.pid))
+            deadline = time.monotonic() + 4
+            while {command!r} == "dev" and not Path("listening").exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            os.kill(os.getpid(), {int(signum)})
+subprocess.Popen = SlowReturn
+""")
 
 
 class Setup(unittest.TestCase):
@@ -33,6 +54,26 @@ class Setup(unittest.TestCase):
             env=dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}"),
             timeout=45,
         )
+
+    def test_termination_while_starting_disposable_servers(self):
+        self.built_checkout()
+        interrupt_launch(self.root, "serve", signal.SIGTERM)
+        marker = self.root / "group"
+        for command, cwd in [(["./setup"], self.root),
+                             ([sys.executable, "-B", "tests/tooling/browser.py"], ROOT)]:
+            with self.subTest(command=command):
+                env = dict(os.environ, PYTHONPATH=str(self.root))
+                if cwd == self.root:
+                    env["PATH"] = f"{cwd}:{env['PATH']}"
+                result = subprocess.run(command, cwd=cwd, env=env, timeout=30, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                pid = int(marker.read_text())
+                marker.unlink()
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    continue
+                self.fail("Server outlived its launcher")
 
     def test_unsupported_node_explains_requirement_before_install(self):
         self.command("node", "echo v22.0.0")
