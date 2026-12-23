@@ -13,20 +13,36 @@ DATA = Path("/data")
 LIVE = DATA / "database.sqlite"
 
 
-def verify(path):
+def verify(path, *, rollback=False):
     with closing(sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)) as db:
-        if not db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='migrations'").fetchone():
+        tables = {name for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+        if "migrations" not in tables:
             raise SystemExit("Missing migration history")
+        history = [name for name, in db.execute("SELECT migration FROM migrations ORDER BY id")]
+        known = sys.argv[2:]
+        # An older release must preserve newer data before rolling an upgrade back.
+        if rollback and len(history) > len(known):
+            history = history[:len(known)]
+        if not history or history != known[:len(history)]:
+            raise SystemExit("Incompatible migration history")
+        baseline = {
+            "0001_01_01_000000_create_users_table": {"users"},
+            "0001_01_01_000001_create_sessions_table": {"sessions"},
+            "0001_01_01_000002_create_cache_table": {"cache", "cache_locks"},
+            "0001_01_01_000003_create_jobs_table": {"jobs", "failed_jobs", "job_batches", "job_batch_jobs"},
+        }
+        if any(not baseline.get(name, set()) <= tables for name in history):
+            raise SystemExit("Missing application tables")
         if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise SystemExit("Database integrity check failed")
 
 
-def snapshot(directory):
+def snapshot(directory, *, rollback=False):
     copy = directory / LIVE.name
     with closing(sqlite3.connect(f"file:{LIVE}?mode=rw", uri=True)) as source:
         with closing(sqlite3.connect(copy)) as target:
             source.backup(target)
-    verify(copy)
+    verify(copy, rollback=rollback)
     archive = directory / "snapshot.zip"
     with zipfile.ZipFile(archive, "x") as output:
         output.write(copy, LIVE.name)
@@ -45,7 +61,7 @@ def restore(directory):
         if sys.argv[1] != "replace":
             raise SystemExit("Database already exists. Confirm replacement with --replace")
         with tempfile.TemporaryDirectory(dir=DATA) as rollback:
-            archive = snapshot(Path(rollback))
+            archive = snapshot(Path(rollback), rollback=True)
             previous = DATA / f"previous-{Path(rollback).name}.zip"
             with zipfile.ZipFile(archive) as check:
                 if check.testzip():

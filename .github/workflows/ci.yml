@@ -31,4 +31,3 @@ jobs:
             - run: ./setup --parallel
             - run: ./verify full
             - run: ./verify docker
-              if: github.event_name == 'push'

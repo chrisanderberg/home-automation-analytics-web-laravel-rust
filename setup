@@ -48,9 +48,9 @@ def needs_app_key(env):
     return value in ("", "''", '""')
 
 
-def build_app():
+def build_app(*, stderr=None):
     output = subprocess.check_output(
-        ["cargo", "build", "--locked", "--message-format=json-render-diagnostics"],
+        ["cargo", "build", "--locked", "--message-format=json-render-diagnostics"], stderr=stderr,
         text=True,
     )
     for line in output.splitlines():

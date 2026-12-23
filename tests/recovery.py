@@ -2,6 +2,7 @@
 import base64
 import os
 from pathlib import Path
+import signal
 import sqlite3
 import subprocess
 import tempfile
@@ -51,6 +52,14 @@ class DockerConnection(unittest.TestCase):
 
 
 class Installation(unittest.TestCase):
+    def run(self, result=None):
+        try:
+            return super().run(result)
+        except KeyboardInterrupt:
+            # unittest skips registered cleanups on KeyboardInterrupt.
+            self.doCleanups()
+            raise
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -63,9 +72,18 @@ class Installation(unittest.TestCase):
         self.addCleanup(self.command, *self.compose, "down", "-v", "--rmi", "local")
 
     def command(self, *args, success=True):
-        result = subprocess.run(args, cwd=ROOT, env=self.env, capture_output=True)
+        action = args[1] if args[0] == "docker" else args[0]
+        if action == "compose":
+            index = 2
+            while args[index] in ("-p", "--env-file", "-f"):
+                index += 2
+            action = f"compose {args[index]}"
+        timeout = 1800 if action == "compose build" or "--build" in args else 120
+        try:
+            result = subprocess.run(args, cwd=ROOT, env=self.env, capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            self.fail(f"Timeout after {timeout}s from {action}")
         if (result.returncode == 0) != success:
-            action = args[1] if args[0] == "docker" else args[0]
             self.fail(f"Unexpected exit {result.returncode} from {action}")
         return result.stdout if success else result.stderr
 
@@ -99,8 +117,23 @@ class Recovery(Installation):
             with sqlite3.connect(archive.extract("database.sqlite", self.root)) as db:
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
                 self.assertEqual(db.execute("SELECT * FROM synthetic").fetchall(), [("sunset",)])
+        before = self.archive.read_bytes()
+        self.sql("UPDATE synthetic SET label='changed'")
         self.command("./backup", self.project, self.archive, success=False)
+        self.assertEqual(self.archive.read_bytes(), before)
 
+
+    def test_restore_earlier_migration_history(self):
+        for table in ("job_batch_jobs", "job_batches", "failed_jobs", "jobs"):
+            self.sql(f"DROP TABLE {table}")
+        self.sql("DELETE FROM migrations WHERE migration='0001_01_01_000003_create_jobs_table'")
+        self.command("./backup", self.project, self.archive)
+        self.command(*self.compose, "down", "-v")
+        self.command(*self.compose, "create", "app")
+        self.command("./restore", self.project, self.archive)
+        self.command(*self.compose, "run", "--rm", "--no-deps", "-T", "app", "./app", "migrate", "--force")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM jobs"), b"[(0,)]\n")
+        self.assertEqual(self.sql("SELECT * FROM synthetic"), b"[('sunset',)]\n")
 
     def test_restore_empty_volume(self):
         self.command("./backup", self.project, self.archive)
@@ -114,6 +147,8 @@ class Recovery(Installation):
         self.command("./backup", self.project, self.archive)
         self.sql("PRAGMA journal_mode=WAL")
         self.sql("UPDATE synthetic SET label='intermediate'")
+        # An older release may need to roll back after a newer migration ran.
+        self.sql("INSERT INTO migrations (migration, batch) VALUES ('future_migration', 2)")
         self.command("./restore", self.project, self.archive, success=False)
         damaged = self.root / "damaged.zip"
         damaged.write_bytes(self.archive.read_bytes()[:-32])
@@ -125,6 +160,8 @@ class Recovery(Installation):
         unrelated = self.root / "unrelated.sqlite"
         with sqlite3.connect(unrelated) as db:
             db.execute("CREATE TABLE other(value)")
+            db.execute("CREATE TABLE migrations(id INTEGER PRIMARY KEY, migration TEXT, batch INTEGER)")
+            db.execute("INSERT INTO migrations VALUES (1, 'other_application', 1)")
         with zipfile.ZipFile(damaged, "w") as archive:
             archive.write(unrelated, "database.sqlite")
         self.command("./restore", self.project, damaged, "--replace", success=False)
@@ -178,4 +215,9 @@ assert db.execute("SELECT * FROM synthetic").fetchall() == [("intermediate",)]
 
 
 if __name__ == "__main__":
-    unittest.main()
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        unittest.main()
+    except KeyboardInterrupt:
+        raise SystemExit("Recovery tests interrupted")

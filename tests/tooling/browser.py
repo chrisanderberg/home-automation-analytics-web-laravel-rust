@@ -19,8 +19,17 @@ stop_server = runpy.run_path(str(ROOT / "setup"))["stop_server"]
 
 
 @contextmanager
+def stage(name):
+    try:
+        yield
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, StopIteration):
+        sys.exit(f"Browser {name} failed")
+
+
+@contextmanager
 def application():
-    app = build_artifact(stderr=subprocess.DEVNULL)["executable"]
+    with stage("build"):
+        app = build_artifact(stderr=subprocess.DEVNULL)["executable"]
     host = "127.0.0.1"
     with socket.socket() as sock:
         sock.bind((host, 0))
@@ -32,12 +41,15 @@ def application():
                OTEL_SDK_DISABLED="true")
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        for folder in ("public/build", "resources/views"):
-            shutil.copytree(ROOT / folder, root / folder)
+        with stage("asset copy"):
+            for folder in ("public/build", "resources/views"):
+                shutil.copytree(ROOT / folder, root / folder)
         options = dict(cwd=root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if subprocess.run([app, "migrate"], timeout=30, **options).returncode:
-            sys.exit("Browser database migration failed")
-        server = subprocess.Popen([app, "serve", "--host", host, "--port", str(port)], **options)
+        with stage("database migration"):
+            if subprocess.run([app, "migrate"], timeout=30, **options).returncode:
+                sys.exit("Browser database migration failed")
+        with stage("server startup"):
+            server = subprocess.Popen([app, "serve", "--host", host, "--port", str(port)], **options)
         try:
             deadline = time.monotonic() + 15
             while server.poll() is None and time.monotonic() < deadline:
@@ -54,6 +66,7 @@ def application():
             stop_server(server, timeout=3)
 
 
+@stage("journey")
 def journey(url):
     return subprocess.run(
         ["node", "tests/browser.ts", url], cwd=ROOT,

@@ -66,4 +66,26 @@ class Browser(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("Synthetic", result.stdout + result.stderr)
         self.assertNotIn("Traceback", result.stderr)
-        self.assertIn("Browser", result.stderr)
+        self.assertIn("Browser build", result.stderr)
+
+    def test_missing_node_reports_journey_stage(self):
+        result = subprocess.run(
+            [sys.executable, "-B", "tests/tooling/browser.py"], cwd=ROOT,
+            env=dict(PATH="", BROWSER_TEST_URL="http://127.0.0.1"), text=True, capture_output=True, timeout=10,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Browser journey failed", result.stderr)
+
+    def test_missing_assets_report_copy_stage(self):
+        with tempfile.TemporaryDirectory() as directory, patch("browser.ROOT", Path(directory)):
+            with self.assertRaisesRegex(SystemExit, "Browser asset copy failed"), application():
+                self.fail("Started without assets")
+
+    def test_malformed_url_reports_parsing_without_echoing_input(self):
+        result = subprocess.run(
+            [sys.executable, "-B", "tests/tooling/browser.py"], cwd=ROOT,
+            env=dict(os.environ, BROWSER_TEST_URL="synthetic-private"), text=True, capture_output=True, timeout=30,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("parse target URL", result.stderr)
+        self.assertNotIn("synthetic-private", result.stderr)

@@ -281,3 +281,41 @@ sizes.
 ./verify docker passed 3 lifecycle, 5 deployment and 6 recovery tests,
 including the uncached build. Repeat independent CI on the committed
 candidate. Fresh reviews retain the original base 3e58908.
+
+Independent CI passed at 322ac09 against 98f7590. Standards and Spec
+each reported zero findings. Live CodeRabbit was incomplete with 12
+findings and two unverified questions. The entrypoint takes an exclusive
+lock on storage/app before migration and retains descriptor 9 through
+exec. Compose mounts the same volume that maintenance locks at /data.
+Laravel Rust 0.4.0 foundation/commands.rs reads an empty string when
+neither environment file exists. In a fresh temporary directory the
+installed application generated its key and ran all four migrations.
+
+An unrelated database with migration rows passed confirmed replacement.
+Backup and restore now check a nonempty ordered prefix of this release's
+migration names and corresponding baseline tables. A synthetic rollback
+reproduced rejection of newer live data by an older checkout. Only the
+preserved rollback snapshot permits later migrations. The native retry
+passed. The recovery tests also compare archive bytes after refusal and
+check a restored earlier schema by migrating it forward.
+
+Reproduced deletion through an ancestor link and redirected asset copies.
+Trial rejects links before following them. Focused tests passed after
+sanitizing trial build and storage errors, distinguishing private browser
+preparation failures and reporting malformed target URLs separately.
+A rejecting global Git hook broke fixture commits before CI tests ran.
+The same fixture passed with Git configuration isolated.
+
+Local YAML checks failed on enabled-by-default hosted review and Docker
+skipped on pull requests. Both passed after disabling automatic hosted
+CodeRabbit and running Docker on pull requests as well as main pushes.
+No hosted run was initiated. A simulated Compose failure omitted its
+subcommand and had no timeout. The probe now reports the action and
+bounds commands, allowing longer for builds.
+
+SIGTERM left a disposable Compose installation behind. Removed that
+fixture and repeated interruption with SIGINT and SIGTERM. Both now
+exit unsuccessfully and clean up the test installation. Full verification
+passed both Chromium sizes and 79 tooling tests. Docker passed 3 lifecycle,
+5 deployment and 7 recovery tests with an uncached build. Repeat CI and
+fresh independent reviews before live review against base 3e58908.

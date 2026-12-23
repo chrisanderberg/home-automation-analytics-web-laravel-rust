@@ -124,6 +124,52 @@ exec sleep 3
         return subprocess.run(["./trial", *args], cwd=self.root, env=self.env,
                               text=True, capture_output=True, timeout=10)
 
+    def test_escaping_ancestor_does_not_touch_other_trials(self):
+        other = self.root.parent / (self.root.name + "-other")
+        self.addCleanup(shutil.rmtree, other)
+        marker = other / "trials/alpha/marker"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        app = self.root / "storage/app"
+        app.parent.mkdir(exist_ok=True)
+        if app.exists():
+            shutil.rmtree(app)
+        app.symlink_to(other)
+        for action in ("retire", "reset", "start"):
+            result = self.command(action, "alpha")
+            self.assertIn("symbolic links", result.stderr)
+            self.assertTrue(marker.exists())
+            self.assertFalse((other / "trial-alpha.lock").exists())
+
+    def test_trial_asset_destination_cannot_redirect_copy(self):
+        other = self.root / "other"
+        marker = other / "build/marker"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        trial = self.root / "storage/app/trials/alpha"
+        trial.mkdir(parents=True)
+        (trial / "public").symlink_to(other)
+        (self.root / test_setup.APP).write_text("#!/bin/sh\nexit 1\n")
+        result = self.command("start", "alpha")
+        self.assertIn("symbolic links", result.stderr)
+        self.assertTrue(marker.exists())
+
+    def test_private_preparation_failure(self):
+        (self.root / "cargo").write_text("#!/bin/sh\necho Synthetic-private >&2\nexit 1\n")
+        result = self.command("start", "alpha")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Trial build failed", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertNotIn("Synthetic-private", result.stderr)
+
+    def test_asset_copy_failure_is_private(self):
+        (self.root / "public/build/synthetic-private").symlink_to("missing")
+        result = self.command("start", "alpha")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Trial storage", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertNotIn("synthetic-private", result.stderr)
+
     def test_missing_assets_preserve_existing_trial_build(self):
         with self.start("alpha") as (url, _):
             self.get(url)

@@ -14,6 +14,7 @@ class LocalCI(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
+        self.env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_COUNT="0")
         self.git("init", "-b", "main")
         self.git("config", "user.name", "Synthetic")
         self.git("config", "user.email", "test@example.invalid")
@@ -42,7 +43,7 @@ echo "checked $*"
         self.args = ["--target", "feature/test", "--scope", "ticket"]
 
     def git(self, *args):
-        return subprocess.check_output(["git", "-c", "commit.gpgsign=false", *args], cwd=self.root, text=True,
+        return subprocess.check_output(["git", *args], env=self.env, cwd=self.root, text=True,
                                        stderr=subprocess.PIPE).strip()
 
     def commit(self):
@@ -55,7 +56,7 @@ echo "checked $*"
         path.chmod(0o755)
 
     def ci(self, command, success=True, docker_config=None):
-        env = dict(os.environ)
+        env = dict(self.env)
         env.pop("DOCKER_CONFIG", None)
         if docker_config:
             env["DOCKER_CONFIG"] = docker_config

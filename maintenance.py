@@ -19,9 +19,10 @@ def run(project, action, **streams):
     if owner != project:
         raise SystemExit("Volume does not belong to the requested project")
     script = Path(__file__).with_name("recovery.py").read_text()
+    migrations = sorted(path.stem for path in Path(__file__).with_name("database").glob("migrations/*.rs"))
     subprocess.run([
         "docker", "run", "--rm", "-i", "--log-driver", "none", "--network", "none", "--user", "10001:10001",
-        "-v", volume + ":/data", "python:3.13-slim-bookworm", "python", "-c", script, action,
+        "-v", volume + ":/data", "python:3.13-slim-bookworm", "python", "-c", script, action, *migrations,
     ], check=True, **streams)
 
 

@@ -139,7 +139,10 @@ mkdir -p "$HOME/haa-backups"
 
 Choose a new filename each time. A disposable, network-disabled
 `python:3.13-slim-bookworm` container uses SQLite's backup API and checks
-database integrity. The host verifies the ZIP checksum before publishing
+database integrity. Backup and restore require a nonempty prefix of this
+release's migrations and the corresponding baseline tables. A rollback
+copy can preserve later migrations after a failed upgrade. Restore that
+copy with the matching newer release. The host verifies the ZIP checksum before publishing
 a private file. Allow space for several database copies. The ZIP contains
 the whole database including sessions and is unencrypted. Protect it like
 the live volume, keep an encrypted off-host copy and keep it out of Git.
@@ -275,7 +278,8 @@ test "$(git rev-parse refs/heads/main)" = "$published" &&
 ```
 
 CI runs setup and full verification on fresh runners with synthetic data.
-Every main push also runs Docker verification. Reviews stay local. Using
+Every main push and pull request also runs Docker verification. Automatic
+hosted CodeRabbit reviews are disabled. Reviews stay local. Using
 GitHub CLI authenticated for Actions read access, query the repository
 that received the push. Set `repo` to its owner and name.
 

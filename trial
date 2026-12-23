@@ -49,7 +49,10 @@ def start(root, name, model, origin, lock):
     os.environ.update(CARGO_TARGET_DIR=str(Path.cwd() / "target"),
                       CARGO_BUILD_BUILD_DIR=str(Path.cwd() / "target"))
     setup = runpy.run_path("setup")
-    app = setup["build_app"]()
+    try:
+        app = setup["build_app"](stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        sys.exit("Trial build failed. Run ./setup to check the build.")
     dev = runpy.run_path("dev")
     host, cookie = dev["loopback_identity"](root)
     root.mkdir(exist_ok=True)
@@ -110,7 +113,7 @@ def start(root, name, model, origin, lock):
             setup["stop_server"](server, timeout=5)
 
 
-if __name__ == "__main__":
+def main():
     os.chdir(Path(__file__).resolve().parent)
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -124,16 +127,21 @@ if __name__ == "__main__":
         parser.error("Options apply only to start")
     if not re.fullmatch("[a-z][a-z0-9-]{0,31}", args.name):
         parser.error("Use a lowercase name starting with a letter, up to 32 letters, digits or hyphens.")
-    parent = Path.cwd() / "storage/app/trials"
-    parent.mkdir(parents=True, exist_ok=True)
+    storage = Path.cwd() / "storage"
+    parent = storage / "app/trials"
     root = parent / args.name
-    lock = (parent.parent / f"trial-{args.name}.lock").open("a")
+    lock_path = parent.parent / f"trial-{args.name}.lock"
+    paths = (storage, parent.parent, parent, root, lock_path)
+    if any(path.is_symlink() for path in paths):
+        sys.exit("Trial directories and locks must not be symbolic links.")
+    parent.mkdir(parents=True, exist_ok=True)
+    lock = lock_path.open("a")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         sys.exit("Stop this trial before changing it.")
-    if root.is_symlink() or parent.is_symlink():
-        sys.exit("Trial directories must not be symbolic links.")
+    if any(path.is_symlink() for path in root.rglob("*")):
+        sys.exit("Trial files must not be symbolic links.")
     if args.action != "start":
         if not root.is_dir():
             sys.exit("No such trial.")
@@ -147,7 +155,13 @@ if __name__ == "__main__":
             print(f"Reset to Sunset. Run ./trial start {args.name}")
         sys.exit(0)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    start(root, args.name, args.model, args.protected_origin, lock)
+
+
+if __name__ == "__main__":
     try:
-        start(root, args.name, args.model, args.protected_origin, lock)
+        main()
     except KeyboardInterrupt:
         pass
+    except (OSError, UnicodeError):
+        sys.exit("Trial storage error. Check file permissions, free space and ./setup assets.")

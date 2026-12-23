@@ -23,6 +23,7 @@ async function welcome(page: Page, url: URL) {
 async function run() {
     const browser = await chromium.launch();
     try {
+        step = 'parse target URL';
         const url = new URL(process.argv[2]);
         for (const viewport of [
             { width: 1280, height: 800 },
