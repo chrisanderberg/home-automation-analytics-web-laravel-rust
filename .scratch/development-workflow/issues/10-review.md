@@ -377,3 +377,23 @@ uncached build. After the server process exited, Docker restarted it
 and restored healthy status with synthetic rows intact. Manual stops,
 replacement, backup and restoration passed. Repeat independent CI and
 fresh reviews against original base 3e58908 before integration.
+
+Independent CI passed full and Docker for 534a963. The receipt check
+refused the edited CI command during corrections and passed in a clean
+disposable worktree at 534a963. Standards and Spec both found cancellation
+could leave detached tooling servers running. Spec also found a race
+between spawning and registering development children.
+
+A synthetic tooling test started a detached listener. Terminating CI
+skipped its cleanup. The focused retry now passes. The runner requests
+unittest stop after the current test, runs registered cleanups and fails
+verification. CI allows 90 seconds for full verification to unwind.
+The test verifies the listener closes, a later test never starts and
+no receipt passes. A signal delivered before Popen returned also left a
+listening child behind. Development signals now request shutdown without
+interrupting registration, blocking signals in children or aborting cleanup.
+Both the early and repeated signal tests passed.
+
+Full verification passed both Chromium sizes and 85 tooling tests.
+Docker passed 4 lifecycle, 5 deployment and 7 recovery tests with an
+uncached build. Repeat CI and fresh reviews against original base 3e58908.

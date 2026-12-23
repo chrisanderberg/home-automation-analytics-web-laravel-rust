@@ -62,8 +62,10 @@ def run_step(command, **options):
     if interrupted:
         try:
             os.killpg(process.pid, signal.SIGTERM)
-            # Let Compose finish its 30-second stop grace period during cleanup.
-            deadline = time.monotonic() + (45 if command == ["./verify", "docker"] else 5)
+            # Allow the current tooling test and its detached server cleanups to finish.
+            # Compose also needs time for the 30-second service stop grace period.
+            grace = {"full": 90, "docker": 45}.get(command[1], 5) if command[0] == "./verify" else 5
+            deadline = time.monotonic() + grace
             while time.monotonic() < deadline:
                 process.poll()
                 os.killpg(process.pid, 0)

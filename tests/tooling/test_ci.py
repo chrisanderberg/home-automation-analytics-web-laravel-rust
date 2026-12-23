@@ -95,6 +95,64 @@ echo "checked $*"
             self.args = ["--target", "main", "--scope", scope]
             self.assertIn("checked docker", self.ci("run"))
 
+    def test_ci_cancellation_waits_for_detached_tooling_cleanup(self):
+        marker = self.root / "listening"
+        cleaned = self.root / "cleaned"
+        self.script("verify", "exec ./verify-suite fast tooling")
+        shutil.copy(ROOT / "verify", self.root / "verify-suite")
+        suite = self.root / "tests/tooling"
+        suite.mkdir(parents=True)
+        (suite / "test_listener.py").write_text(f"""
+import subprocess, sys, time, unittest
+from pathlib import Path
+
+class Detached(unittest.TestCase):
+    def test_active(self):
+        child = subprocess.Popen([sys.executable, "-c", '''
+import socket, time, os
+from pathlib import Path
+with socket.create_server(("127.0.0.1", 0)) as listener:
+    Path({str(marker)!r}).write_text(f"{{os.getpid()}} {{listener.getsockname()[1]}}")
+    time.sleep(30)
+'''], start_new_session=True)
+        self.addCleanup(self.stop, child)
+        time.sleep(1)
+
+    def stop(self, child):
+        time.sleep(5)
+        child.terminate()
+        child.wait(timeout=5)
+        Path({str(cleaned)!r}).touch()
+
+    def test_later(self):
+        Path({str(self.root / "continued")!r}).touch()
+""")
+        self.commit()
+        process = subprocess.Popen(["./ci", "run", *self.args], cwd=self.root, env=self.env)
+        pid = None
+        try:
+            deadline = time.monotonic() + 5
+            while not marker.exists() or not marker.stat().st_size:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.05)
+            pid, port = map(int, marker.read_text().split())
+            process.terminate()
+            self.assertNotEqual(process.wait(timeout=15), 0)
+            self.assertTrue(cleaned.exists())
+            self.assertFalse((self.root / "continued").exists())
+            with socket.create_server(("127.0.0.1", port)):
+                pass
+            self.ci("check", success=False)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            if pid and not cleaned.exists():
+                try:
+                    os.killpg(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
     def test_interruption_removes_checkout_and_stops_descendants(self):
         marker = self.root / "started"
         self.script("setup", f"""

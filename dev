@@ -58,6 +58,15 @@ def loopback_identity(root):
     return host, "haa_" + identity.hex()[:16]
 
 
+# Let Popen return and register every child before shutdown can begin.
+stopping = False
+
+
+def request_stop(*_):
+    global stopping
+    stopping = True
+
+
 def serve(app, leases):
     host, cookie = loopback_identity(Path.cwd())
     os.environ.update(SESSION_COOKIE=cookie, SESSION_DOMAIN="",
@@ -75,6 +84,8 @@ def serve(app, leases):
     web, vite = (port(host, number, leases) for number in ports)
     for attempt in range(3):
         collision = run_servers(app, host, web, vite, saved)
+        if stopping:
+            return
         if attempt == 2:
             break
         if collision == web:
@@ -96,12 +107,14 @@ def run_servers(app, host, web, vite, saved):
             [app, "serve", "--host", host, "--port", str(web)],
             [app, "queue:work"],
         ]:
+            if stopping:
+                return
             children.append(subprocess.Popen(
                 command, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             ))
         deadline = time.monotonic() + 30
         announced = False
-        while True:
+        while not stopping:
             for child, number, name in zip(children, (vite, web, None), ("Vite", "serve", "queue:work")):
                 if child.poll() is not None:
                     if not announced and number:
@@ -124,24 +137,20 @@ def run_servers(app, host, web, vite, saved):
                     announced = True
             time.sleep(0.1)
     finally:
-        with ExitStack() as handlers:
-            for signum in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
-                previous = signal.signal(signum, signal.SIG_IGN)
-                handlers.callback(signal.signal, signum, previous)
-            for child in children:
-                with suppress(ProcessLookupError):
-                    os.killpg(child.pid, signal.SIGTERM)
-            # A launcher may exit before the rest of its process group.
-            deadline = time.monotonic() + 2
-            for child in children:
-                with suppress(ProcessLookupError):
-                    while time.monotonic() < deadline:
-                        child.poll()
-                        os.killpg(child.pid, 0)
-                        time.sleep(0.05)
-                    os.killpg(child.pid, signal.SIGKILL)
-                child.wait()
-            hot.unlink(missing_ok=True)
+        for child in children:
+            with suppress(ProcessLookupError):
+                os.killpg(child.pid, signal.SIGTERM)
+        # A launcher may exit before the rest of its process group.
+        deadline = time.monotonic() + 2
+        for child in children:
+            with suppress(ProcessLookupError):
+                while time.monotonic() < deadline:
+                    child.poll()
+                    os.killpg(child.pid, 0)
+                    time.sleep(0.05)
+                os.killpg(child.pid, signal.SIGKILL)
+            child.wait()
+        hot.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
@@ -160,10 +169,7 @@ if __name__ == "__main__":
     setup = runpy.run_path("setup")
     app = setup["build_app"]()
     setup["configure_checkout"]()
-    signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    try:
-        with ExitStack() as leases:
-            serve(app, leases)
-    except KeyboardInterrupt:
-        pass
+    for signum in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+        signal.signal(signum, request_stop)
+    with ExitStack() as leases:
+        serve(app, leases)

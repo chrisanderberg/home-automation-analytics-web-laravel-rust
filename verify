@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import unittest
@@ -38,6 +39,18 @@ def run(command, require_tests=False, browser_url=None):
         sys.exit(f"FAILED {name} (No tests passed. Check the filter.)")
 
 
+def cancellable_result(*args, **kwargs):
+    result = unittest.TextTestResult(*args, **kwargs)
+
+    def cancel(*_):
+        # Let the current test unwind its contexts and run registered cleanups.
+        result.stop()
+
+    for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(signum, cancel)
+    return result
+
+
 def tooling(pattern=None):
     print("Running tooling tests", flush=True)
     sys.dont_write_bytecode = True
@@ -47,7 +60,10 @@ def tooling(pattern=None):
     suite = loader.discover(str(ROOT / "tests/tooling"))
     if not suite.countTestCases():
         sys.exit("FAILED tooling (No tests matched)")
-    if not unittest.TextTestRunner().run(suite).wasSuccessful():
+    result = unittest.TextTestRunner(resultclass=cancellable_result).run(suite)
+    if result.shouldStop:
+        sys.exit("Tooling interrupted")
+    if not result.wasSuccessful():
         sys.exit("FAILED tooling tests")
 
 
