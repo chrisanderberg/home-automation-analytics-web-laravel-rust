@@ -31,3 +31,9 @@ User stories: 23, 28, 35
 - Moved fixture values away from failing lines and passed request data through variables. The focused regression passed all 13 cases, including a model identity mismatch. It checks for both tokens, the application key, metadata and payload markers while requiring a useful disclosure message, identity or description failure, or HTTP status mismatch. It replaces two narrower tests.
 - The feature tip was already included at b3c3fddb63e58e1d021f91b2c0f746358b4bb875. Concurrent verification on 0a5b360e06c418d5e0724a6da8ff912b7662ae77 passed in 457770 ms overall. `./verify full` took 260885 ms with 27 Rust tests, frontend and browser checks and 155 tooling tests. `./verify docker` took 457768 ms with 6 lifecycle, 7 deployment and 13 recovery tests.
 - Test-only correction pending independent rechecks and coordinator integration.
+
+## Refresh after independent reviews
+
+- Standards and Spec rechecks were clean after the traceback correction. Merged feature/experiment-definitions at 645a7f3d7a5c16896afcdd90b4f4fd0164651304 into 8212df5d82d77fd5c2a7a9b2432bef0ef0b692a5 without conflicts. The lifecycle suite is byte-for-byte unchanged, including the formatted failure report checks.
+- Verified 74baf5fbd936d846338d3d1ff7f2aa8583d16782 with `TMPDIR=/var/tmp taskset -c 0-7 ./verify full` (296,181 ms, 47 Rust tests, frontend and Chromium checks, 174 tooling tests) and concurrent `TMPDIR=/var/tmp taskset -c 0-7 ./verify docker` (307,346 ms, 6 lifecycle, 7 deployment and 14 recovery tests). Both passed in a combined 307,346 ms span.
+- Only this ticket changed after verification. Remains claimed for coordinator follow-up.
