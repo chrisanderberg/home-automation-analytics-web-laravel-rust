@@ -4,7 +4,7 @@
 
 Blocked by: 01
 
-Status: ready-for-agent
+Status: claimed
 
 User stories: 30, 31, 34, 35, 36
 
@@ -12,3 +12,7 @@ User stories: 30, 31, 34, 35, 36
 - [ ] Use one installation-wide ANALYTICS_API_TOKEN without a default. Missing or shorter than 32 characters permits startup but disables discovery with 503. Reject missing, invalid or ambiguous credentials with 401 and a bearer challenge before lookup when configured.
 - [ ] Keep browser management independent and the framework version endpoint separate. Document generation and restart-based rotation. Keep credentials out of URLs, browser code, logs, stored application data and version control.
 - [ ] Test actual HTTP responses for empty and populated collections, archived fixtures, malformed input, unknown names, authentication precedence and rotation. Old credentials stop working and identifiers survive.
+
+## Comments
+
+Claimed on t3/control-discovery at feature/experiment-definitions base 07c3e7642958d046ec667c60b2046c3a56a77857. Approved boundaries include HTTP/JSON for discovery, Inertia for browser independence and trial/Docker for operational compatibility with private synthetic fixtures.
