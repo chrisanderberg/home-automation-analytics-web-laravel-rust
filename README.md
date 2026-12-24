@@ -25,8 +25,10 @@ and later direct Cargo commands honor that environment variable ahead of the
 worktree setting. Unset it to use the saved limit.
 Keep Cargo's target and build directories local when running commands directly.
 
-Run `cargo run --locked` and open http://127.0.0.1:8000. For live frontend
-and backend development, use `npm run dev` instead.
+Run `./dev` in each worktree and open the first URL it prints. The launcher
+isolates browser sessions and starts the web server, queue worker and Vite
+on loopback. See [local development](docs/dev.md) for restart and proxy
+instructions.
 
 The app stores development data in `storage/app/database.sqlite`. Keep this
 file and the generated `.env` private. HTTP tests use in-memory SQLite.

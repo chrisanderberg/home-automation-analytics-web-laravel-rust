@@ -24,6 +24,9 @@ def require_clean(root, commit):
     if (git("rev-parse", "HEAD", cwd=root) != commit
             or git("status", "--porcelain", "--untracked-files=all", cwd=root)):
         sys.exit(f"Changed or dirty checkout at {root}")
+    entries = git("ls-files", "-v", "-z", cwd=root).split("\0")
+    if any(entry and not entry.startswith("H ") for entry in entries):
+        sys.exit(f"Clear assume-unchanged and skip-worktree flags at {root}")
 
 
 def ownership(common, *, registering=False):
@@ -143,8 +146,6 @@ def retire(common, destination, candidate, receipt, locks):
                  "storage/app/database.sqlite", "storage/app/dev.ports", "storage/app/trials/", *idle_locks}
     if set(ignored.split("\0")) - artifacts:
         return "unexpected ignored files"
-    if any(entry and not entry.startswith("H ") for entry in git("ls-files", "-v", "-z").split("\0")):
-        return "hidden index changes possible"
     if git("for-each-ref", "--count=1", "refs/worktree", "refs/bisect", "refs/rewritten"):
         return "private worktree references"
     history = checkout_history(marker.parent, candidate)

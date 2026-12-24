@@ -85,6 +85,16 @@ class ReviewFixture(unittest.TestCase):
 
 
 class ReviewTest(ReviewFixture):
+    def test_start_rejects_hidden_index_changes(self):
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                self.git("update-index", "--" + flag, "example")
+                (self.repo / "example").write_text("hidden")
+                self.assertEqual(self.git("status", "--porcelain"), "")
+                self.call("./review", "start", *self.scope, ok=False)
+            self.git("update-index", "--no-" + flag, "example")
+            self.git("restore", "example")
+
     def test_start_pins_base_and_rejects_dirty_checkout(self):
         self.assertIn(self.base, self.call("./review", "start", *self.scope))
         self.commit("correction")

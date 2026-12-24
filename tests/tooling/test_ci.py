@@ -101,6 +101,15 @@ echo "checked $*"
             self.env["TMPDIR"] = str(scratch)
             self.ci("run")
 
+    def test_ci_rejects_hidden_driver_edits(self):
+        self.ci("run")
+        self.git("update-index", "--assume-unchanged", "ci")
+        with (self.root / "ci").open("a") as driver:
+            driver.write("# hidden\n")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.ci("check", success=False)
+        self.ci("run", success=False)
+
     def test_ci_uses_only_committed_content_and_disposes_checkout(self):
         self.script("verify", "exit 1")
         self.script("synthetic-worktree-command", "exit 1")

@@ -52,6 +52,19 @@ fi
         self.reviewed()
         self.call("./ci", "run", *self.ci)
 
+    def test_hidden_index_changes_block_fast_forward(self):
+        self.reviewed()
+        self.call("./ci", "run", *self.ci)
+        for root, flag in ((self.repo, "assume-unchanged"), (self.destination, "skip-worktree")):
+            with self.subTest(flag=flag):
+                self.git("-C", root, "update-index", "--" + flag, "PROJECT.md")
+                (root / "PROJECT.md").write_text("hidden")
+                self.assertEqual(self.git("-C", root, "status", "--porcelain"), "")
+                self.call(*self.command(), ok=False)
+                self.assertEqual(self.git("-C", self.destination, "rev-parse", "HEAD"), self.base)
+            self.git("-C", root, "update-index", "--no-" + flag, "PROJECT.md")
+            self.git("-C", root, "restore", "PROJECT.md")
+
     def test_retire_only_registered_source_after_checks_preserving_receipts_and_other_trial(self):
         self.call("./integrate", "--register-agent", ok=False)
         self.agent()

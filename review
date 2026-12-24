@@ -71,6 +71,9 @@ def instructions(pin):
 
 def snapshot(pin, target_tip=None):
     require(not git("status", "--porcelain", "--untracked-files=all"), "Dirty checkout")
+    entries = git("ls-files", "-v", "-z").split("\0")
+    require(all(entry.startswith("H ") for entry in entries if entry),
+            "Clear assume-unchanged and skip-worktree flags before review")
     head = revision("HEAD")
     target = revision("refs/heads/" + pin["target"])
     tip = target_tip or target

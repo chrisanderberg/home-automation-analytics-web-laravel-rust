@@ -47,3 +47,25 @@ haa-workflow-15 worktree.
 Ticket 15 remains claimed pending feature review, operator acceptance
 of the walkthrough, separate authorization to merge into main and the
 subsequent push and hosted checks.
+
+Assembled feature beb4b8b passed full and Docker verification and
+independent local CI. Both independent reviews found issues.
+
+- Standards found that the README directed concurrent developers to
+  commands with shared defaults. It now directs each worktree to
+  `./dev` and links to the launcher instructions in `docs/dev.md`.
+- Spec found that Git status omitted edits hidden by assume-unchanged
+  and skip-worktree. In disposable repositories,
+  `test_start_rejects_hidden_index_changes` failed when review accepted
+  both flags. After fixing review, `test_hidden_index_changes_block_fast_forward`
+  still failed because the destination advanced before rejection.
+  Both passed after checking the index at review and whenever integration
+  requires a clean source or destination, including before fast-forward.
+- `test_ci_rejects_hidden_driver_edits` passed against the existing CI
+  launcher check. CI compares its launcher with committed bytes and
+  builds from the committed revision in a separate checkout.
+
+The corrections passed `./verify full` with both Chromium widths and
+132 tooling tests, then `./verify docker` with 5 lifecycle, 5 deployment
+and 7 recovery tests. Fresh feature reviews and independent CI remain
+pending.
