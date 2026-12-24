@@ -258,6 +258,11 @@ excluded. Commit changes to `ci` itself before running it. Use a trusted
 local checkout and system tools. The clone provides isolation for tests,
 not a sandbox for untrusted code.
 
+CI sets `CI=true` for setup and verification, even if your shell sets a
+different value. Read stderr for elapsed seconds per attempted stage,
+including failed stages. For example, `CI full: 82.315s` measures only
+`./verify full`. Clone time is excluded. Timings stay out of the receipt.
+
 Every main candidate also runs `./verify docker`. For tickets this applies
 to changes to Docker build inputs, Compose, recovery or deployment tests.
 Keep `DEPLOYMENT` in `ci` current when adding build inputs. Specify
