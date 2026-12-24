@@ -28,7 +28,7 @@ pub async fn index() -> laravel::Result<Page> {
     Ok(inertia::render("Controls/Index", props! { controls }))
 }
 
-#[laravel::input]
+#[laravel::input(fills = Control)]
 #[validate(anyone)]
 pub struct NewControl {
     #[validate(required)]
@@ -37,12 +37,12 @@ pub struct NewControl {
     description: Option<String>,
 }
 
-pub async fn store(Valid(input): Valid<NewControl>) -> laravel::Result<Redirect> {
-    let name = input.name.split_whitespace().collect::<Vec<_>>().join(" ");
-    if name.chars().count() > 100 {
+pub async fn store(Valid(mut input): Valid<NewControl>) -> laravel::Result<Redirect> {
+    input.name = input.name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if input.name.chars().count() > 100 {
         invalid!(name => "Use at most 100 characters for the name.");
     }
-    let name_key = icu_casemap::CaseMapper::new().fold_string(&name).into_owned();
+    let name_key = icu_casemap::CaseMapper::new().fold_string(&input.name).into_owned();
     let control = db::transaction(async |_| {
         // SQLite takes the write lock before this check, including for concurrent creates.
         if Control::query()
@@ -52,12 +52,7 @@ pub async fn store(Valid(input): Valid<NewControl>) -> laravel::Result<Redirect>
         {
             invalid!(name => "A control with this name already exists.");
         }
-        let control = create!(Control {
-            name,
-            name_key,
-            description: input.description
-        })
-        .await?;
+        let control = create!(Control { name_key, ..input }).await?;
         create!(Condition {
             control_id: control.id,
             name: "All"
@@ -77,7 +72,15 @@ pub async fn store(Valid(input): Valid<NewControl>) -> laravel::Result<Redirect>
 pub async fn show(control: Control) -> laravel::Result<Page> {
     head::merge(Head::new().exact_title("Control · Home Automation Analytics"));
     let conditions = control.conditions().get().await?;
+    let conditions: Vec<_> = conditions
+        .iter()
+        .map(|entry| json!({"id": entry.id, "name": entry.name}))
+        .collect();
     let variants = control.variants().get().await?;
+    let variants: Vec<_> = variants
+        .iter()
+        .map(|entry| json!({"id": entry.id, "name": entry.name}))
+        .collect();
     Ok(inertia::render(
         "Controls/Show",
         props! { control, models => json!([]), conditions, variants },

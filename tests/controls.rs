@@ -44,8 +44,8 @@ async fn a_second_browser_can_reopen_the_same_incomplete_experiment(app: Applica
     app.get(&path)
         .await
         .assert_inertia()
-        .equals("conditions.0.id", condition)
-        .equals("variants.0.id", variant);
+        .equals("conditions", json!([{"id": condition, "name": "All"}]))
+        .equals("variants", json!([{"id": variant, "name": "Default"}]));
     app.get("/controls/missing").await.assert_not_found();
 }
 
