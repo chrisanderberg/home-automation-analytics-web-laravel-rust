@@ -13,7 +13,7 @@ fn contract() -> Value {
     doc
 }
 
-fn matches_schema(doc: &Value, schema: &Value, value: &Value) -> bool {
+fn is_valid_against_schema(doc: &Value, schema: &Value, value: &Value) -> bool {
     let schema = json!({"components": doc["components"], "allOf": [schema]});
     jsonschema::options()
         .should_validate_formats(true)
@@ -46,7 +46,7 @@ fn check(doc: &Value, path: &str, status: u16, response: TestResponse) {
     assert_eq!(response.header("content-type"), Some("application/json"));
     let schema = &documented["content"]["application/json"]["schema"];
     assert!(
-        matches_schema(doc, schema, &response.json()),
+        is_valid_against_schema(doc, schema, &response.json()),
         "{method} {path} {status} response violates OpenAPI"
     );
 }
@@ -67,7 +67,7 @@ async fn lookup(app: &Application, doc: &Value, path: &str, body: Value, status:
     assert_eq!(request["content"].as_object().unwrap().len(), 1);
     let schema = &request["content"]["application/json"]["schema"];
     assert_eq!(
-        matches_schema(doc, schema, &body),
+        is_valid_against_schema(doc, schema, &body),
         status != 400,
         "{path} request disagrees with OpenAPI"
     );
@@ -268,7 +268,7 @@ fn openapi_examples_and_coverage() {
         for message in examples {
             let media = &message["content"]["application/json"];
             assert!(
-                matches_schema(&doc, &media["schema"], &media["example"]),
+                is_valid_against_schema(&doc, &media["schema"], &media["example"]),
                 "{path} example violates OpenAPI"
             );
         }

@@ -49,3 +49,8 @@ User stories: 10, 11, 16, 23, 24, 25, 26, 29
 
 - Merged feature/experiment-definitions b6af418a2bb7fd39838c8377066528dbff6a075e without conflicts. The marker retry correction and its regression test from 223ff17 remain unchanged.
 - Verified a4d295148e12f6582f3e8be2700ea8e17e195e2a with TMPDIR=/var/tmp and taskset -c 0-7. ./verify full passed in 324,444 ms with 44 Rust tests, frontend checks and build, both Chromium sizes and 163 tooling tests. ./verify docker passed in 468,408 ms with 5 lifecycle, 7 deployment and 14 recovery tests. Parallel verification spanned 468,408 ms. Only this ticket changed afterward.
+
+### Standards correction after ticket 08
+
+- Spec review was clean. Standards found that the OpenAPI test predicate lacked the prefix required by writing-laravel-rust-apps line 40. Renamed `matches_schema` to `is_valid_against_schema` at its definition and three calls without changing behavior.
+- Confirmed feature tip b6af418a2bb7fd39838c8377066528dbff6a075e was already incorporated. With TMPDIR=/var/tmp and taskset -c 0-7, `cargo test --test discovery openapi` passed all 8 focused tests. `./verify full` passed in 194 seconds and `./verify docker` passed in 267 seconds. Sequential verification spanned 461 seconds, or 463 seconds including focused tests.
