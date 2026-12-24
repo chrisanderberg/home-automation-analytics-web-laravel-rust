@@ -674,20 +674,25 @@ async fn control_deletion_requires_the_typed_name_and_reviewed_impact(app: Appli
     let detail = app.get(&path).await;
     let page = detail.assert_inertia();
     let impact = page.prop("impact").unwrap();
-    for body in [
-        json!({}),
-        json!({"name":"Porch"}),
-        json!({"impact":impact}),
-        json!({"name":"porch","impact":impact}),
-        json!({"name":"Porch","impact":"invalid"}),
+    for (body, fields) in [
+        (json!({}), &["name", "impact"][..]),
+        (json!({"name":"Porch"}), &["impact"]),
+        (json!({"impact":impact}), &["name"]),
+        (json!({"name":"porch","impact":impact}), &["name"]),
+        (json!({"name":"Porch","impact":"invalid"}), &["impact"]),
     ] {
-        app.delete(&path).json(body).await.assert_unprocessable();
+        app.delete(&path)
+            .json(body)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(fields);
         app.get(&path).await.assert_inertia().equals("impact", impact);
     }
     app.delete(&other)
         .json(json!({"name":"Gate","impact":impact}))
         .await
-        .assert_unprocessable();
+        .assert_unprocessable()
+        .assert_invalid(&["impact"]);
     app.delete(&path)
         .json(json!({"name":"Porch","impact":impact}))
         .await
