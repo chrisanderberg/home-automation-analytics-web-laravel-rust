@@ -4,7 +4,7 @@
 
 Blocked by: 07, 12
 
-Status: claimed
+Status: resolved
 
 Base: feature/experiment-definitions 48519f03d1d38da235b24ccbfb90b3032e9c7085
 
@@ -54,3 +54,9 @@ User stories: 16, 30, 31, 33, 35, 37, 38
 - Standards and Spec reviews were clean before the refresh. Merged feature/experiment-definitions at 36e9f812f69542bb10fb0e4d06d6077814204fbe into 48e6df53b5599ed2e1c8533c3f0cd9cf1e7f16ce. Kept both adjacent test blocks in the only conflict, retaining all discovery cases and the populated marker-write retry.
 - Checked the automatic merges against both parents. Browser journeys still exercise definition and control deletion, existing lowercase name conflicts and renames to Clock or clock. Private discovery still verifies listener ownership before publishing the session and established connection ownership before sending credentials.
 - Verified a8737f17461e75dceeededc19558e3f5a208bfa3 with `TMPDIR=/var/tmp taskset -c 0-7 ./verify full` (298,590 ms, 47 Rust tests, frontend and browser checks, 174 tooling tests) and concurrent `TMPDIR=/var/tmp taskset -c 0-7 ./verify docker` (297,541 ms, 5 lifecycle, 7 deployment and 14 recovery tests). Both passed in a combined 298,594 ms span. Only this ticket changed afterward. Remains claimed for coordinator follow-up.
+
+### Resolution
+
+- Resolved the privacy, isolation, rename and timeout findings. Final Standards, Spec and CodeRabbit reviews reported no findings.
+- Independent full and Docker CI passed. Verified CI and review receipts before fast-forwarding feature/experiment-definitions to 3ab1e69b131c93d66e72464605fdd1d6299695e3. Destination review passed at that commit.
+- The integration guard retained the unregistered source checkout.
