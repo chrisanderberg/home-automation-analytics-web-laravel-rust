@@ -1,15 +1,20 @@
+from contextlib import closing
 import fcntl
 import shutil
+import sqlite3
 import subprocess
 import time
 
 import test_trial
+from application import build_artifact
 from test_review import ReviewFixture, ROOT
 
 
 class Integration(ReviewFixture):
     def prepare(self):
-        for name in ("ci", "integrate"):
+        (self.repo / "storage/app").mkdir(parents=True)
+        shutil.copy(ROOT / "storage/app/.gitignore", self.repo / "storage/app")
+        for name in ("ci", "integrate", "trial"):
             shutil.copy(ROOT / name, self.repo)
         for name in ("verify", "setup"):
             path = self.repo / name
@@ -37,10 +42,12 @@ fi
     def command(self):
         return ["./integrate", "--destination", self.destination, "--candidate", self.head, *self.scope]
 
-    def agent(self):
+    def agent(self, *, migrated=False):
         self.operator = self.repo
         self.git("worktree", "add", "-b", "agent", self.home / "agent", self.head)
         self.repo = self.home / "agent"
+        if migrated:
+            self.migrate()
         self.call("./integrate", "--register-agent")
         self.reviewed()
         self.call("./ci", "run", *self.ci)
@@ -56,9 +63,7 @@ fi
         (build / "artifact").touch()
         (build / "linked").symlink_to(self.operator, target_is_directory=True)
         (self.operator / ".git/info/exclude").write_text("/target/\n")
-        trial = test_trial.Trial()
-        self.addCleanup(trial.doCleanups)
-        trial.setUp()
+        trial = self.trial_fixture()
         with trial.start("evening") as (url, _):
             self.call(*self.command(), "--candidate", self.base, ok=False)
             self.assertTrue(build.exists())
@@ -81,21 +86,38 @@ fi
 
     def test_retirement_protects_running_dev(self):
         self.agent()
-        (self.operator / ".git/info/exclude").write_text("dev.lock\n")
         app = self.repo / "storage/app"
-        app.mkdir(parents=True)
         with (app / "dev.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             self.assertIn("active", self.call(*self.command()))
             self.assertTrue(app.exists())
 
-    def test_retirement_protects_retained_trial(self):
+    def trial_fixture(self):
+        trial = test_trial.Trial()
+        self.addCleanup(trial.doCleanups)
+        trial.setUp()
+        return trial
+
+    def stopped_trial(self):
         self.agent()
-        (self.operator / ".git/info/exclude").write_text("trials/\n")
-        trial = self.repo / "storage/app/trials/sunset"
-        trial.mkdir(parents=True)
-        self.assertIn("trial", self.call(*self.command()))
+        trial = self.trial_fixture()
+        with trial.start("evening") as (url, _):
+            self.assertIn("Sunset", trial.get(url)[0])
+        shutil.copytree(trial.root / "storage/app", self.repo / "storage/app", dirs_exist_ok=True)
+        return self.repo / "storage/app/trials/evening"
+
+    def test_retirement_protects_retained_trial(self):
+        trial = self.stopped_trial()
+        self.assertIn("retained trial", self.call(*self.command()))
         self.assertTrue(trial.exists())
+
+    def test_retirement_accepts_idle_lock_after_trial_retirement(self):
+        trial = self.stopped_trial()
+        self.call("./trial", "retire", "evening")
+        self.assertFalse(trial.exists())
+        self.assertTrue((trial.parent.parent / "trial-evening.lock").is_file())
+        self.assertIn("Retired", self.call(*self.command()))
+        self.assertFalse(self.repo.exists())
 
     def test_retirement_protects_unique_detached_history(self):
         self.agent()
@@ -192,6 +214,52 @@ fi
             entries.write(b"truncated entry")
         self.assertIn("malformed HEAD reflog", self.call(*self.command()))
         self.assertTrue(self.repo.exists())
+
+    def migrate(self):
+        subprocess.run(
+            [build_artifact()["executable"], "migrate"], cwd=self.repo,
+            env=dict(APP_ENV="testing", DB_CONNECTION="sqlite", OTEL_SDK_DISABLED="true",
+                     DATABASE_URL="sqlite://storage/app/database.sqlite?mode=rwc"),
+            check=True, capture_output=True, timeout=15,
+        )
+
+    def test_retirement_accepts_unchanged_database_after_migration_rerun(self):
+        self.agent(migrated=True)
+        self.migrate()
+        (self.repo / "storage/app/database.sqlite").touch()
+        self.assertIn("Retired", self.call(*self.command()))
+        self.assertFalse(self.repo.exists())
+
+    def test_retirement_preserves_changed_database(self):
+        self.agent(migrated=True)
+        database = self.repo / "storage/app/database.sqlite"
+        with closing(sqlite3.connect(database)) as connection:
+            connection.execute("CREATE TABLE unfinished (id INTEGER)")
+        self.assertIn("changed since registration", self.call(*self.command()))
+        self.assertTrue(database.exists())
+
+    def test_retirement_preserves_replaced_database_with_identical_contents(self):
+        self.agent(migrated=True)
+        database = self.repo / "storage/app/database.sqlite"
+        replacement = self.home / "replacement"
+        shutil.copyfile(database, replacement)
+        replacement.replace(database)
+        self.assertIn("changed since registration", self.call(*self.command()))
+        self.assertTrue(database.exists())
+
+    def test_retirement_keeps_worktree_with_held_trial_lock(self):
+        self.agent()
+        with (self.repo / "storage/app/trial-evening.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertIn("active", self.call(*self.command()))
+            self.assertTrue(self.repo.exists())
+
+    def test_retirement_protects_notes_in_apparent_trial_lock(self):
+        self.agent()
+        notes = self.repo / "storage/app/trial-evening.lock"
+        notes.write_text("unfinished")
+        self.assertIn("unexpected process lock", self.call(*self.command()))
+        self.assertTrue(notes.exists())
 
     def test_target_name_as_base_stays_pinned_across_fast_forward(self):
         self.reviewed()

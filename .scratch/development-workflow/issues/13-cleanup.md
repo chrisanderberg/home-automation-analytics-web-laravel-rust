@@ -82,3 +82,23 @@ Independent CI and Spec passed on 6a97248. Standards flagged repeated
 private-ref examples. Extracted the common assertion while retaining each
 named test and its expected reason. ./verify full passed with 116 tooling
 tests. Fresh committed CI and reviews remain pending.
+
+Standards and Spec passed on 4ee8504. Independent CI passed. CodeRabbit
+identified two unnecessary skips. A stopped synthetic trial protected
+its checkout but the retained lock still prevented cleanup after the real
+trial retire command. The failing test now passes. Accept only empty,
+regular, correctly named locks held exclusively by the cleanup command
+and an empty trial directory. An active lock or retained trial still
+prevents retirement.
+
+The second red test repeated real migrations and touched an unchanged
+synthetic database. This replaces the earlier metadata-only check for
+the registered development database. Store only a digest in addition to
+device and inode in the local marker. Preserve changed content and
+replacement databases, including byte-identical replacements. Inode
+alone would lose in-place edits. Keep the previous timestamp checks
+for local configuration. No raw data goes into evidence.
+
+Corrected ./verify full passed with 122 tooling tests. Nine focused
+trial, development and database checks also passed after consolidating
+fixture setup. Fresh independent CI and reviews remain pending.

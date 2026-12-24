@@ -268,7 +268,10 @@ For disposable linked agent checkouts only, the coordinator runs
 `./integrate --register-agent` in the source after setup. Registration
 attests the checkout and its generated artifacts are disposable, including
 `target/`, `node_modules/`, `public/build/`, local setup files and synthetic
-development storage. Keep personal files outside these directories.
+development storage. The local Git marker stores a digest of the registered
+synthetic database. A migration rerun that leaves identical contents on the
+same inode permits retirement. Changed contents or a replacement preserve
+the checkout. Keep personal files outside these directories.
 Never register an operator checkout. Registration follows neither a change
 of branch nor a move to another path.
 

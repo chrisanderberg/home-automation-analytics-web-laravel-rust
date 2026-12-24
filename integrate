@@ -26,7 +26,7 @@ def require_clean(root, commit):
         sys.exit(f"Changed or dirty checkout at {root}")
 
 
-def ownership(common):
+def ownership(common, *, registering=False):
     root = Path.cwd()
     admin = Path(git("rev-parse", "--absolute-git-dir")).resolve()
     if admin.parent != common / "worktrees" or not (root / ".git").is_file():
@@ -34,13 +34,25 @@ def ownership(common):
     branch = git("branch", "--show-current")
     if not branch or branch == "main":
         return None, None
+    marker = admin / "haa-agent"
+    if not registering and not marker.is_file():
+        return None, None
     identity = [str(root), branch, root.stat().st_ino]
     for name in (".env", ".cargo/setup.toml", "storage/app/database.sqlite"):
         path = root / name
         if path.exists():
             info = path.lstat()
-            identity.append([name, info.st_ino, info.st_ctime_ns])
-    return admin / "haa-agent", json.dumps(identity)
+            version = info.st_ctime_ns
+            if name == "storage/app/database.sqlite":
+                if any(parent.is_symlink() for parent in (path, path.parent, path.parent.parent)) or not path.is_file():
+                    raise ValueError("unexpected database path")
+                digest = hashlib.sha256()
+                with path.open("rb") as data:
+                    for block in iter(lambda: data.read(1024 * 1024), b""):
+                        digest.update(block)
+                version = digest.hexdigest()
+            identity.append([name, info.st_dev, info.st_ino, version])
+    return marker, json.dumps(identity)
 
 
 def nested_repository(root):
@@ -105,20 +117,23 @@ def retire(common, destination, candidate, receipt, locks):
 
     storage = root / "storage/app"
     trials = storage / "trials"
-    if trials.exists() and any(trials.iterdir()):
+    if trials.is_symlink() or (trials.exists() and any(trials.iterdir())):
         return "retained trial"
+    idle_locks = set()
     for path in [storage / "dev.lock", *storage.glob("trial-*.lock")]:
         if path.exists():
-            if not path.is_file() or path.is_symlink():
+            if (not path.is_file() or path.is_symlink() or path.stat().st_size
+                    or not re.fullmatch(r"(dev|trial-[a-z][a-z0-9-]{0,31})\.lock", path.name)):
                 return "unexpected process lock"
             stream = locks.enter_context(path.open("rb"))
             try:
                 fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                idle_locks.add(str(path.relative_to(root)))
             except BlockingIOError:
                 return "active development server or trial"
     ignored = git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
     artifacts = {"", "target/", "node_modules/", "public/build/", ".cargo/setup.toml", ".env",
-                 "storage/app/database.sqlite", "storage/app/dev.ports", "storage/app/dev.lock"}
+                 "storage/app/database.sqlite", "storage/app/dev.ports", "storage/app/trials/", *idle_locks}
     if set(ignored.split("\0")) - artifacts:
         return "unexpected ignored files"
     if any(entry and not entry.startswith("H ") for entry in git("ls-files", "-v", "-z").split("\0")):
@@ -145,7 +160,7 @@ def main():
     os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"
     common = common_directory(Path.cwd())
     if sys.argv[1:] == ["--register-agent"]:
-        marker, identity = ownership(common)
+        marker, identity = ownership(common, registering=True)
         if not marker:
             sys.exit("Expected a linked agent branch")
         with marker.open("x") as stream:
