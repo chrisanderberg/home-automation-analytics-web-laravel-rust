@@ -2,6 +2,7 @@
 """Run local checks from the worktree root."""
 import argparse
 import fcntl
+from functools import partial
 import os
 from pathlib import Path
 import re
@@ -15,7 +16,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent
 
 
-def run(command, require_tests=False, browser_url=None):
+def run_command(checkout, command, require_tests=False, browser_url=None):
     name = shlex.join(command)
     print(f"Running {name}", flush=True)
     env = os.environ.copy()
@@ -27,7 +28,7 @@ def run(command, require_tests=False, browser_url=None):
         env["CARGO_BUILD_BUILD_DIR"] = str(ROOT / "target")
     try:
         result = subprocess.run(
-            command, cwd=ROOT, text=True, env=env,
+            command, cwd=ROOT, text=True, env=env, pass_fds=(checkout,),
             stdout=subprocess.PIPE if require_tests else None,
         )
     except OSError as error:
@@ -89,6 +90,7 @@ def main():
         fcntl.flock(checkout, fcntl.LOCK_SH | fcntl.LOCK_NB)
     except BlockingIOError:
         sys.exit("Worktree retirement in progress.")
+    run = partial(run_command, checkout)
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
     focused = modes.add_parser("focused")

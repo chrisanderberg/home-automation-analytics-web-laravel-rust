@@ -118,3 +118,16 @@ after process locks and clean checks immediately before removal.
 
 ./verify full passed with 124 tooling tests. Fresh independent CI,
 including Docker because setup and verify changed, and reviews remain pending.
+
+Independent full and Docker CI passed on 88dad2a. CodeRabbit reported
+that verification and build children can outlive their launchers. Red
+tests terminated only the verify, setup and dev parents. Their synthetic
+Cargo children remained alive but an exclusive checkout lock succeeded.
+The launchers now pass the directory descriptor to child commands so
+their shared lock survives parent termination. Setup includes installation,
+key generation, migrations and smoke serving. Dev and trial include build
+and runtime children. Trial preserves its separate trial lock. Five focused
+tests passed, including npm installation and a killed trial launcher.
+
+./verify full passed with 129 tooling tests. Fresh independent full and
+Docker CI and reviews remain pending.

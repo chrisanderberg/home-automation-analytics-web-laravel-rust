@@ -67,7 +67,7 @@ def request_stop(*_):
     stopping = True
 
 
-def serve(app, leases):
+def serve(app, leases, checkout):
     host, cookie = loopback_identity(Path.cwd())
     os.environ.update(SESSION_COOKIE=cookie, SESSION_DOMAIN="",
                       SESSION_DRIVER="database", QUEUE_CONNECTION="database",
@@ -83,7 +83,7 @@ def serve(app, leases):
         ports = [0, 0]
     web, vite = (port(host, number, leases) for number in ports)
     for attempt in range(3):
-        collision = run_servers(app, host, web, vite, saved)
+        collision = run_servers(app, host, web, vite, saved, checkout)
         if stopping:
             return
         if attempt == 2:
@@ -95,7 +95,7 @@ def serve(app, leases):
     sys.exit("Port collision on three consecutive startup attempts.")
 
 
-def run_servers(app, host, web, vite, saved):
+def run_servers(app, host, web, vite, saved, checkout):
     url = f"http://{host}:{web}"
     os.environ.update(APP_URL=url, APP_DEBUG="true")
     children = []
@@ -110,7 +110,7 @@ def run_servers(app, host, web, vite, saved):
             if stopping:
                 return
             children.append(subprocess.Popen(
-                command, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                command, start_new_session=True, pass_fds=(checkout,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             ))
         deadline = time.monotonic() + 30
         announced = False
@@ -173,9 +173,9 @@ if __name__ == "__main__":
     except BlockingIOError:
         sys.exit("Development is already running in this checkout.")
     setup = runpy.run_path("setup")
-    app = setup["build_app"]()
+    app = setup["build_app"](checkout)
     setup["configure_checkout"]()
     for signum in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
         signal.signal(signum, request_stop)
     with ExitStack() as leases:
-        serve(app, leases)
+        serve(app, leases, checkout)

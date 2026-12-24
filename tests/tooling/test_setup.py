@@ -1,3 +1,4 @@
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -54,6 +56,58 @@ class Setup(unittest.TestCase):
             env=dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}"),
             timeout=45,
         )
+
+    def assert_orphan_keeps_checkout(self, launcher, *args, tool="cargo", signum=signal.SIGTERM):
+        shutil.copy(ROOT / launcher, self.root)
+        self.command(tool, """
+if test "$1" = --version; then
+    case "$0" in */npm) echo 11.0.0 ;; *) echo cargo 1.99.0 ;; esac
+    exit 0
+fi
+touch started
+exec sleep 15
+""")
+        env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}")
+        process = subprocess.Popen([f"./{launcher}", *args], cwd=self.root, env=env,
+                                   start_new_session=True, stdout=subprocess.DEVNULL)
+        directory = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            deadline = time.monotonic() + 10
+            while not (self.root / "started").exists():
+                self.assertIsNone(process.poll())
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.01)
+            process.send_signal(signum)
+            self.assertEqual(process.wait(timeout=5), -signum)
+            with self.assertRaises(BlockingIOError):
+                fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            os.close(directory)
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait(timeout=5)
+
+    def test_verify_child_keeps_checkout_after_launcher_termination(self):
+        self.assert_orphan_keeps_checkout("verify", "fast", "rust")
+
+    def test_setup_build_keeps_checkout_after_launcher_termination(self):
+        self.command("npm", "echo 11.0.0")
+        self.assert_orphan_keeps_checkout("setup")
+
+    def test_dev_build_keeps_checkout_after_launcher_termination(self):
+        (self.root / ".env").touch()
+        (self.root / "storage/app").mkdir(parents=True)
+        (self.root / "storage/app/database.sqlite").touch()
+        self.assert_orphan_keeps_checkout("dev")
+
+    def test_setup_install_keeps_checkout_after_launcher_termination(self):
+        self.assert_orphan_keeps_checkout("setup", tool="npm")
+
+    def test_trial_build_keeps_checkout_after_launcher_is_killed(self):
+        (self.root / "public/build").mkdir(parents=True)
+        self.assert_orphan_keeps_checkout("trial", "start", "evening", signum=signal.SIGKILL)
 
     def test_termination_while_starting_disposable_servers(self):
         self.built_checkout()
