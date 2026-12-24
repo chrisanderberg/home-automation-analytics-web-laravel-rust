@@ -745,26 +745,56 @@ async fn deleting_definitions_retires_ids_and_leaves_defaults_missing(app: Appli
 }
 
 #[laravel::test]
-async fn deleting_definitions_requires_confirmation_for_the_current_owned_revision(app: Application) {
+async fn deleting_definitions_rejects_entries_owned_by_another_control(app: Application) {
     let path = create_control(&app, "Gate").await;
     let other = create_control(&app, "Porch").await;
+    app.post(format!("{path}/models"))
+        .json(json!({"name":"Timer"}))
+        .await
+        .assert_redirect();
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    for group in ["models", "conditions", "variants"] {
+        let entry = page.prop(&format!("{group}.0")).unwrap();
+        app.delete(format!("{other}/{group}/{}", entry["id"].as_str().unwrap()))
+            .json(json!({"confirmed":true,"id":entry["id"],"revision":entry["revision"]}))
+            .await
+            .assert_not_found();
+        app.get(&path)
+            .await
+            .assert_inertia()
+            .equals(group, page.prop(group).unwrap());
+    }
+}
+
+#[laravel::test]
+async fn deleting_definitions_requires_confirmation_for_the_current_revision(app: Application) {
+    let path = create_control(&app, "Gate").await;
     let detail = app.get(&path).await;
     let page = detail.assert_inertia();
     let id = page.prop("conditions.0.id").unwrap().as_str().unwrap();
     let url = format!("{path}/conditions/{id}");
     let confirmation = json!({"confirmed":true,"id":id,"revision":1});
-    app.delete(format!("{other}/conditions/{id}"))
-        .json(&confirmation)
-        .await
-        .assert_not_found();
-    for invalid in [
-        json!({"id":id,"revision":1}),
-        json!({"confirmed":false,"id":id,"revision":1}),
-        json!({"confirmed":true,"id":page.prop("variants.0.id"),"revision":1}),
-        json!({"confirmed":true,"id":id}),
+    for (invalid, field) in [
+        (json!({"id":id,"revision":1}), "confirmed"),
+        (json!({"confirmed":false,"id":id,"revision":1}), "confirmed"),
+        (
+            json!({"confirmed":true,"id":page.prop("variants.0.id"),"revision":1}),
+            "confirmed",
+        ),
+        (json!({"confirmed":true,"revision":1}), "id"),
+        (json!({"confirmed":true,"id":id}), "revision"),
     ] {
-        app.delete(&url).json(invalid).await.assert_unprocessable();
+        app.delete(&url)
+            .json(invalid)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&[field]);
     }
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("conditions", page.prop("conditions").unwrap());
     app.put(&url)
         .json(json!({"name":"Weekday","revision":1}))
         .await

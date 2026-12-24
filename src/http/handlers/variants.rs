@@ -75,7 +75,7 @@ pub async fn destroy(
         control.id,
         "variant_id",
         entry.id,
-        input.confirmed && input.id == entry.id.to_string(),
+        input.confirms(entry.id),
         target.delete(),
     )
     .await?;

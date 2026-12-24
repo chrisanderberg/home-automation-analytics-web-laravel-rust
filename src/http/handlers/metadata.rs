@@ -1,5 +1,5 @@
 use crate::models::Control;
-use laravel::validation::invalid;
+use laravel::{str::Uuid, validation::invalid};
 
 pub(super) fn prepare_name(name: &mut String) -> laravel::Result<String> {
     *name = Control::display_name(name);
@@ -12,7 +12,13 @@ pub(super) fn prepare_name(name: &mut String) -> laravel::Result<String> {
 #[laravel::input]
 #[validate(anyone)]
 pub struct DeleteDefinition {
-    pub confirmed: bool,
-    pub id: String,
+    confirmed: bool,
+    id: String,
     pub revision: i64,
+}
+
+impl DeleteDefinition {
+    pub(super) fn confirms(&self, id: Uuid) -> bool {
+        self.confirmed && self.id == id.to_string()
+    }
 }

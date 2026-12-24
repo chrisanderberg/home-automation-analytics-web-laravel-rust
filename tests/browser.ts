@@ -230,16 +230,21 @@ async function deleteDefinition(page: Page, hasTouch: boolean) {
     assert(await remove.evaluate((element) => document.activeElement === element));
     await page.reload();
     await remove.click();
-    step = 'require fresh confirmation after rename';
+    step = 'require fresh confirmation after rename and archive';
     const other = await isolatedPage(page.context().browser()!, new URL(page.url()), page.viewportSize(), hasTouch);
     await other.page.goto(page.url());
     await other.page.getByRole('button', { name: 'Edit condition Rainy' }).click();
     await other.page.getByLabel('Name', { exact: true }).fill('Wet');
     await other.page.getByRole('button', { name: 'Save condition' }).click();
     await other.page.getByText('Wet', { exact: true }).waitFor();
+    await other.page.getByRole('button', { name: 'Archive condition Wet' }).click();
+    await other.page.getByRole('checkbox', { name: 'Show archived conditions (1)' }).waitFor();
     await other.close();
+    step = 'show stale deletion rejection with archived conditions hidden';
     await button('Confirm deletion').click();
     await page.getByRole('alert').filter({ hasText: 'confirm deletion again' }).waitFor();
+    assert(!(await page.getByRole('checkbox', { name: 'Show archived conditions (1)' }).isChecked()));
+    assert.equal(await page.getByRole('dialog').count(), 0);
     await button('Delete condition Wet').click();
     step = 'confirm deletion and reload';
     await page.getByRole('dialog', { name: 'Delete condition Wet?' }).waitFor();
@@ -249,6 +254,7 @@ async function deleteDefinition(page: Page, hasTouch: boolean) {
     await page.reload();
     await page.getByText('All', { exact: true }).waitFor();
     assert.equal(await page.getByText('Wet', { exact: true }).count(), 0);
+    assert.equal(await page.getByRole('checkbox', { name: /Show archived conditions/ }).count(), 0);
 }
 
 async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, copied: Map<string, string>) {

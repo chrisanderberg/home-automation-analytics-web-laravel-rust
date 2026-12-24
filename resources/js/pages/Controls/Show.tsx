@@ -155,7 +155,8 @@ function DefinitionRow({
     showArchived: boolean;
 }) {
     const { editing, editor } = useMetadataEditor({ kind, entry, url });
-    if (entry.archived && !showArchived && !editing) return null;
+    const { deleting, deletion } = useDefinitionDeletion({ entry, kind, url });
+    if (entry.archived && !showArchived && !editing && !deleting) return null;
 
     return (
         <li className="mt-3 border-t border-stone-200 pt-3">
@@ -166,7 +167,7 @@ function DefinitionRow({
             <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
             {entry.hasEvidence && <EvidenceNotice archived={entry.archived} />}
             <ArchiveButton url={url} kind={kind} name={entry.name} archived={entry.archived} />
-            <DeleteDefinition entry={entry} kind={kind} url={url} />
+            {deletion}
         </li>
     );
 }
@@ -180,14 +181,15 @@ function EvidenceNotice({ archived }: { archived: boolean }) {
     );
 }
 
-function DeleteDefinition({ entry, kind, url }: { entry: Definition; kind: string; url: string }) {
+function useDefinitionDeletion({ entry, kind, url }: { entry: Definition; kind: string; url: string }) {
+    const [confirming, setConfirming] = useState(false);
     const dialog = useRef<HTMLDialogElement>(null);
     const title = useId();
     const warning = useId();
     const form = useForm({ confirmed: true, id: entry.id, revision: entry.revision });
     const label = `Delete ${kind} ${entry.name}`;
     const error = form.errors.confirmed || form.errors.revision || form.errors.id;
-    return (
+    const deletion = (
         <>
             <button
                 type="button"
@@ -195,6 +197,7 @@ function DeleteDefinition({ entry, kind, url }: { entry: Definition; kind: strin
                 aria-label={label}
                 disabled={entry.hasEvidence || form.processing}
                 onClick={() => {
+                    setConfirming(true);
                     form.clearErrors();
                     form.setData('revision', entry.revision);
                     dialog.current?.showModal();
@@ -209,6 +212,7 @@ function DeleteDefinition({ entry, kind, url }: { entry: Definition; kind: strin
             )}
             <dialog
                 ref={dialog}
+                onClose={() => setConfirming(false)}
                 aria-labelledby={title}
                 aria-describedby={warning}
                 className="m-auto w-sm max-w-[90vw] rounded-2xl p-6 text-[#192f38] backdrop:bg-black/50"
@@ -246,4 +250,5 @@ function DeleteDefinition({ entry, kind, url }: { entry: Definition; kind: strin
             </dialog>
         </>
     );
+    return { deleting: confirming || form.processing || Boolean(error), deletion };
 }
