@@ -8,11 +8,28 @@ Status: claimed
 
 User stories: 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 27, 29
 
-- [ ] Allow distinct strategy settings, overlapping conditions and multiple evaluation standards. Give each entry a permanent identifier. Store metadata without automation logic.
-- [ ] Apply the same validation, privacy guidance and name matching as controls. Enforce uniqueness within control and type even under concurrent creation. Allow reuse across types and controls.
-- [ ] Update summaries and details with accurate counts and every missing active type. Ready requires at least one active entry of each type. Every active combination is available without registration. Do not imply that evidence is arriving.
-- [ ] Verify scope, concurrent conflicts and validation boundaries via HTTP. Exercise each creation flow, draft recovery and the transition to Ready after reload on desktop and mobile.
+- [x] Allow distinct strategy settings, overlapping conditions and multiple evaluation standards. Give each entry a permanent identifier. Store metadata without automation logic.
+- [x] Apply the same validation, privacy guidance and name matching as controls. Enforce uniqueness within control and type even under concurrent creation. Allow reuse across types and controls.
+- [x] Update summaries and details with accurate counts and every missing active type. Ready requires at least one active entry of each type. Every active combination is available without registration. Do not imply that evidence is arriving.
+- [x] Verify scope, concurrent conflicts and validation boundaries via HTTP. Exercise each creation flow, draft recovery and the transition to Ready after reload on desktop and mobile.
 
 ## Comments
 
 Claimed on t3/manage-experiment-definitions at feature/experiment-definitions base 07c3e7642958d046ec667c60b2046c3a56a77857. Approved boundaries are HTTP/Inertia/JSON including concurrent writes, desktop and mobile Chromium, trial and Docker with private synthetic fixtures.
+
+### Implementation and focused tests
+
+- Confirmed ticket 01 resolved and ran ./setup --parallel successfully. Consulted the installed Laravel for Rust 0.4.0 docs and the pinned Go 4ed72a8 model and condition tickets.
+- HTTP model creation first returned 404. Adding a strategy now persists its UUID and metadata, changes both views to Ready and allows a second strategy with different settings. Condition creation then failed with 404. The passing test reopens overlapping conditions and alternative standards alongside All and Default with distinct stable IDs.
+- Invalid definition metadata initially redirected. All types now pass the same blank, normalized 100/101 character and 2,000/2,001 character description checks as controls. Reuse works across types and controls. Initial name collisions incorrectly succeeded and independent production-mode clients both got redirects. Shared Unicode spacing and ICU folding, per-table unique control/name keys and a check inside the SQLite write transaction now yield one success and one field error for competing clients. No synthetic markers appeared in diagnostics.
+- The forward migration adds strategy models and extends existing definitions in place. Only All and Default could exist in the earlier schema, so their keys initialize existing rows. All current entries are active. Archiving belongs to a later ticket. Counts determine missing types and readiness without any combination records. A disposable fixture with both defaults removed confirms both missing types via the summary and detail HTTP responses.
+- Chromium first failed to find the condition form. The shared metadata form now retains invalid drafts and gives privacy guidance. Both 1280×800 and 375×812 passed all three creation flows, incomplete and ready states, summary counts and reload. The detail page distinguishes configuration from incoming evidence.
+- The Docker recovery suite initially accepted a backup without the strategy models table and rejected the older migration fixture. Recovery now checks the new table when its migration is present. The older fixture removes that migration and table together. Both tests passed in final verification.
+
+### Verification and handoff
+
+- Applied the forward migration to the isolated checkout after setup. Merging feature/experiment-definitions into this branch reported already up to date at 07c3e7642958d046ec667c60b2046c3a56a77857.
+- Verified implementation 20e0ebb5d304c08e8c3faa362f31a7938220d0ae. Only this tracker entry changed afterward.
+- ./verify full passed in 183.651 seconds including formatting, Clippy, 10 Rust tests, frontend type and lint checks, build, desktop and mobile Chromium and 155 tooling tests including trials.
+- ./verify docker passed in 236.523 seconds including five lifecycle, six deployment and eleven recovery tests. Combined measured verification elapsed time was 420,195 ms.
+- Status remains claimed pending coordinator CI and independent reviews. No review submission, integration, push or deployment.
