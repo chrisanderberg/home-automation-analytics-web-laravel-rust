@@ -211,6 +211,24 @@ async fn openapi_lookup_constraints(app: Application) {
         lookup(&app, &doc, path, body.clone(), 404).await;
         body["extra"] = json!(true);
         lookup(&app, &doc, path, body, 400).await;
+        let duplicates = if path == DEFINITION {
+            vec![
+                format!(r#"{{"control_id":"{id}","kind":"condition","name":"All","name":"All"}}"#),
+                format!(r#"{{"control_id":"{id}","kind":"condition","kind":"condition","name":"All"}}"#),
+                format!(r#"{{"control_id":"{id}","control_id":"{id}","kind":"condition","name":"All"}}"#),
+            ]
+        } else {
+            vec![r#"{"name":"Porch","name":"Porch"}"#.to_owned()]
+        };
+        for duplicate in duplicates {
+            let response = app
+                .post(path)
+                .token(token())
+                .header("content-type", "application/json")
+                .body(duplicate)
+                .await;
+            check(&doc, path, 400, response);
+        }
         let malformed = app
             .post(path)
             .token(token())
