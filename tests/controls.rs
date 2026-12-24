@@ -46,11 +46,11 @@ async fn a_second_browser_can_reopen_the_same_incomplete_experiment(app: Applica
         .assert_inertia()
         .equals(
             "conditions",
-            json!([{"id": condition, "name": "All", "revision": 1, "archived": false}]),
+            json!([{"id": condition, "name": "All", "revision": 1, "archived": false, "hasEvidence": false}]),
         )
         .equals(
             "variants",
-            json!([{"id": variant, "name": "Default", "revision": 1, "archived": false}]),
+            json!([{"id": variant, "name": "Default", "revision": 1, "archived": false, "hasEvidence": false}]),
         );
     app.get("/controls/missing").await.assert_not_found();
 }
@@ -218,7 +218,7 @@ async fn definition_metadata_limits_and_names_are_scoped_by_control_and_type(app
             assert!(entry["id"].is_string());
             assert_eq!(
                 entry,
-                &json!({"id": entry["id"], "name": format!("{prefix} X"), "description": description, "revision": 1, "archived": false})
+                &json!({"id": entry["id"], "name": format!("{prefix} X"), "description": description, "revision": 1, "archived": false, "hasEvidence": false})
             );
         }
     }
@@ -537,4 +537,88 @@ async fn archived_metadata_edits_reject_stale_drafts_without_reactivating_entrie
         .equals("conditions.0.id", id)
         .equals("conditions.0.name", "Revised")
         .equals("conditions.0.archived", true);
+}
+
+#[laravel::test]
+async fn evidence_protects_only_the_combination_and_its_control(app: Application) {
+    let path = create_control(&app, "Gate").await;
+    let other = create_control(&app, "Porch").await;
+    for (group, name) in [
+        ("models", "Dusk"),
+        ("models", "Timer"),
+        ("conditions", "Weekend"),
+        ("variants", "Strict"),
+    ] {
+        app.post(format!("{path}/{group}"))
+            .json(json!({"name":name}))
+            .await
+            .assert_redirect();
+    }
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    page.equals("control.hasEvidence", false)
+        .equals("models.0.hasEvidence", false)
+        .equals("conditions.0.hasEvidence", false)
+        .equals("variants.0.hasEvidence", false);
+    let id = |key: &str| page.prop(key).unwrap().as_str().unwrap();
+    let control = id("control.id");
+    let model = id("models.0.id");
+    let condition = id("conditions.0.id");
+    let variant = id("variants.0.id");
+    for (acceptable, unacceptable, to_acceptable, to_unacceptable) in
+        [(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1), (0, 0, 0, 0)]
+    {
+        laravel::db::query!("INSERT OR REPLACE INTO combination_totals
+            (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable)
+            VALUES ({control}, {model}, {condition}, {variant}, {acceptable}, {unacceptable}, {to_acceptable}, {to_unacceptable})")
+            .statement().await.unwrap();
+        if acceptable == 1 {
+            for target in [
+                path.clone(),
+                format!("{path}/models/{model}"),
+                format!("{path}/conditions/{condition}"),
+                format!("{path}/variants/{variant}"),
+            ] {
+                app.put(format!("{target}/archive")).await.assert_redirect();
+                app.put(&target)
+                    .json(json!({"name":"Corrected","revision":1}))
+                    .await
+                    .assert_redirect();
+            }
+            app.get(&path)
+                .await
+                .assert_inertia()
+                .equals("status", "Archived")
+                .equals("models.0.archived", true)
+                .equals("conditions.0.archived", true)
+                .equals("variants.0.archived", true);
+        }
+        let protected = (acceptable, unacceptable, to_acceptable, to_unacceptable) != (0, 0, 0, 0);
+        app.get("/")
+            .await
+            .assert_inertia()
+            .equals("controls.0.hasEvidence", protected)
+            .equals("controls.1.hasEvidence", false);
+        app.get(&other)
+            .await
+            .assert_inertia()
+            .equals("control.hasEvidence", false);
+        let detail = app.get(&path).await;
+        let current = detail.assert_inertia();
+        current.equals("control.hasEvidence", protected);
+        for group in ["models", "conditions", "variants"] {
+            current
+                .equals(&format!("{group}.0.hasEvidence"), protected)
+                .equals(&format!("{group}.1.hasEvidence"), false);
+        }
+    }
+    app.put(format!("{path}/models/{model}"))
+        .json(json!({"name":"New strategy","revision":2}))
+        .await
+        .assert_redirect_to(&path);
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("models.0.name", "New strategy")
+        .equals("models.0.hasEvidence", false);
 }

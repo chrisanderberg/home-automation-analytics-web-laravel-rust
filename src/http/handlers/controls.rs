@@ -3,8 +3,11 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::validation::invalid;
+use serde::Serialize;
 use serde_json::json;
+use std::collections::HashSet;
 
 use super::metadata;
 use crate::actions::definitions;
@@ -19,6 +22,13 @@ pub async fn index() -> laravel::Result<Page> {
         .order_by(Control::name.asc())
         .get()
         .await?;
+    let mut protected = HashSet::<Uuid>::new();
+    for row in db::query!("SELECT DISTINCT control_id FROM combination_totals WHERE has_evidence")
+        .select()
+        .await?
+    {
+        protected.insert(row.try_get("control_id")?);
+    }
     let controls: Vec<_> = controls
         .iter()
         .map(|control| {
@@ -28,7 +38,7 @@ pub async fn index() -> laravel::Result<Page> {
             let (status, missing) = readiness(control.archived, models, conditions, variants);
             json!({
                 "id": control.id, "name": control.name, "status": status, "missing": missing,
-                "models": models, "conditions": conditions, "variants": variants
+                "hasEvidence": protected.contains(&control.id), "models": models, "conditions": conditions, "variants": variants
             })
         })
         .collect();
@@ -74,6 +84,14 @@ pub async fn store(Valid(mut input): Valid<NewControl>) -> laravel::Result<Redir
     Ok(redirect!(show, &control))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Managed<T> {
+    #[serde(flatten)]
+    entry: T,
+    has_evidence: bool,
+}
+
 pub async fn show(control: Control) -> laravel::Result<Page> {
     head::merge(Head::new().exact_title("Control · Home Automation Analytics"));
     let models = control.models().order_by(StrategyModel::name.asc()).get().await?;
@@ -85,6 +103,46 @@ pub async fn show(control: Control) -> laravel::Result<Page> {
         conditions.iter().filter(|entry| !entry.archived).count() as u64,
         variants.iter().filter(|entry| !entry.archived).count() as u64,
     );
+    let id = control.id;
+    let mut protected_models = HashSet::<Uuid>::new();
+    let mut protected_conditions = HashSet::<Uuid>::new();
+    let mut protected_variants = HashSet::<Uuid>::new();
+    for row in db::query!(
+        "SELECT model_id, condition_id, variant_id FROM combination_totals
+                           WHERE control_id = {id} AND has_evidence"
+    )
+    .select()
+    .await?
+    {
+        protected_models.insert(row.try_get("model_id")?);
+        protected_conditions.insert(row.try_get("condition_id")?);
+        protected_variants.insert(row.try_get("variant_id")?);
+    }
+    let control = Managed {
+        entry: control,
+        has_evidence: !protected_models.is_empty(),
+    };
+    let models: Vec<_> = models
+        .iter()
+        .map(|entry| Managed {
+            entry,
+            has_evidence: protected_models.contains(&entry.id),
+        })
+        .collect();
+    let conditions: Vec<_> = conditions
+        .iter()
+        .map(|entry| Managed {
+            entry,
+            has_evidence: protected_conditions.contains(&entry.id),
+        })
+        .collect();
+    let variants: Vec<_> = variants
+        .iter()
+        .map(|entry| Managed {
+            entry,
+            has_evidence: protected_variants.contains(&entry.id),
+        })
+        .collect();
     Ok(inertia::render(
         "Controls/Show",
         props! { control, models, conditions, variants, status, missing },
