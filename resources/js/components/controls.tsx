@@ -1,10 +1,9 @@
 import { useForm } from '@inertiajs/react';
 import { useId, useState } from 'react';
+import type { Entry } from '../types/controls';
 
 export const action =
     'inline-flex cursor-pointer rounded-xl bg-[#15695f] px-5 py-3 font-semibold text-white hover:bg-[#11564e] disabled:opacity-60';
-
-export type Entry = { id: string; name: string; description?: string | null; revision: number };
 
 type FormProps = { kind: string; url: string; close: () => void; entry?: Entry };
 

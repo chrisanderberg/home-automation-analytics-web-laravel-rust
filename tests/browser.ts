@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 
 let step = 'launch Chromium (run ./setup to install it)';
 
@@ -150,11 +150,10 @@ async function editMetadata(page: Page) {
 }
 
 async function conflictingEdits(page: Page) {
-    const other = await page.context().browser()!.newPage({ viewport: page.viewportSize(), serviceWorkers: 'block' });
-    other.setDefaultTimeout(5000);
-    const origin = new URL(page.url()).origin;
-    await other.route('**/*', (route) =>
-        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    const { page: other, close } = await isolatedPage(
+        page.context().browser()!,
+        new URL(page.url()),
+        page.viewportSize(),
     );
     await other.goto(page.url());
     await page.getByRole('button', { name: 'Edit model Dusk' }).click();
@@ -186,7 +185,24 @@ async function conflictingEdits(page: Page) {
     await page.getByText('Twilight', { exact: true }).waitFor();
     await other.reload();
     await other.getByText('My changes', { exact: true }).waitFor();
-    await other.close();
+    await close();
+}
+
+async function isolatedPage(browser: Browser, url: URL, viewport: { width: number; height: number } | null) {
+    const page = await browser.newPage({ viewport, serviceWorkers: 'block' });
+    page.setDefaultTimeout(5000);
+    let blocked = false;
+    await page.context().route('**/*', (route) => {
+        if (new URL(route.request().url()).origin === url.origin) return route.continue();
+        blocked = true;
+        return route.abort();
+    });
+    async function close() {
+        await page.close();
+        step = 'check for cross-origin requests';
+        assert(!blocked);
+    }
+    return { page, close };
 }
 
 async function run() {
@@ -201,19 +217,10 @@ async function run() {
             if (process.argv[3] && viewport.width !== Number(process.argv[3])) continue;
             console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
-            const page = await browser.newPage({ viewport, serviceWorkers: 'block' });
-            page.setDefaultTimeout(5000);
-            let blocked = false;
-            await page.route('**/*', (route) => {
-                if (new URL(route.request().url()).origin === url.origin) return route.continue();
-                blocked = true;
-                return route.abort();
-            });
+            const { page, close } = await isolatedPage(browser, url, viewport);
             await welcome(page, url);
             if (process.argv[3]) await controls(page, url);
-            step = 'check for cross-origin requests';
-            assert(!blocked);
-            await page.close();
+            await close();
         }
     } finally {
         await browser.close();

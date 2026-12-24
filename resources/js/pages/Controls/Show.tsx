@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
-import { action, EditMetadata, type Entry, MetadataForm, Missing } from '../../components/controls';
+import { action, EditMetadata, MetadataForm, Missing } from '../../components/controls';
+import type { Entry } from '../../types/controls';
 
 type Props = {
     control: Entry;
