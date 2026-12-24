@@ -22,6 +22,19 @@ def run_welcome(url, **env):
 
 
 class Browser(unittest.TestCase):
+    def test_unsupported_width(self):
+        with tempfile.NamedTemporaryFile() as database:
+            for scenario in ([], ["empty"]):
+                with self.subTest(scenario=scenario):
+                    result = subprocess.run(
+                        ["node", "tests/browser.ts", "http://127.0.0.1", "1024", database.name, *scenario],
+                        env=dict(PATH=os.environ["PATH"], PLAYWRIGHT_BROWSERS_PATH="0"),
+                        cwd=ROOT, text=True, capture_output=True, timeout=30,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("require a supported viewport width", result.stderr)
+                    self.assertNotIn("1024", result.stderr)
+
     def test_supplied_url_interruption_reaps_node(self):
         for signum in (signal.SIGTERM, signal.SIGHUP):
             with self.subTest(signum=signum), tempfile.TemporaryDirectory() as directory:

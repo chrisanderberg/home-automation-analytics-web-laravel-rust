@@ -70,3 +70,8 @@ Claimed on t3/experiment-discovery at feature/experiment-definitions base 2a79cc
 - On desktop and mobile, Chromium now waits for Save model and checks that Name is Timer before checking that the correction warning is absent.
 - Reproduced an interrupted first launch by leaving an empty trial directory. The launcher refused the requested scenario before the fix. Under the trial lock it now permits initialization of an empty directory. The focused launcher tests passed for retry, refusal to change an established scenario or lighting trial, refusal with an unmarked hidden file, and both Chromium sizes.
 - Confirmed feature tip 33db91a08188399f35ac6e584b982082a9ce8a02 was incorporated. `TMPDIR=/var/tmp taskset -c 0-7 ./verify full` passed in 208605 ms with 32 Rust tests, frontend checks and build, Chromium and 160 tooling tests. `./verify docker` passed in 281012 ms with 5 lifecycle, 7 deployment and 14 recovery tests. Parallel verification spanned 281012 ms. Ticket remains claimed.
+
+### CodeRabbit correction for unsupported browser widths
+
+- With a valid loopback URL and existing disposable file, the Node runner returned success for width 1024 on both controls and the empty trial. Both regression cases now pass. An empty viewport selection fails before Chromium launches with a fixed diagnostic. Omitted width still selects both sizes.
+- Confirmed feature tip 33db91a08188399f35ac6e584b982082a9ce8a02 was incorporated. `TMPDIR=/var/tmp taskset -c 0-7 ./verify full` passed in 211562 ms with 32 Rust tests, frontend checks and build, both Chromium sizes and 161 tooling tests. `./verify docker` passed in 294311 ms. Parallel verification spanned 294311 ms. Ticket remains claimed.

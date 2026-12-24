@@ -466,6 +466,13 @@ async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean) 
 
 async function run() {
     const [, , target, width, database, scenario] = process.argv;
+    const viewports = [
+        { viewport: { width: 1280, height: 800 }, hasTouch: false },
+        { viewport: { width: 375, height: 812 }, hasTouch: true },
+    ];
+    step = 'require a supported viewport width';
+    const selected = viewports.filter(({ viewport }) => width === undefined || viewport.width === Number(width));
+    assert(selected.length > 0);
     if (width && !scenario) {
         step = 'require an existing disposable SQLite file for controls';
         assert(database && lstatSync(database).isFile());
@@ -475,11 +482,7 @@ async function run() {
     try {
         step = 'parse target URL';
         const url = new URL(target);
-        for (const { viewport, hasTouch } of [
-            { viewport: { width: 1280, height: 800 }, hasTouch: false },
-            { viewport: { width: 375, height: 812 }, hasTouch: true },
-        ]) {
-            if (width && viewport.width !== Number(width)) continue;
+        for (const { viewport, hasTouch } of selected) {
             console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
             const { page, close } = await isolatedPage(browser, url, viewport, hasTouch);
