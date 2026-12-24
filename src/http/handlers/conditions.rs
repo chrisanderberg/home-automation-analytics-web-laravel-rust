@@ -72,7 +72,7 @@ pub async fn destroy(
         control.id,
         "condition_id",
         entry.id,
-        input.confirms(entry.id),
+        input.is_confirmed_for(entry.id),
         target.delete(),
     )
     .await?;

@@ -18,7 +18,7 @@ pub struct DeleteDefinition {
 }
 
 impl DeleteDefinition {
-    pub(super) fn confirms(&self, id: Uuid) -> bool {
+    pub(super) fn is_confirmed_for(&self, id: Uuid) -> bool {
         self.confirmed && self.id == id.to_string()
     }
 }
