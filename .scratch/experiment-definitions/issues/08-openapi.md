@@ -23,3 +23,8 @@ Claimed on t3/experiment-openapi-tests at feature/experiment-definitions base 48
 - Deliberately changed Entry.archived from boolean to string. `./verify focused rust openapi` failed on list, control lookup and experiment lookup HTTP 200 responses and on examples. Restoring boolean returned all eight checks to green.
 - The test-only JSON Schema validator has default features disabled. Local and hosted full verification already run the Rust tests with the lockfile. Only local checks ran here. No Go installation or operator credential is needed.
 - Merging feature/experiment-definitions reported already up to date at 48519f03d1d38da235b24ccbfb90b3032e9c7085. Verified ab94a7284c3df636c1656c679170068d481d7ac9 in parallel. `TMPDIR=/var/tmp taskset -c 8-11 ./verify full` passed in 428429 ms including 40 Rust tests, frontend checks and build, browser journeys and 162 tooling tests. `./verify docker` passed in 662508 ms with 5 lifecycle, 7 deployment and 14 recovery tests. Combined verification spanned 662561 ms. Ticket remains claimed pending coordinator checks and reviews.
+
+### CodeRabbit follow-up
+
+- Added raw JSON with repeated name on all three lookups and repeated kind or control_id on definition lookup. Otherwise valid Porch and All fixtures exercise HTTP 400 and the exact documented invalid_lookup response. Malformed JSON coverage remains intact.
+- A deliberate 200 expectation failed on the control lookup with actual 400. Restoring 400 passed all eight focused OpenAPI tests. The feature merge was already up to date at 48519f0. On 4083627 both checks passed with TMPDIR=/var/tmp and CPUs 8–11. Full took 308851 ms and Docker took 428772 ms in parallel, spanning 428776 ms. Remains claimed for coordinator follow-up.
