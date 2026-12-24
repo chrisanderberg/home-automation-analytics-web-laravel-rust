@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { action, MetadataForm, Missing } from '../../controls';
+import { action, MetadataForm, Missing } from '../../components/controls';
 import { useState } from 'react';
 
 type Summary = {

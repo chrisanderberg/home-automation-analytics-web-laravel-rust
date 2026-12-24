@@ -43,8 +43,7 @@ pub struct NewControl {
 }
 
 pub async fn store(Valid(mut input): Valid<NewControl>) -> laravel::Result<Redirect> {
-    input.name = super::metadata::display_name(&input.name)?;
-    let name_key = super::metadata::name_key(&input.name);
+    let name_key = super::metadata::prepare_name(&mut input.name)?;
     let control = db::transaction(async |_| {
         // SQLite takes the write lock before this check, including for concurrent creates.
         if Control::query()
