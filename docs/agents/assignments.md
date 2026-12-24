@@ -22,21 +22,24 @@ Keep their assessments independent. Follow the [review and integration
 gates](../../.scratch/development-workflow/spec.md#review-and-integration)
 before merging. Metrics confer no approval.
 
-## Escalate
+## Escalate from Low to Medium
 
-Stop after two unsuccessful fixes for the same problem. An expected red
-test in TDD does not count as a failed fix. Stop immediately for
+This handoff applies only to Low assignments. Stop after two unsuccessful
+fixes for the same problem. An expected red test in TDD does not count as
+a failed fix. Stop immediately for
 architecture or behavior questions, unexpected boundaries, contradictions
 with installed framework docs, or sensitive risks such as privacy, security,
-compatibility, data integrity or costs.
+compatibility, data integrity or costs. A Low reviewer who finds a
+behavioral or architectural problem hands off immediately too.
 
 Preserve the worktree and report to the coordinator. Hand over the ticket,
 branch, base, HEAD, uncommitted progress, failed approaches, focused test
 commands and outcomes, relevant decisions and open question. Use sanitized
 evidence. End the segment and release ownership. On either trigger the
 coordinator automatically starts a fresh Astra Medium agent with the handoff
-to resume in that checkout. Refer unresolved decisions and scope changes to
-the operator. Continue independent work.
+to resume in that checkout. Medium agents take unresolved blockers to the
+coordinator. Refer unresolved decisions and scope changes to the operator.
+Continue independent work.
 
 ## Measure each assignment
 

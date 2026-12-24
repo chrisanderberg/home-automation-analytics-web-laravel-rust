@@ -6,9 +6,9 @@ Blocked by: None
 
 Status: claimed
 
-- [ ] Provide actionable project instructions for Astra effort selection, escalation, handoffs, independent reviewers and concurrency limits.
-- [ ] Record and summarize per-assignment metrics from the specification through a local command, preserving missing values and privacy across linked checkouts.
-- [ ] Test synthetic recording, summaries and privacy. Document secure GitHub CLI setup using the system keyring.
+- [x] Provide actionable project instructions for Astra effort selection, escalation, handoffs, independent reviewers and concurrency limits.
+- [x] Record and summarize per-assignment metrics from the specification through a local command, preserving missing values and privacy across linked checkouts.
+- [x] Test synthetic recording, summaries and privacy. Document secure GitHub CLI setup using the system keyring.
 
 ## Comments
 
@@ -24,3 +24,7 @@ Status: claimed
   five synthetic tests including linked writers and cross-assignment totals.
   Full verification, independent reviews, CodeRabbit and integration pending.
   No authentication changes made.
+- Merged target `9e07372` while retaining starting commit `755e22c`.
+  Clarified automatic Low-to-Medium handoff for reviewers and implementers.
+  `./verify full` passed including desktop and mobile Chromium and 151 tooling
+  tests. Independent reviews, CodeRabbit, isolated CI and integration pending.
