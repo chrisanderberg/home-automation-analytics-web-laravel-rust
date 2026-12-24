@@ -16,6 +16,7 @@ pub struct NewCondition {
 pub async fn store(control: Control, Valid(mut input): Valid<NewCondition>) -> laravel::Result<Redirect> {
     let name_key = metadata::prepare_name(&mut input.name)?;
     definitions::create(
+        control.id,
         control.conditions().filter(Condition::name_key.eq(&name_key)).exists(),
         "A condition with this name already exists.",
         create!(Condition {

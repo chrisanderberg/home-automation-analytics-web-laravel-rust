@@ -1,8 +1,10 @@
+use crate::models::Control;
 use laravel::db::{self, col};
 use laravel::{str::Uuid, validation::invalid};
 use std::future::IntoFuture;
 
 pub async fn create<T>(
+    control_id: Uuid,
     name_taken: impl IntoFuture<Output = laravel::Result<bool>>,
     conflict: &'static str,
     insert: impl IntoFuture<Output = laravel::Result<T>>,
@@ -10,6 +12,7 @@ pub async fn create<T>(
     // laravel-rust-database 0.4.0 (src/db/transaction.rs) runs BEGIN IMMEDIATE on writable
     // SQLite before the callback, so competing creates serialize before the name check.
     db::transaction(async |_| {
+        Control::find_or_fail(control_id).await?;
         if name_taken.await? {
             invalid!(name => conflict);
         }

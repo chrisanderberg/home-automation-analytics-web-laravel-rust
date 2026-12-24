@@ -16,6 +16,7 @@ pub struct NewEvaluationVariant {
 pub async fn store(control: Control, Valid(mut input): Valid<NewEvaluationVariant>) -> laravel::Result<Redirect> {
     let name_key = metadata::prepare_name(&mut input.name)?;
     definitions::create(
+        control.id,
         control
             .variants()
             .filter(EvaluationVariant::name_key.eq(&name_key))

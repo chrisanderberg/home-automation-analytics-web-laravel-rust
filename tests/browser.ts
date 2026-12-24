@@ -321,12 +321,15 @@ async function retiredDrafts(page: Page, hasTouch: boolean) {
         ['condition', 'refresh', 'condition'],
         ['condition', 'save', 'control'],
         ['control', 'save', 'control'],
+        ['condition', 'add', 'control'],
     ]) {
         const scenario = `${kind} ${action} after removing ${removed}`;
         const target = kind === 'control' ? 'control' : 'condition All';
         step = `edit before concurrent deletion of ${scenario}`;
         await other.goto(page.url());
-        await button(page, kind === 'control' ? 'Edit control Gate' : 'Edit condition All').click();
+        const openForm =
+            action === 'add' ? 'Add condition' : kind === 'control' ? 'Edit control Gate' : 'Edit condition All';
+        await button(page, openForm).click();
         const name = page.getByLabel('Name', { exact: true });
         const description = page.getByLabel('Description (optional)');
         assert.equal(await name.getAttribute('aria-required'), 'true');
@@ -348,7 +351,7 @@ async function retiredDrafts(page: Page, hasTouch: boolean) {
         if (action === 'refresh') {
             await button(page, 'Archive control').click();
         } else {
-            const method = action === 'delete' ? 'DELETE' : 'PUT';
+            const method = action === 'delete' ? 'DELETE' : action === 'add' ? 'POST' : 'PUT';
             const response = page.waitForResponse((result) => result.request().method() === method);
             if (action === 'delete') {
                 await button(page, `Delete ${target}`).click();
@@ -375,7 +378,8 @@ async function retiredDrafts(page: Page, hasTouch: boolean) {
         assert.equal(await button(page, `Save ${kind}`).count(), 0);
         assert(!(await name.isEditable()));
         assert(!(await description.isEditable()));
-        const draft = kind === 'control' ? page : page.locator('li').filter({ hasText: 'Dismiss draft' });
+        const draft =
+            kind === 'control' || action === 'add' ? page : page.locator('li').filter({ hasText: 'Dismiss draft' });
         assert.equal(await draft.getByRole('button', { name: `Archive ${target}`, exact: true }).count(), 0);
         assert.equal(await draft.getByRole('button', { name: `Delete ${target}`, exact: true }).count(), 0);
         assert.equal(await button(page, 'Permanently delete control').count(), 0);

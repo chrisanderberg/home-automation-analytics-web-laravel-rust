@@ -16,6 +16,7 @@ pub struct NewModel {
 pub async fn store(control: Control, Valid(mut input): Valid<NewModel>) -> laravel::Result<Redirect> {
     let name_key = metadata::prepare_name(&mut input.name)?;
     definitions::create(
+        control.id,
         control.models().filter(StrategyModel::name_key.eq(&name_key)).exists(),
         "A model with this name already exists.",
         create!(StrategyModel {

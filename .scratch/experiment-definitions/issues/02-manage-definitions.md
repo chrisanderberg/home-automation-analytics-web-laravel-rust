@@ -80,3 +80,11 @@ Both independent reviews of d80d89adf9d0e72f2a85e05008c0207e1782b20d found that 
 A definition 404 now retires the row and reloads the current control through Inertia. The page keeps open drafts by identifier. A second 404 retires the parent and disables its actions. On both viewports, archive, save and confirmed delete now preserve the retired model draft and an open condition draft. Before navigation, dismissal leaves zero models, Incomplete, Missing a model, corrected deletion counts and a cleared confirmation requiring fresh review. Same-name replacements remain separate and unchanged.
 
 Rebuilt production assets passed the focused browser journey. With TMPDIR=/var/tmp and CPUs 0–7, ./verify full passed 48 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests. ./verify docker passed 6 lifecycle, 7 deployment and 14 recovery tests.
+
+### Assembled feature correction for adding to a deleted control
+
+Standards identified a gap between route binding and taking the SQLite writer lock on 2d44e444a482f7973b2a60a121727281ca585993. A new HTTP regression uses a disposable migrated SQLite file outside the test rollback transaction. A writer waits for the request on another connection to read the control, then deletes it and creates a same-name replacement before releasing the lock. The first run returned 500 on a foreign key violation instead of 404.
+
+All three stores now pass the bound identifier to the shared creation action. Inside the transaction, Control::find_or_fail checks that identifier before the name query or insert. The regression passed for models, conditions and evaluation variants. Repeating the request with the retired identifier also returned 404 and independent reads showed the replacement remained empty.
+
+The two-session Chromium journey now submits an open Add condition draft after another session deletes and replaces the control. At 1280×800 and 375×812 the POST returned 404, both fields remained readable and read-only until dismissal, and the replacement stayed unchanged. With TMPDIR=/var/tmp and CPUs 0–7, ./verify full passed 49 Rust tests, frontend checks and production build, both Chromium sizes and 174 tooling tests. Production assets were rebuilt after tooling. ./verify docker passed 6 lifecycle, 7 deployment and 14 recovery tests.
