@@ -55,3 +55,14 @@ regressions and eligible cleanup passed.
 
 Corrected ./verify full passed with 111 tooling tests. Fresh committed
 CI and reviews remain pending.
+
+Independent CI passed on 6326d86. Both reviews reproduced a private
+SAVE_HEAD outside the previous checks. The new regression failed before
+limiting worktree administrative entries to expected files, an empty refs
+directory and the HEAD reflog. Unknown entries, symlinks and FETCH_HEAD
+preserve the checkout. A separate red test exposed a custom ref named
+COMMIT_EDITMSG, so check its reachability alongside ORIG_HEAD when Git
+recognizes a revision. All three focused examples passed.
+
+Corrected ./verify full passed with 114 tooling tests. Fresh committed
+CI and reviews remain pending.

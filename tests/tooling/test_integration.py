@@ -164,6 +164,26 @@ fi
         self.assertIn("unique", self.call(*self.command()))
         self.assertEqual(self.git("rev-parse", "ORIG_HEAD"), unique)
 
+    def test_retirement_preserves_custom_root_reference(self):
+        self.agent()
+        unique = self.git("commit-tree", "HEAD^{tree}", "-m", "unfinished")
+        self.git("update-ref", "SAVE_HEAD", unique)
+        self.assertIn("metadata", self.call(*self.command()))
+        self.assertEqual(self.git("rev-parse", "SAVE_HEAD"), unique)
+
+    def test_retirement_preserves_fetch_head(self):
+        self.agent()
+        self.git("fetch", self.operator, "candidate")
+        self.assertIn("metadata", self.call(*self.command()))
+        self.assertEqual(self.git("rev-parse", "FETCH_HEAD"), self.head)
+
+    def test_retirement_preserves_root_ref_disguised_as_commit_message(self):
+        self.agent()
+        unique = self.git("commit-tree", "HEAD^{tree}", "-m", "unfinished")
+        self.git("update-ref", "COMMIT_EDITMSG", unique)
+        self.assertIn("unique", self.call(*self.command()))
+        self.assertEqual(self.git("rev-parse", "COMMIT_EDITMSG"), unique)
+
     def test_target_name_as_base_stays_pinned_across_fast_forward(self):
         self.reviewed()
         self.call("./ci", "run", *self.ci)

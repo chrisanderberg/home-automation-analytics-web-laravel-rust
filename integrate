@@ -72,11 +72,18 @@ def retire(common, destination, candidate, receipt, locks):
         for field in worktrees if field.startswith("worktree ")
     ):
         return "nested checkout or repository"
-    if any((marker.parent / name).exists() for name in (
-        "MERGE_HEAD", "REVERT_HEAD", "CHERRY_PICK_HEAD", "BISECT_START", "rebase-apply",
-        "rebase-merge", "sequencer", "index.lock", "locked"
-    )):
-        return "Git operation or worktree lock"
+    # Root refs like SAVE_HEAD are invisible to ordinary for-each-ref.
+    known = {"HEAD", "ORIG_HEAD", "index", "gitdir", "commondir", "COMMIT_EDITMSG",
+             "logs", "refs", marker.name}
+    for entry in marker.parent.iterdir():
+        if entry.name not in known or entry.is_symlink():
+            return "unknown Git metadata, operation or worktree lock"
+        if entry.name in {"logs", "refs"}:
+            if any(item.name != "HEAD" or entry.name != "logs" or not item.is_file()
+                   or item.is_symlink() for item in entry.iterdir()):
+                return "private Git metadata"
+        elif not entry.is_file():
+            return "unexpected Git metadata"
 
     storage = root / "storage/app"
     trials = storage / "trials"
@@ -100,10 +107,11 @@ def retire(common, destination, candidate, receipt, locks):
         return "hidden index changes possible"
     if git("for-each-ref", "--count=1", "refs/worktree", "refs/bisect", "refs/rewritten"):
         return "private worktree references"
-    private_logs = marker.parent / "logs"
-    if private_logs.exists() and any(path.name != "HEAD" for path in private_logs.iterdir()):
-        return "private worktree reflogs"
-    history = git("reflog", "--format=%H", "HEAD") + "\n" + git("rev-parse", "--revs-only", "ORIG_HEAD")
+    history = git("reflog", "--format=%H", "HEAD")
+    for name in ("ORIG_HEAD", "COMMIT_EDITMSG"):
+        commit = git("rev-parse", "--revs-only", name)
+        if commit:
+            history += "\n" + commit
     if subprocess.check_output(["git", "rev-list", "-1", "--stdin", "--not", "--branches", "--tags",
                                 "--remotes"], input=history, text=True):
         return "unique commits in checkout history"
