@@ -8,3 +8,11 @@ pub(super) fn prepare_name(name: &mut String) -> laravel::Result<String> {
     }
     Ok(Control::matching_key(name))
 }
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct DeleteDefinition {
+    pub confirmed: bool,
+    pub id: String,
+    pub revision: i64,
+}

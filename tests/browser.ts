@@ -164,7 +164,11 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
         await manualCopy(page, hasTouch, copied.get('model Sunset')!, unavailable);
         await page.reload();
     }
-    step = 'protect a combination in the disposable experiment';
+    step = 'reject deletion when evidence arrives during confirmation';
+    const remove = page.getByRole('button', { name: 'Delete model Sunset' });
+    await remove.click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText(/permanently retire/).waitFor();
     const db = new DatabaseSync(process.argv[4]);
     try {
         db.prepare(`INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms)
@@ -177,6 +181,9 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
     } finally {
         db.close();
     }
+    await dialog.getByRole('button', { name: 'Confirm deletion' }).click();
+    await page.getByRole('alert').filter({ hasText: 'Evidence prevents deletion' }).waitFor();
+    assert(await remove.isDisabled());
     await page.reload();
     await page.getByText('Ready', { exact: true }).waitFor();
     assert.equal(await page.getByText(/Evidence prevents deletion/).count(), 4);
@@ -206,6 +213,42 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await edited.click();
     await archiveExperiment(page, detail, hasTouch, copied);
+    await deleteDefinition(page, hasTouch);
+}
+
+async function deleteDefinition(page: Page, hasTouch: boolean) {
+    step = 'cancel definition deletion';
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const remove = button('Delete condition Rainy');
+    await remove.click();
+    const dialog = page.getByRole('dialog', { name: 'Delete condition Rainy?' });
+    await dialog.waitFor();
+    assert(await button('Cancel').evaluate((element) => document.activeElement === element));
+    if (hasTouch) await button('Cancel').tap();
+    else await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert(await remove.evaluate((element) => document.activeElement === element));
+    await page.reload();
+    await remove.click();
+    step = 'require fresh confirmation after rename';
+    const other = await isolatedPage(page.context().browser()!, new URL(page.url()), page.viewportSize(), hasTouch);
+    await other.page.goto(page.url());
+    await other.page.getByRole('button', { name: 'Edit condition Rainy' }).click();
+    await other.page.getByLabel('Name', { exact: true }).fill('Wet');
+    await other.page.getByRole('button', { name: 'Save condition' }).click();
+    await other.page.getByText('Wet', { exact: true }).waitFor();
+    await other.close();
+    await button('Confirm deletion').click();
+    await page.getByRole('alert').filter({ hasText: 'confirm deletion again' }).waitFor();
+    await button('Delete condition Wet').click();
+    step = 'confirm deletion and reload';
+    await page.getByRole('dialog', { name: 'Delete condition Wet?' }).waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await button('Confirm deletion').click();
+    await button('Delete condition Wet').waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.getByText('All', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Wet', { exact: true }).count(), 0);
 }
 
 async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, copied: Map<string, string>) {

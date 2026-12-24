@@ -15,8 +15,11 @@ pub fn routes(route: &mut Router) {
 
     route.scope_bindings().group(|route| {
         route.put("/controls/{control}/models/{strategy_model}", models::update);
+        route.delete("/controls/{control}/models/{strategy_model}", models::destroy);
         route.put("/controls/{control}/conditions/{condition}", conditions::update);
+        route.delete("/controls/{control}/conditions/{condition}", conditions::destroy);
         route.put("/controls/{control}/variants/{evaluation_variant}", variants::update);
+        route.delete("/controls/{control}/variants/{evaluation_variant}", variants::destroy);
         route.put(
             "/controls/{control}/models/{strategy_model}/archive",
             archives::models::update,
