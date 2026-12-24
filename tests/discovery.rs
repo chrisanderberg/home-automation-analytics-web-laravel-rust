@@ -388,3 +388,59 @@ async fn discovery_follows_renames_without_crossing_scope(app: Application) {
             .assert_json_path("control.id", holder);
     }
 }
+
+#[laravel::test(app = configured)]
+async fn discovery_keeps_evidence_flags_and_totals_private(app: Application) {
+    let control = create_control(&app, "Lighting").await;
+    let path = format!("/controls/{control}");
+    app.post(format!("{path}/models"))
+        .json(json!({"name":"Timer"}))
+        .await
+        .assert_redirect();
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    let id = |key: &str| page.prop(key).unwrap().as_str().unwrap();
+    let model = id("models.0.id");
+    let condition = id("conditions.0.id");
+    let variant = id("variants.0.id");
+    laravel::db::query!(
+        "INSERT INTO combination_totals
+        (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable)
+        VALUES ({control}, {model}, {condition}, {variant}, 1500, 2500, 3, 4)"
+    )
+    .statement()
+    .await
+    .unwrap();
+
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("control.hasEvidence", true)
+        .equals("models.0.hasEvidence", true)
+        .equals("conditions.0.hasEvidence", true)
+        .equals("variants.0.hasEvidence", true);
+
+    for (kind, name, entry) in [
+        ("model", "Timer", model),
+        ("condition", "All", condition),
+        ("evaluation_variant", "Default", variant),
+    ] {
+        app.post(DEFINITION)
+            .token(token())
+            .json(json!({"control_id":control,"kind":kind,"name":name}))
+            .await
+            .assert_ok()
+            .assert_exact_json(json!({"id":entry,"name":name,"archived":false,"control_archived":false}));
+    }
+    app.post(EXPERIMENT)
+        .token(token())
+        .json(json!({"name":"Lighting"}))
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({
+            "control":{"id":control,"name":"Lighting","archived":false},
+            "models":[{"id":model,"name":"Timer","archived":false}],
+            "conditions":[{"id":condition,"name":"All","archived":false}],
+            "variants":[{"id":variant,"name":"Default","archived":false}]
+        }));
+}
