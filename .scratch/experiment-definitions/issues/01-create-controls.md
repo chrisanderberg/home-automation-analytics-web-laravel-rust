@@ -34,3 +34,9 @@ Approved seams include HTTP/Inertia for persisted state, validation and concurre
 - Both focused Docker recovery regressions passed. ./verify docker passed all 5 lifecycle, 6 deployment and 10 recovery tests, including the uncached build, comparison journey, replacement and restore.
 - Merging feature/experiment-definitions into the candidate branch reported already up to date at the original base. Implementation commit 1bb8892e8c2a782e0c06d9653ddea4b460da89cb. Remaining changes are this tracker entry.
 - Claimed pending independent CI, Standards, Spec and applicable CodeRabbit review. Coordinator owns reviews, metrics and integration. No push or deployment.
+
+### Standards corrections
+
+- The second-session HTTP regression initially failed because the conditions prop included control_id. The detail page now receives only id and name for each condition and evaluation variant. The test checks both complete arrays on reload.
+- NewControl uses the Laravel 0.4.0 Control fill mapping. The handler normalizes the validated name before checking length, computes name_key on the server and spreads only declared input fields into create!. All four controls HTTP tests passed, including Unicode boundaries and concurrent duplicates.
+- Verified f94c5898f7cbc0794fd71c860bbac734d42af479 with ./verify full (six Rust tests, frontend checks and build, desktop and mobile Chromium, 155 tooling tests) and ./verify docker (five lifecycle, six deployment and ten recovery tests). Both passed. The feature branch was already merged at 4262d3c9644c5706528048e77a2698b169986ded. Ticket remains claimed for independent verification and review.
