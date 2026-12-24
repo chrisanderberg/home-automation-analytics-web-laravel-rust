@@ -1,0 +1,78 @@
+#!/usr/bin/env -S python3 -I
+"""Fast-forward a linked destination checkout to a verified candidate."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+def git(*args, cwd=None):
+    return subprocess.check_output(["git", *args], cwd=cwd, text=True).rstrip("\n")
+
+
+def common_directory(root):
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=root)).resolve()
+
+
+def require_clean(root, commit):
+    if (git("rev-parse", "HEAD", cwd=root) != commit
+            or git("status", "--porcelain", "--untracked-files=all", cwd=root)):
+        sys.exit(f"Changed or dirty checkout at {root}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", required=True)
+    parser.add_argument("--destination", type=Path, required=True)
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--target", required=True)
+    parser.add_argument("--scope", choices=["ticket", "feature", "standalone"], required=True)
+    parser.add_argument("--spec", required=True)
+    parser.add_argument("--ticket")
+    parser.add_argument("--authorize-main", metavar="SHA", help="Attest operator approval for this main merge")
+    args = parser.parse_args()
+    if args.target == "main" and args.authorize_main != args.candidate:
+        sys.exit("Explicit operator authorization for this exact main candidate required")
+    os.chdir(Path(__file__).resolve().parent)
+    if any(key in os.environ for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")):
+        sys.exit("Run outside Git hooks with the normal checkout and index")
+    os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"
+    common = common_directory(Path.cwd())
+    destination = args.destination.resolve()
+    ci = ["--scope", args.scope, "--target", args.target]
+    review = ["./review", "check", *ci, "--base", args.base, "--spec", args.spec]
+    if args.ticket:
+        review.extend(["--ticket", args.ticket])
+
+    with (common / "haa-integration.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        tip = git("rev-parse", "--verify", "refs/heads/" + args.target)
+        if tip == args.candidate:
+            sys.exit("Already integrated")
+        require_clean(Path.cwd(), args.candidate)
+        receipt = json.loads(subprocess.check_output(["./ci", "check", *ci]))
+        if receipt["commit"] != args.candidate or receipt["target_tip"] != tip:
+            sys.exit("Candidate or target changed")
+        reviewed = subprocess.check_output(review, text=True).strip()
+        if reviewed != "Review passed " + args.candidate:
+            sys.exit("Review did not confirm the requested candidate")
+        if (common_directory(destination) != common
+                or git("rev-parse", "--show-toplevel", cwd=destination) != str(destination)
+                or git("symbolic-ref", "HEAD", cwd=destination) != "refs/heads/" + args.target):
+            sys.exit("Expected a linked checkout of the target branch")
+        require_clean(Path.cwd(), args.candidate)
+        require_clean(destination, tip)
+        subprocess.run(["git", "merge", "--ff-only", "--no-squash", "--no-overwrite-ignore", args.candidate],
+                       cwd=destination, check=True)
+        require_clean(destination, args.candidate)
+        subprocess.run(review, cwd=destination, check=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Integration failed. {error}")

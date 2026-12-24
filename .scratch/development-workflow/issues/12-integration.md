@@ -14,3 +14,22 @@ Status: claimed
 ## Comments
 
 Claimed in workflow/12 at 11bb320. Test the public ./integrate command against disposable linked Git worktrees with ./review and ./ci receipts.
+
+Implemented ./integrate for a full candidate SHA and linked destination.
+The common Git lock protects both receipt checks, the fast-forward and
+destination review from competing integrations and receipt revocation.
+Main requires a separate coordinator attestation of operator authorization
+for the exact SHA. Manual Git commands remain outside the lock.
+
+Red checks exposed the missing command, a dirty destination advancing
+before rejection, unsupported main authorization, receipt restarts during
+integration and execution of dirty check commands. All five focused tests
+passed after corrections. Disposable worktrees raced, incorporated the
+winner and repeated verification and review. A feature at the same SHA
+needed fresh receipts before an authorized synthetic main merge and
+guarded push to a local bare repository.
+
+./setup --parallel passed with HTTP 200. npm reported one moderate and
+one high vulnerability. ./verify full passed including Chromium and 97
+tooling tests. Committed CI, independent reviews, CodeRabbit and actual
+integration remain pending with the coordinator.

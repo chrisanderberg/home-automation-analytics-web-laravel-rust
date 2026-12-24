@@ -171,14 +171,16 @@ def check(path, pin):
 
 
 @contextmanager
-def locked(state):
-    with (state / "lock").open("a") as lock:
+def locked(state, *, writing=False):
+    with (state.parent / "haa-integration.lock").open("a") as integration, (state / "lock").open("a") as lock:
+        if writing:
+            fcntl.flock(integration, fcntl.LOCK_SH)
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
 
 
 def run(state, session, args):
-    with locked(state):
+    with locked(state, writing=True):
         candidate = load(session)
         pin = candidate["pin"]
         path = receipt_path(state, pin)
@@ -196,7 +198,7 @@ def run(state, session, args):
     # Allow a restart while the CLI is in flight, even for the same commit.
     print("Private output", log, flush=True)
     result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True)
-    with locked(state):
+    with locked(state, writing=True):
         require(load(attempt) == token, "Review superseded")
         log.write_bytes(result.stdout + result.stderr)
         require(result.returncode == 0 and not result.stderr, "CLI failure or diagnostic")
@@ -272,7 +274,7 @@ def main():
     if args.command == "run":
         run(state, session, args)
         return
-    with locked(state):
+    with locked(state, writing=args.command == "start"):
         if args.command == "pre-push":
             guard(state, branch)
         elif args.command == "start":

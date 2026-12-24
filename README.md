@@ -261,6 +261,34 @@ in `haa-ci`. The check command validates that receipt against HEAD, scope,
 target branch and tip, and required checks. Run it before fast-forwarding.
 Review and integration separately require a clean working tree.
 
+## Integrate locally
+
+From the clean candidate worktree, use the same scope and original base
+as `./review start`. Set `SHA` to the full reviewed commit and `DEST` to
+the root of the linked worktree with the target branch checked out.
+
+```sh
+./integrate --candidate "$SHA" --destination "$DEST" \
+    --base "$BASE" --target feature/development-workflow --scope ticket \
+    --spec .scratch/development-workflow/spec.md \
+    --ticket .scratch/development-workflow/issues/12-integration.md
+```
+
+The clone-wide lock serializes integrations and receipt invalidation.
+Leave both checkouts alone while it runs. Manual Git commands bypass
+the lock. If the target advances, incorporate it on the candidate branch,
+resolve conflicts, repeat verification, independent CI and fresh reviews
+from the original base, then retry with the new SHA.
+
+For main, repeat the checks under `--target main --scope feature` without
+a ticket or use `--target main --scope standalone` with its ticket. Obtain
+operator acceptance of user-facing changes and separate authorization
+for that exact main merge. Only then add `--authorize-main "$SHA"` to
+attest to authorization. The command fast-forwards locally and rechecks
+review evidence in the destination. If that last check fails, inspect
+the updated branch and stop before publication. Keep the source worktree
+through the authorized push.
+
 ## Publish and monitor main
 
 After operator acceptance where applicable and explicit authorization for

@@ -13,7 +13,7 @@ from git_fixture import git_environment
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class ReviewTest(unittest.TestCase):
+class ReviewFixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -38,11 +38,15 @@ class ReviewTest(unittest.TestCase):
         upstream.write_text("Upstream")
         if (ROOT / "review").exists():
             shutil.copy(ROOT / "review", self.repo)
+        self.prepare()
         self.base = self.commit("initial")
         self.git("switch", "-c", "candidate")
         self.head = self.commit("change")
         self.scope = ["--base", self.base, "--target", "main", "--scope", "feature",
                       "--spec", self.spec]
+
+    def prepare(self):
+        pass
 
     def call(self, *args, ok=True, stdin=None):
         result = subprocess.run(args, cwd=self.repo, env=self.env, text=True, input=stdin,
@@ -58,14 +62,6 @@ class ReviewTest(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", value)
         return self.git("rev-parse", "HEAD")
-
-    def test_start_pins_base_and_rejects_dirty_checkout(self):
-        self.assertIn(self.base, self.call("./review", "start", *self.scope))
-        self.commit("correction")
-        self.call("./review", "start", *self.scope, "--base", self.head, ok=False)
-        self.call("./review", "start", *self.scope)
-        (self.repo / "untracked").touch()
-        self.call("./review", "start", *self.scope, ok=False)
 
     def simulate(self, *, context_overrides=None, progress=(), **overrides):
         context = dict(type="review_context", reviewType="committed", currentBranch="candidate",
@@ -86,6 +82,16 @@ class ReviewTest(unittest.TestCase):
     def approve(self, ok=True):
         self.call("./review", "run", "--standards-pass", self.head,
                   "--spec-pass", self.head, "--synthetic", ok=ok)
+
+
+class ReviewTest(ReviewFixture):
+    def test_start_pins_base_and_rejects_dirty_checkout(self):
+        self.assertIn(self.base, self.call("./review", "start", *self.scope))
+        self.commit("correction")
+        self.call("./review", "start", *self.scope, "--base", self.head, ok=False)
+        self.call("./review", "start", *self.scope)
+        (self.repo / "untracked").touch()
+        self.call("./review", "start", *self.scope, ok=False)
 
     def test_review_requires_current_passes_and_preserves_evidence_after_fast_forward(self):
         self.simulate()

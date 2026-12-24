@@ -137,10 +137,14 @@ def main():
     key = hashlib.sha256(json.dumps(candidate, sort_keys=True).encode()).hexdigest()
     receipt = state / (key + ".json")
     evidence = json.dumps(candidate, indent=2) + "\n"
-    with (state / (key + ".lock")).open("a") as lock:
+    with (state.parent / "haa-integration.lock").open("a") as integration, (state / (key + ".lock")).open("a") as lock:
+        # Serialize revocation with integration, leaving the long build independent.
+        if args.command == "run":
+            fcntl.flock(integration, fcntl.LOCK_SH)
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.command == "run":
             receipt.unlink(missing_ok=True)
+            fcntl.flock(integration, fcntl.LOCK_UN)
         if Path(__file__).read_bytes() != subprocess.check_output(["git", "show", candidate["commit"] + ":ci"]):
             sys.exit("Commit the CI command before verifying")
         if args.command == "run":
