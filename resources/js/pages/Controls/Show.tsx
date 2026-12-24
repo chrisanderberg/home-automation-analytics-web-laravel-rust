@@ -8,7 +8,6 @@ import {
     Missing,
     ArchiveButton,
     useArchiveFilter,
-    useMetadataEditor,
 } from '../../components/controls';
 import type { Entry } from '../../types/controls';
 
@@ -24,6 +23,7 @@ type Props = {
 };
 
 export default function Show({ control, models, conditions, variants, status, missing, impact }: Props) {
+    const [editingControl, setEditingControl] = useState(false);
     const groups = [
         {
             title: 'Models',
@@ -57,6 +57,9 @@ export default function Show({ control, models, conditions, variants, status, mi
                 {control.description && <p className="mt-3 whitespace-pre-wrap">{control.description}</p>}
                 <EditMetadata
                     key={`edit-${control.id}`}
+                    editing={editingControl}
+                    edit={() => setEditingControl(true)}
+                    close={() => setEditingControl(false)}
                     kind="control"
                     entry={control}
                     url={`/controls/${control.id}`}
@@ -122,6 +125,9 @@ function DefinitionGroup({
     hint: string;
     url: string;
 }) {
+    const [drafts, setDrafts] = useState<Definition[]>([]);
+    const current = new Set(entries.map((entry) => entry.id));
+    const retired = drafts.filter((draft) => !current.has(draft.id));
     const { showArchived, activeCount, filter } = useArchiveFilter(
         title.toLowerCase(),
         entries,
@@ -136,13 +142,17 @@ function DefinitionGroup({
             <p className="mt-1 text-sm">{hint}</p>
             {filter}
             <ul>
-                {entries.map((entry) => (
+                {[...entries, ...retired].map((entry) => (
                     <DefinitionRow
                         key={entry.id}
                         entry={entry}
                         kind={kind}
                         url={`${url}/${entry.id}`}
                         showArchived={showArchived}
+                        retired={!current.has(entry.id)}
+                        editing={drafts.some((draft) => draft.id === entry.id)}
+                        edit={() => setDrafts([...drafts, entry])}
+                        close={() => setDrafts((open) => open.filter((draft) => draft.id !== entry.id))}
                     />
                 ))}
             </ul>
@@ -156,13 +166,20 @@ function DefinitionRow({
     kind,
     url,
     showArchived,
+    retired,
+    editing,
+    edit,
+    close,
 }: {
     entry: Definition;
     kind: string;
     url: string;
     showArchived: boolean;
+    retired: boolean;
+    editing: boolean;
+    edit: () => void;
+    close: () => void;
 }) {
-    const { editing, editor } = useMetadataEditor({ kind, entry, url });
     const { deleting, deletion } = useDefinitionDeletion({ entry, kind, url });
     if (entry.archived && !showArchived && !editing && !deleting) return null;
 
@@ -171,11 +188,23 @@ function DefinitionRow({
             <strong>{entry.name}</strong>
             {entry.archived && <span className="ml-2 text-sm">Archived</span>}
             {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
-            {editor}
-            <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
-            {entry.hasEvidence && <EvidenceNotice archived={entry.archived} />}
-            <ArchiveButton url={url} kind={kind} name={entry.name} archived={entry.archived} />
-            {deletion}
+            <EditMetadata
+                kind={kind}
+                entry={entry}
+                url={url}
+                editing={editing}
+                edit={edit}
+                close={close}
+                retired={retired}
+            />
+            {!retired && (
+                <>
+                    <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
+                    {entry.hasEvidence && <EvidenceNotice archived={entry.archived} />}
+                    <ArchiveButton url={url} kind={kind} name={entry.name} archived={entry.archived} />
+                    {deletion}
+                </>
+            )}
         </li>
     );
 }

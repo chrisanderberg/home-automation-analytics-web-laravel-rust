@@ -231,6 +231,70 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     await archiveExperiment(page, detail, hasTouch, copied);
     await deleteDefinition(page, hasTouch);
     await deleteControl(page, hasTouch);
+    await retiredDrafts(page, hasTouch);
+}
+
+async function retiredDrafts(page: Page, hasTouch: boolean) {
+    const button = (target: Page, name: string) => target.getByRole('button', { name, exact: true });
+    async function create(target: Page, kind: string, name: string) {
+        await button(target, kind === 'control' ? 'Create control' : 'Add condition').click();
+        await target.getByLabel('Name', { exact: true }).fill(name);
+        await button(target, `Save ${kind}`).click();
+        await button(target, `Edit ${kind} ${name}`).waitFor();
+    }
+    step = 'create a disposable experiment for concurrent deletion';
+    await create(page, 'control', 'Gate');
+    const { page: other, close } = await isolatedPage(
+        page.context().browser()!,
+        new URL(page.url()),
+        page.viewportSize(),
+        hasTouch,
+    );
+    for (const scenario of ['definition', 'refresh', 'parent', 'control']) {
+        step = `edit before concurrent deletion of ${scenario}`;
+        const kind = scenario === 'control' ? 'control' : 'condition';
+        await other.goto(page.url());
+        await button(page, kind === 'control' ? 'Edit control Gate' : 'Edit condition All').click();
+        const name = page.getByLabel('Name', { exact: true });
+        const description = page.getByLabel('Description (optional)');
+        await name.fill('Unsaved name');
+        await description.fill('Unsaved description');
+        if (scenario === 'definition' || scenario === 'refresh') {
+            await button(other, 'Delete condition All').click();
+            await button(other, 'Confirm deletion').click();
+            await button(other, 'Edit condition All').waitFor({ state: 'hidden' });
+            await create(other, 'condition', 'All');
+        } else {
+            await button(other, 'Delete control').click();
+            await other.getByLabel('Type Gate to confirm').fill('Gate');
+            await button(other, 'Permanently delete control').click();
+            await create(other, 'control', 'Gate');
+            assert.notEqual(other.url(), page.url());
+        }
+        step = `retain unsaved fields after concurrent deletion of ${scenario}`;
+        if (scenario === 'refresh') {
+            await button(page, 'Archive control').click();
+        } else {
+            const response = page.waitForResponse((result) => result.request().method() === 'PUT');
+            await button(page, `Save ${kind}`).click();
+            assert.equal((await response).status(), 404);
+        }
+        await page
+            .getByRole('alert')
+            .filter({ hasText: /identifier.*retired/i })
+            .waitFor();
+        assert.equal(await name.inputValue(), 'Unsaved name');
+        assert.equal(await description.inputValue(), 'Unsaved description');
+        assert.equal(await button(page, `Save ${kind}`).count(), 0);
+        await button(page, 'Dismiss draft').click();
+        await name.waitFor({ state: 'hidden' });
+        step = `verify unchanged replacement after ${scenario} deletion`;
+        await page.goto(other.url());
+        await button(page, 'Edit control Gate').waitFor();
+        await button(page, 'Edit condition All').waitFor();
+        assert.equal(await page.getByText('Unsaved description').count(), 0);
+    }
+    await close();
 }
 
 async function deleteControl(page: Page, hasTouch: boolean) {

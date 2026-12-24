@@ -5,32 +5,32 @@ import type { Entry } from '../types/controls';
 export const action =
     'inline-flex cursor-pointer rounded-xl bg-[#15695f] px-5 py-3 font-semibold text-white hover:bg-[#11564e] disabled:opacity-60';
 
-type FormProps = { kind: string; url: string; close: () => void; entry?: Entry };
+type FormProps = { kind: string; url: string; close: () => void; entry?: Entry; retired?: boolean };
 
-type EditProps = { kind: string; url: string; entry: Entry };
+type EditProps = FormProps & {
+    entry: Entry;
+    editing: boolean;
+    edit: () => void;
+};
 
-export function EditMetadata(props: EditProps) {
-    return useMetadataEditor(props).editor;
-}
-
-export function useMetadataEditor({ kind, url, entry }: EditProps) {
-    const [editing, setEditing] = useState(false);
-    const editor = editing ? (
-        <MetadataForm kind={kind} url={url} entry={entry} close={() => setEditing(false)} />
+export function EditMetadata({ kind, url, entry, editing, edit, close, retired }: EditProps) {
+    return editing ? (
+        <MetadataForm kind={kind} url={url} entry={entry} retired={retired} close={close} />
     ) : (
         <button
             type="button"
             className="cursor-pointer py-3 font-semibold text-[#15695f] underline"
             aria-label={`Edit ${kind} ${entry.name}`}
-            onClick={() => setEditing(true)}
+            onClick={edit}
         >
             Edit {kind}
         </button>
     );
-    return { editing, editor };
 }
 
-export function MetadataForm({ kind, url, close, entry }: FormProps) {
+export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
+    const [missing, setMissing] = useState(false);
+    const deleted = retired || missing;
     const form = useForm({
         name: entry?.name ?? '',
         description: entry?.description ?? '',
@@ -44,15 +44,33 @@ export function MetadataForm({ kind, url, close, entry }: FormProps) {
             className="space-y-4 rounded-2xl bg-white p-6 shadow-sm"
             onSubmit={(event) => {
                 event.preventDefault();
-                if (stale) return;
-                if (entry) form.put(url, { preserveScroll: true, onSuccess: close });
-                else form.post(url, { preserveScroll: kind !== 'control', onSuccess: close });
+                if (deleted || stale) return;
+                if (entry) {
+                    form.put(url, {
+                        preserveScroll: true,
+                        onSuccess: close,
+                        onHttpException: (response) => {
+                            if (response.status === 404) {
+                                setMissing(true);
+                                return false;
+                            }
+                        },
+                    });
+                } else {
+                    form.post(url, { preserveScroll: kind !== 'control', onSuccess: close });
+                }
             }}
         >
             <h2 className="text-xl font-semibold">
                 {entry ? 'Edit' : 'New'} {kind}
             </h2>
-            {entry?.hasEvidence && (
+            {deleted && (
+                <p role="alert" className="rounded-lg bg-amber-100 p-3 text-amber-950">
+                    This {kind} was deleted. Its original identifier is permanently retired. Copy your draft before
+                    dismissing it. A replacement with the same name has a different identifier.
+                </p>
+            )}
+            {!deleted && entry?.hasEvidence && (
                 <p className="rounded-lg bg-amber-100 p-3 text-amber-950">
                     Corrections only. Existing evidence stays with this {kind}. If the meaning changes, create a new
                     definition and coordinate the change with your external system.
@@ -67,16 +85,17 @@ export function MetadataForm({ kind, url, close, entry }: FormProps) {
                 <input
                     name="name"
                     className="mt-2 block w-full rounded-lg border p-3 font-normal"
+                    readOnly={deleted}
                     value={form.data.name}
                     onChange={(event) => form.setData('name', event.target.value)}
-                    aria-invalid={!!form.errors.name}
+                    aria-invalid={!deleted && !!form.errors.name}
                     aria-describedby={nameHelp}
                 />
             </label>
             <p id={nameHelp} className="text-sm">
                 Up to 100 characters. Extra spaces are collapsed.
             </p>
-            {form.errors.name && (
+            {!deleted && form.errors.name && (
                 <p role="alert" className="text-red-800">
                     {form.errors.name}
                 </p>
@@ -86,21 +105,22 @@ export function MetadataForm({ kind, url, close, entry }: FormProps) {
                 <textarea
                     name="description"
                     className="mt-2 block w-full rounded-lg border p-3 font-normal"
+                    readOnly={deleted}
                     value={form.data.description}
                     onChange={(event) => form.setData('description', event.target.value)}
-                    aria-invalid={!!form.errors.description}
+                    aria-invalid={!deleted && !!form.errors.description}
                     aria-describedby={descriptionHelp}
                 />
             </label>
             <p id={descriptionHelp} className="text-sm">
                 Up to 2,000 characters.
             </p>
-            {form.errors.description && (
+            {!deleted && form.errors.description && (
                 <p role="alert" className="text-red-800">
                     {form.errors.description}
                 </p>
             )}
-            {stale && !form.processing && (
+            {!deleted && stale && !form.processing && (
                 <div role="alert" className="space-y-2 rounded-xl bg-amber-100 p-4 text-amber-950">
                     <p>{form.errors.revision ?? 'Review the latest values before saving again.'}</p>
                     <strong>Latest name</strong>
@@ -120,9 +140,11 @@ export function MetadataForm({ kind, url, close, entry }: FormProps) {
                 </div>
             )}
             <div className="flex flex-wrap gap-4">
-                <button type="submit" className={action} disabled={form.processing || stale}>
-                    Save {kind}
-                </button>
+                {!deleted && (
+                    <button type="submit" className={action} disabled={form.processing || stale}>
+                        Save {kind}
+                    </button>
+                )}
                 <button
                     type="button"
                     className="cursor-pointer p-2 underline"
@@ -133,7 +155,7 @@ export function MetadataForm({ kind, url, close, entry }: FormProps) {
                         close();
                     }}
                 >
-                    Cancel
+                    {deleted ? 'Dismiss draft' : 'Cancel'}
                 </button>
             </div>
         </form>

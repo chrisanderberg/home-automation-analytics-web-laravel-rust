@@ -2,6 +2,7 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,13 @@ from urllib.parse import urlsplit
 from lifecycle import check_private
 from recovery import InterruptibleTest, defer_interrupts, run_suite
 from tooling.application import ROOT, build_artifact
+
+
+PROBE = "synthetic_privacy_marker"
+CONTROL = "synthetic_control_marker"
+DESCRIPTION = "synthetic_description_marker"
+DEFINITION = "synthetic_definition_marker"
+PRIVATE_MARKERS = [value.encode() for value in (PROBE, CONTROL, DESCRIPTION, DEFINITION)]
 
 
 def compose(key, token=""):
@@ -97,7 +105,7 @@ class Deployment(InterruptibleTest):
                     response = client.getresponse()
                     self.assertEqual(response.status, status)
                     if status == 401:
-                        self.assertEqual(response.getheader("WWW-Authenticate"), "Bearer")
+                        self.assertTrue(response.getheader("WWW-Authenticate") == "Bearer", "Missing bearer challenge")
                     body = response.read()
                     check_private(body, [old.encode(), new.encode()])
                     return json.loads(body)
@@ -112,7 +120,7 @@ class Deployment(InterruptibleTest):
         listing(old, new, status=401)
         client = HTTPConnection("127.0.0.1", int(self.port), timeout=3)
         try:
-            client.request("POST", "/controls", json.dumps({"name": "synthetic_control_marker"}),
+            client.request("POST", "/controls", json.dumps({"name": CONTROL}),
                            {"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"})
             self.assertEqual(client.getresponse().status, 302)
         finally:
@@ -120,7 +128,7 @@ class Deployment(InterruptibleTest):
         before = listing(old)
         self.assertEqual(len(before), 1)
         self.check_discovery_during_write(old, before[0])
-        markers = [old.encode(), new.encode(), b"synthetic_control_marker"]
+        markers = [old.encode(), new.encode(), CONTROL.encode()]
         check_private(self.stop(server), markers)
         self.env.update(json.loads(compose(self.env["APP_KEY"], new).stdout)["services"]["app"]["environment"])
         self.env.update(SERVER_HOST="127.0.0.1", SERVER_PORT=self.port)
@@ -168,7 +176,7 @@ class Deployment(InterruptibleTest):
         while server.poll() is None and time.monotonic() < deadline:
             connection = HTTPConnection("127.0.0.1", int(self.port), timeout=3)
             try:
-                connection.request("GET", "/?probe=synthetic_privacy_marker")
+                connection.request("GET", f"/?probe={PROBE}")
                 response = connection.getresponse()
                 self.assertEqual(response.status, 200)
                 page = response.read()
@@ -188,7 +196,7 @@ class Deployment(InterruptibleTest):
             client = HTTPConnection("127.0.0.1", int(self.port), timeout=5)
             try:
                 client.request("POST", path, json.dumps({
-                    "name": name, "description": "synthetic_description_marker",
+                    "name": name, "description": DESCRIPTION,
                 }), {"Content-Type": "application/json", "Accept": "application/json",
                      "Sec-Fetch-Site": "same-origin"})
                 result = client.getresponse()
@@ -203,14 +211,14 @@ class Deployment(InterruptibleTest):
                 self.assertEqual([status for status, _ in responses], [302, 422])
                 return responses[0][1]
 
-            control = urlsplit(compete("/controls", "synthetic_control_marker")).path
+            control = urlsplit(compete("/controls", CONTROL)).path
             for group in ("models", "conditions", "variants"):
-                compete(f"{control}/{group}", "synthetic_definition_marker")
+                compete(f"{control}/{group}", DEFINITION)
         self.check_missing_definitions(control)
         output = self.stop(server)
         self.check_server_output(output)
-        self.assertNotIn(b"fonts.bunny.net", page)
-        self.assertIn(b"/build/", page)
+        self.assertFalse(b"fonts.bunny.net" in page, "Unexpected external font reference")
+        self.assertTrue(b"/build/" in page, "Missing built assets")
         with sqlite3.connect(self.database) as db:
             self.assertGreater(db.execute("SELECT count(*) FROM migrations").fetchone()[0], 0)
         self.assertEqual(self.env["APP_ENV"], "production")
@@ -232,19 +240,47 @@ class Deployment(InterruptibleTest):
                 payload = result.read().split(b'type="application/json">', 1)[1].split(b"</script>", 1)[0]
                 props = json.loads(payload)["props"]
                 state = props["controls"][0] if path == "/" else props
-                self.assertEqual(state["status"], "Incomplete")
-                self.assertEqual(state["missing"], ["condition", "evaluation variant"])
+                self.assertTrue(state["status"] == "Incomplete", "Unexpected control status")
+                self.assertTrue(state["missing"] == ["condition", "evaluation variant"],
+                                "Incorrect missing definitions")
             finally:
                 client.close()
 
     def check_server_output(self, output):
-        check_private(output.lower(), [b"synthetic_privacy_marker", b"synthetic_control_marker",
-                                       b"synthetic_description_marker", b"synthetic_definition_marker"])
+        check_private(output.lower(), PRIVATE_MARKERS)
 
-    def test_disclosure_does_not_print_server_output(self):
-        with self.assertRaises(AssertionError) as failure:
-            self.check_server_output(b"synthetic_privacy_marker extra_diagnostic")
-        self.assertNotIn("extra_diagnostic", str(failure.exception))
+    def test_deployment_failures_keep_private_fields_out_of_tracebacks(self):
+        markers = [PROBE, CONTROL, DESCRIPTION, DEFINITION, "extra_diagnostic"]
+
+        def assert_private_failure(operation, reason):
+            report = StringIO()
+            result = unittest.TextTestRunner(stream=report).run(operation)
+            output = report.getvalue().lower()
+            self.assertFalse(any(marker in output for marker in markers),
+                             "Private data appeared in unittest output")
+            self.assertEqual(len(result.failures), 1)
+            self.assertEqual(len(result.errors), 0)
+            self.assertTrue(reason.lower() in output, "Missing failure reason")
+
+        for marker in markers[:-1]:
+            payload = f"{marker} extra_diagnostic".encode()
+            assert_private_failure(unittest.FunctionTestCase(lambda: self.check_server_output(payload)),
+                                   "Disclosure in deployment diagnostics")
+
+        request = HTTPConnection.request
+        for test, target in (
+            ("test_discovery_rotation", "/controls"),
+            ("test_private_home_page_after_migration", "/?probe="),
+            ("test_private_home_page_after_migration", "/controls"),
+            ("test_private_home_page_after_migration", "/models"),
+        ):
+            def fail_request(client, method, path, *args, **kwargs):
+                if target in path:
+                    raise AssertionError("Deployment request failed")
+                return request(client, method, path, *args, **kwargs)
+
+            with patch.object(HTTPConnection, "request", fail_request):
+                assert_private_failure(Deployment(test), "Deployment request failed")
 
     def test_compose_preserves_plugin_paths_and_isolates_project_settings(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -264,14 +300,14 @@ class Deployment(InterruptibleTest):
     def test_single_private_installation_requires_key(self):
         self.assertNotEqual(compose("").returncode, 0)
         result = compose("synthetic")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 0, "Compose configuration failed")
         services = json.loads(result.stdout)["services"]
         self.assertEqual(list(services), ["app"])
         app = services["app"]
         self.assertIsNone(app.get("command"))
         self.assertEqual(app.get("restart"), "unless-stopped")
         self.assertIsNone(app.get("entrypoint"))
-        self.assertEqual(app["environment"]["APP_KEY"], "synthetic")
+        self.assertTrue(app["environment"]["APP_KEY"] == "synthetic", "Unexpected application key")
         self.assertGreater(int(app["user"].split(":")[0]), 0)
         port, = app["ports"]
         self.assertEqual(port["host_ip"], "127.0.0.1")
