@@ -15,6 +15,7 @@ import secrets
 import shlex
 import shutil
 import signal
+import socket
 import sqlite3
 import stat
 import subprocess
@@ -94,6 +95,32 @@ def session_path(root):
     if info.st_uid != os.getuid() or info.st_mode != stat.S_IFDIR | 0o700:
         sys.exit("Trial runtime directory must be private and owned by the current user.")
     return directory / hashlib.sha256(os.fsencode(root)).hexdigest()
+
+
+def owns_listener(server, host, port):
+    # The child inherits the session lock before it binds. Match the Linux
+    # listening socket inode to the child before publishing the session.
+    address = int.from_bytes(socket.inet_aton(host), sys.byteorder)
+    endpoint = f"{address:08X}:{port:04X}"
+    process = Path("/proc") / str(server.pid)
+    try:
+        listeners = []
+        with (process / "net/tcp").open() as sockets:
+            for line in sockets:
+                fields = line.split()
+                if fields[1] == endpoint and fields[3] == "0A":
+                    listeners.append(fields[9])
+        if len(listeners) != 1:
+            return False
+        for descriptor in (process / "fd").iterdir():
+            try:
+                if os.readlink(descriptor) == f"socket:[{listeners[0]}]":
+                    return server.poll() is None
+            except FileNotFoundError:
+                continue
+    except (OSError, IndexError):
+        return False
+    return False
 
 
 def discovery_session(root, port, options, leases):
@@ -257,6 +284,8 @@ def start(root, name, model, origin, lock, checkout, scenario):
             if time.monotonic() > deadline:
                 trial_failure(root, "serve", "HTTP readiness timeout after 15 seconds")
             time.sleep(0.1)
+        if session and not owns_listener(server, host, port):
+            trial_failure(root, "serve", "could not verify trial listener ownership")
         (root / "port").write_text(str(port))
         if session:
             path = session_path(root)

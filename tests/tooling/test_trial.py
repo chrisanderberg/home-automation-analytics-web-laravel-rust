@@ -217,6 +217,47 @@ os.unlink = interrupt_cleanup(os.unlink)
         directory = Path("/dev/shm") / f"haa-trials-{os.getuid()}"
         return directory / hashlib.sha256(os.fsencode(root)).hexdigest()
 
+    def test_discovery_rejects_unrelated_ready_listener(self):
+        root = self.root / "storage/app/trials/sample"
+        root.mkdir(parents=True)
+        (root / "populated").touch()
+        (root / "initialized").touch()
+        (self.root / test_setup.APP).write_text("""#!/bin/sh
+if [ "$1" = serve ]; then exec sleep 20; fi
+""")
+        host = "127.0.0.2"
+        with socket.socket() as listener:
+            listener.bind((host, 0))
+            listener.listen()
+            listener.settimeout(5)
+            # Simulate another process winning the bind after port selection.
+            with (self.root / "dev").open("a") as dev:
+                dev.write(f"""
+def loopback_identity(root):
+    return "{host}", "sample"
+
+def port(host, preferred, leases):
+    return {listener.getsockname()[1]}
+""")
+            process = self.launch("sample")
+            try:
+                with listener.accept()[0] as connection:
+                    connection.settimeout(5)
+                    with connection.makefile("rb") as stream:
+                        for line in stream:
+                            if line == b"\r\n":
+                                break
+                            self.assertFalse(line.lower().startswith(b"authorization:"))
+                    connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                self.assertTrue(select.select([process.stdout], [], [], 5)[0])
+                self.assertFalse(self.runtime_session().exists())
+                self.assertEqual(process.stdout.readline(), "")
+                self.assertNotEqual(process.wait(timeout=5), 0)
+            finally:
+                process.terminate()
+                process.wait(timeout=5)
+                process.stdout.close()
+
     def test_discovery_interrupted_session_does_not_send_to_reused_port(self):
         process = self.launch("sample", "--scenario", "populated")
         try:
