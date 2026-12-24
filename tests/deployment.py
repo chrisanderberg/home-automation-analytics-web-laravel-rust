@@ -119,6 +119,7 @@ class Deployment(InterruptibleTest):
             client.close()
         before = listing(old)
         self.assertEqual(len(before), 1)
+        self.check_discovery_during_write(old, before[0])
         markers = [old.encode(), new.encode(), b"synthetic_control_marker"]
         check_private(self.stop(server), markers)
         self.env.update(json.loads(compose(self.env["APP_KEY"], new).stdout)["services"]["app"]["environment"])
@@ -127,6 +128,30 @@ class Deployment(InterruptibleTest):
         listing(old, status=401)
         self.assertTrue(listing(new) == before)
         check_private(self.stop(server), markers)
+
+    def check_discovery_during_write(self, token, control):
+        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+        lookups = {
+            "definitions": {"control_id": control["id"], "kind": "condition", "name": "All"},
+            "experiments": {"name": control["name"]},
+        }
+        with sqlite3.connect(self.database) as writer:
+            writer.execute("UPDATE controls SET archived = 1 WHERE id = ?", (control["id"],))
+            for resource, body in lookups.items():
+                with self.subTest(resource=resource):
+                    client = HTTPConnection("127.0.0.1", int(self.port), timeout=3)
+                    try:
+                        client.request("POST", f"/api/v1/{resource}/lookup", json.dumps(body), headers)
+                        response = client.getresponse()
+                        self.assertEqual(response.status, 200)
+                        result = json.loads(response.read())
+                        if resource == "definitions":
+                            self.assertIs(result["control_archived"], False)
+                        else:
+                            self.assertTrue(result["control"] == control)
+                    finally:
+                        client.close()
+            writer.rollback()
 
     def test_malformed_key_stops_startup(self):
         server = self.start(key="synthetic-invalid")

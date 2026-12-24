@@ -1,4 +1,4 @@
-use crate::models::{Condition, Control, EvaluationVariant, StrategyModel};
+use crate::models::Control;
 use laravel::prelude::*;
 use laravel::{db, str::Uuid, validation::ValidatesRequest};
 use serde::de::DeserializeOwned;
@@ -30,6 +30,7 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
 
 pub mod definitions {
     use super::*;
+    use laravel::db::col;
 
     #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, Enum)]
     #[serde(rename_all = "snake_case")]
@@ -58,38 +59,29 @@ pub mod definitions {
             return Ok(invalid());
         };
         let key = Control::matching_key(&input.name);
-        db::transaction(async |_| {
-            let missing = || Json(json!({"error":"definition_not_found"})).with_status(404);
-            let Some(control) = Control::find(control_id).await? else {
-                return Ok(missing());
-            };
-            let result = match input.kind {
-                Kind::Model => control
-                    .models()
-                    .filter(StrategyModel::name_key.eq(&key))
-                    .first()
-                    .await?
-                    .map(|v| entry(v.id, v.name, v.archived)),
-                Kind::Condition => control
-                    .conditions()
-                    .filter(Condition::name_key.eq(&key))
-                    .first()
-                    .await?
-                    .map(|v| entry(v.id, v.name, v.archived)),
-                Kind::EvaluationVariant => control
-                    .variants()
-                    .filter(EvaluationVariant::name_key.eq(&key))
-                    .first()
-                    .await?
-                    .map(|v| entry(v.id, v.name, v.archived)),
-            };
-            let Some(mut definition) = result else {
-                return Ok(missing());
-            };
-            definition["control_archived"] = json!(control.archived);
-            Ok(Json(definition).into_response())
+        let table = match input.kind {
+            Kind::Model => "strategy_models as d",
+            Kind::Condition => "conditions as d",
+            Kind::EvaluationVariant => "evaluation_variants as d",
+        };
+        let definition: Option<Definition> = db::table(table)
+            .join("controls as c", col("c.id").eq(col("d.control_id")))
+            .select(["d.id", "d.name", "d.archived", "c.archived as control_archived"])
+            .filter(col("c.id").eq(control_id) & col("d.name_key").eq(key))
+            .first()
+            .await?;
+        Ok(match definition {
+            Some(definition) => Json(definition).into_response(),
+            None => Json(json!({"error":"definition_not_found"})).with_status(404),
         })
-        .await
+    }
+
+    #[derive(db::FromRow, serde::Serialize)]
+    struct Definition {
+        id: Uuid,
+        name: String,
+        archived: bool,
+        control_archived: bool,
     }
 }
 
@@ -101,22 +93,57 @@ pub mod experiments {
             return Ok(invalid());
         };
         let key = Control::matching_key(&input.name);
-        db::transaction(async |_| {
-            let Some(control) = Control::first_where(Control::name_key.eq(&key)).await? else {
-                return Ok(Json(json!({"error":"control_not_found"})).with_status(404));
-            };
-            let models = control.models().order_by(StrategyModel::name.asc()).get().await?;
-            let conditions = control.conditions().order_by(Condition::name.asc()).get().await?;
-            let variants = control.variants().order_by(EvaluationVariant::name.asc()).get().await?;
-            Ok(Json(json!({
-                "control":identity(control),
-                "models":models.into_iter().map(|v| entry(v.id,v.name,v.archived)).collect::<Vec<_>>(),
-                "conditions":conditions.into_iter().map(|v| entry(v.id,v.name,v.archived)).collect::<Vec<_>>(),
-                "variants":variants.into_iter().map(|v| entry(v.id,v.name,v.archived)).collect::<Vec<_>>(),
-            }))
-            .into_response())
-        })
-        .await
+        // One SQLite snapshot without reserving the writer or multiplying sibling rows.
+        let rows = db::query!(
+            "WITH parent AS (SELECT id, name, archived FROM controls WHERE name_key = {key})
+             SELECT 'control' AS kind, id, name, archived FROM parent
+             UNION ALL
+             SELECT 'models', id, name, archived FROM strategy_models WHERE control_id IN (SELECT id FROM parent)
+             UNION ALL
+             SELECT 'conditions', id, name, archived FROM conditions WHERE control_id IN (SELECT id FROM parent)
+             UNION ALL
+             SELECT 'variants', id, name, archived FROM evaluation_variants WHERE control_id IN (SELECT id FROM parent)
+             ORDER BY name"
+        )
+        .select_as::<Member>()
+        .await?;
+        let mut control = None;
+        let mut models = Vec::new();
+        let mut conditions = Vec::new();
+        let mut variants = Vec::new();
+        for row in rows {
+            let value = entry(row.id, row.name, row.archived);
+            match row.kind {
+                Group::Control => control = Some(value),
+                Group::Models => models.push(value),
+                Group::Conditions => conditions.push(value),
+                Group::Variants => variants.push(value),
+            }
+        }
+        let Some(control) = control else {
+            return Ok(Json(json!({"error":"control_not_found"})).with_status(404));
+        };
+        Ok(Json(json!({
+            "control": control, "models": models, "conditions": conditions, "variants": variants,
+        }))
+        .into_response())
+    }
+
+    #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, Enum)]
+    #[serde(rename_all = "snake_case")]
+    enum Group {
+        Control,
+        Models,
+        Conditions,
+        Variants,
+    }
+
+    #[derive(db::FromRow)]
+    struct Member {
+        kind: Group,
+        id: Uuid,
+        name: String,
+        archived: bool,
     }
 }
 
