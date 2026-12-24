@@ -34,3 +34,8 @@ User stories: 10, 11, 16, 23, 24, 25, 26, 29
 ### Standards naming correction
 
 - Renamed DeleteDefinition::confirms to is_confirmed_for in the predicate and all three handlers. Confirmation logic is unchanged. Merging feature/experiment-definitions reported already up to date. Verified c58a1be81734e3854e40daf20c4589ae392a6f43 with separate short temporary paths. ./verify full passed in 270,457 ms and ./verify docker passed in 736,508 ms. Parallel verification spanned 736,510 ms. Only this ticket changed afterward.
+
+### Feature branch merge and verification
+
+- Merged feature/experiment-definitions at 48519f03d1d38da235b24ccbfb90b3032e9c7085 into the ticket branch. Resolved the browser fixture conflict by opening the confirmation before inserting synthetic evidence through the validated SQLite path with a 3-second busy timeout. Retained trial and comparison journeys, protected deletion and fresh confirmation after concurrent rename and archive. No new behavior was introduced.
+- Verified 4258512cb2d778e101ac3d1c76375541c6a3c098 with TMPDIR=/var/tmp and taskset -c 0-7. ./verify full passed in 385,596 ms with 36 Rust tests, frontend checks and build, both Chromium sizes and 162 tooling tests. ./verify docker passed in 760,493 ms with 5 lifecycle, 7 deployment and 14 recovery tests. Parallel verification spanned 760,493 ms. Only this ticket changed afterward.
