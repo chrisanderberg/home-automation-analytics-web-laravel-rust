@@ -12,7 +12,18 @@ Branch: t3/protect-experiment-evidence
 
 User stories: 19, 20, 21, 22, 23, 24, 29
 
-- [ ] Use minimal persistent aggregate totals per combination. Any positive duration or transition count in either direction protects the affected model, condition, evaluation variant and control, including archived combinations.
-- [ ] Show why protected entries cannot be deleted and offer archiving where applicable. Allow corrections with a warning that changes in meaning require a new definition. Preserve evidence across edits and archive transitions.
-- [ ] Absent or entirely zero totals permit revision and remove protection. Unrelated entries remain unaffected. Do not add submission, reset or public fixture endpoints.
-- [ ] Verify every aggregate field, cleared totals, scope and archival through HTTP with private synthetic fixtures. Exercise protection and correction warnings on desktop and mobile.
+- [x] Use minimal persistent aggregate totals per combination. Any positive duration or transition count in either direction protects the affected model, condition, evaluation variant and control, including archived combinations.
+- [x] Show why protected entries cannot be deleted and offer archiving where applicable. Allow corrections with a warning that changes in meaning require a new definition. Preserve evidence across edits and archive transitions.
+- [x] Absent or entirely zero totals permit revision and remove protection. Unrelated entries remain unaffected. Do not add submission, reset or public fixture endpoints.
+- [x] Verify every aggregate field, cleared totals, scope and archival through HTTP with private synthetic fixtures. Exercise protection and correction warnings on desktop and mobile.
+
+## Comments
+
+### Implementation and verification
+
+- Verified the assigned feature base and resolved dependencies 03 and 04. Claimed in 73431d6 before implementation. Ran ./setup --parallel and used the installed Laravel Rust 0.4.0 guides. Merging feature/experiment-definitions before final verification reported already up to date.
+- Migration 000009 stores four nonnegative whole totals per combination. Composite foreign keys enforce common ownership. SQLite derives has_evidence virtually, including for archived combinations. Only management receives the per-entry flag. Discovery remains unchanged. Future deletion work must remove eligible zero rows in the same transaction as their owners. No deletion workflow, submission, reset or fixture endpoint was added.
+- ./verify focused rust evidence_protects failed on missing control.hasEvidence (37,758 ms including build wait). A dynamic SQL index name failed compilation (1,013 ms). Used fixed index statements for reproducible upgrades. The focused test passed (5,156 ms) and passed again with explicit absent totals and post-clear revision checks (3,755 ms). Private fixtures isolate each positive field, siblings and a second control, then clear all four totals. HTTP reads confirm protection after archiving and correcting the parent and all three members.
+- ./verify focused browser welcome failed at protection (6,980 ms), then passed (19,044 ms) at 1280×800 and 375×812. Only the disposable local runner supplies a SQLite fixture path. Both journeys check the summary, active and archived protection explanations and warnings during corrections, then restore the entries.
+- Recovery.test_backup_rejects_missing_totals failed because backup accepted the missing table (164,091 ms). Added the required table to the recovery baseline and removed the new table, indexes and migration from the two historical fixtures. Strict migration prefix checks remain intact. All recovery tests passed in the Docker run.
+- Verified ef04a15f1dc512eafc3baab7f81644e42bce8b60. ./verify full passed in 347,704 ms with 26 Rust tests, frontend checks and build, both Chromium sizes and 155 tooling tests. ./verify docker passed in 454,171 ms with 5 lifecycle, 7 deployment and 13 recovery tests. These runs overlapped. Only this claimed ticket changed afterward. Coordinator CI, reviews and integration remain pending.
