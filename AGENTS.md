@@ -11,6 +11,8 @@ payloads and household data from reviews. Keep review output local.
 
 ## Project workflow
 
+- For dispatch, escalation, handoffs, recording metrics and GitHub CLI access,
+  follow the [assignment guide](docs/agents/assignments.md).
 - Use Matt Pocock's `grill-with-docs` to clarify behavior and `domain-modeling`
   to keep one glossary. Follow the [domain guide](docs/agents/domain.md).
 - Use `to-spec` and `to-tickets` for agreed work. Follow the

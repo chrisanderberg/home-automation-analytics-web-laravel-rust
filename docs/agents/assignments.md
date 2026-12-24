@@ -1,0 +1,82 @@
+# Assignments in this repository
+
+## Dispatch
+
+The coordinator selects Astra and sets effort explicitly for each assignment.
+Keep upstream skills and global settings unchanged. If the requested model or
+effort is unavailable, report the limitation and record only confirmed settings.
+
+| Effort | Work |
+| --- | --- |
+| Medium | Coordination, planning, assembled feature and standalone main reviews, complex or high-risk work in any role |
+| Low | Routine implementation, routine independent ticket reviews and straightforward merges |
+
+Claim independent unblocked tickets in separate worktrees. Run at most three
+implementers concurrently. For each candidate start Standards and Spec in
+parallel in separate fresh contexts with the same pinned scope and evidence.
+Keep their assessments independent. Follow the [review and integration
+gates](../../.scratch/development-workflow/spec.md#review-and-integration)
+before merging. Metrics confer no approval.
+
+## Escalate
+
+Stop after two failed attempts at the same problem. Stop immediately for
+architecture or behavior questions, unexpected boundaries, contradictions
+with installed framework docs, or sensitive risks such as privacy, security,
+compatibility, data integrity or costs.
+
+Preserve the worktree and report to the coordinator. Hand over the ticket,
+branch, base, HEAD, uncommitted progress, failed approaches, focused test
+commands and outcomes, relevant decisions and open question. Use sanitized
+evidence. End the segment and release ownership before the coordinator sends
+a fresh Astra Medium agent to resume in that checkout. Refer unresolved
+decisions and scope changes to the operator. Continue independent work.
+
+## Measure each assignment
+
+At dispatch note the start time and available usage counters. At completion
+or handoff, the coordinator records one non-overlapping segment per agent
+from the checkout containing the tracked feature or ticket. Use a measured
+elapsed duration including waits and assignment-specific token counts or
+counter deltas. Never scrape transcripts. Use only structured metadata.
+Replace the synthetic values below with observations.
+
+```sh
+./metrics record <<'JSON'
+{"assignment":"workflow-efficiency/03","role":"implementer","model":"gpt-6.3-astra","effort":"low","elapsed_ms":91000,"verification_ms":8000,"input_tokens":1200,"output_tokens":400,"escalations":0}
+JSON
+./metrics summary
+./metrics summary --by-role
+```
+
+- Require the feature slug or `feature/NN` and a role of `coordinator`,
+  `planner`, `implementer`, `standards`, `spec` or `integrator`. Use
+  `astra` when only the family is known. Effort is `low` or `medium`.
+- Additional nonnegative integer fields are `cached_input_tokens`,
+  `reasoning_tokens`, `total_tokens`, `review_rounds`, `findings` and
+  `quota_wait_ms`. Count escalations on the outgoing segment. Attribute
+  each shared verification or quota wait once to its owner.
+- Omit unknown fields or use JSON null. Reserve zero for measured zero.
+  Summaries group by assignment, role, model and effort. `--by-role`
+  combines assignments. Check each measure's `observed` against `segments`
+  before comparing totals. All-missing totals stay null. Parallel durations
+  overlap and token categories can overlap. Token counts cannot establish quality.
+
+Keep the owner-only `assignment-metrics.jsonl` in the common Git directory
+local to this clone and its linked worktrees. Keep records and summaries out
+of commits, review submissions and external reports.
+
+## GitHub CLI access
+
+The operator unlocks the system keyring in the local session used by agents.
+With token environment overrides unset and GitHub CLI configuration outside
+the checkout, run [`gh auth login --hostname github.com --web`](https://cli.github.com/manual/gh_auth_login)
+once in a private terminal. Complete browser authorization there. Inspect
+[`gh auth status --hostname github.com`](https://cli.github.com/manual/gh_auth_status)
+privately and confirm the active account uses the keyring. Keep device codes,
+tokens and command output out of chat, files in the project and reviews.
+
+GitHub CLI can fall back to plaintext if the store fails. If it reports file
+storage, stop, log out the affected account, revoke that authorization on
+GitHub, repair keyring access and repeat. Never use insecure storage or
+display the token. Authentication grants no publication or deployment approval.

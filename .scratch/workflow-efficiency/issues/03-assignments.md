@@ -13,3 +13,14 @@ Status: claimed
 ## Comments
 
 - Claimed on `efficiency/03`. Test the agreed local command boundary with synthetic Git fixtures.
+
+- Added project-only Astra routing and fresh handoff instructions, keyring
+  guidance and a local JSON command for tracked assignments. The coordinator
+  supplies observed durations and counts. Unknown values remain distinct
+  from zero. Linked worktrees share an owner-only, locked file in Git metadata.
+- Setup and agent registration passed. Red checks showed a missing command,
+  acceptance of unvalidated metadata and missing tracker support. Green
+  `python3 -B -m unittest discover tests/tooling -p test_metrics.py` passed
+  five synthetic tests including linked writers and cross-assignment totals.
+  Full verification, independent reviews, CodeRabbit and integration pending.
+  No authentication changes made.
