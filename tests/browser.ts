@@ -97,6 +97,19 @@ async function controls(page: Page, url: URL) {
         await page.getByText(label, { exact: true }).waitFor();
         if (kind !== 'model') await page.getByText('Incomplete', { exact: true }).waitFor();
     }
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url.origin });
+    const copied = new Map<string, string>();
+    for (const label of ['control Porch lighting', 'model Sunset', 'condition Rainy', 'evaluation variant Strict']) {
+        step = `copy ID for ${label}`;
+        const button = page.getByRole('button', { name: `Copy ID for ${label}`, exact: true });
+        if (page.viewportSize()?.width === 375) await button.tap();
+        else await button.press('Enter');
+        await page
+            .getByRole('status')
+            .filter({ hasText: `Copied ID for ${label}` })
+            .waitFor();
+        copied.set(label, await page.evaluate(() => navigator.clipboard.readText()));
+    }
     step = 'confirm configuration and definitions after reload';
     await page.reload();
     for (const text of ['All', 'Default', 'Rainy', 'Strict', 'Sunset', 'Ready', 'Synthetic evaluation variant']) {
@@ -104,6 +117,44 @@ async function controls(page: Page, url: URL) {
     }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByText(/without registration.*does not confirm that evidence is arriving/).waitFor();
+    step = 'compare copied IDs with persisted entries';
+    const { props } = JSON.parse(await page.locator('script[type="application/json"]').innerText());
+    assert.equal(copied.get('control Porch lighting'), props.control.id);
+    for (const [group, kind, label] of [
+        ['models', 'model', 'Sunset'],
+        ['conditions', 'condition', 'Rainy'],
+        ['variants', 'evaluation variant', 'Strict'],
+    ]) {
+        const entry = props[group].find((item: { name: string }) => item.name === label);
+        assert.equal(copied.get(`${kind} ${label}`), entry.id);
+    }
+    for (const unavailable of [false, true]) {
+        step = unavailable ? 'copy manually without clipboard access' : 'recover from rejected clipboard write';
+        await page.evaluate((missing) => {
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: missing
+                    ? undefined
+                    : { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) },
+            });
+        }, unavailable);
+        const button = page.getByRole('button', { name: 'Copy ID for model Sunset' });
+        if (page.viewportSize()?.width === 375) await button.tap();
+        else await button.press('Space');
+        await page.getByRole('status').filter({ hasText: 'Copy failed' }).waitFor();
+        const field = page.getByRole('textbox', { name: 'ID for model Sunset' });
+        assert.equal(await field.inputValue(), copied.get('model Sunset'));
+        if (page.viewportSize()?.width === 375) await field.tap();
+        else await field.focus();
+        assert.equal(
+            await field.evaluate((input: HTMLInputElement) =>
+                input.value.slice(input.selectionStart!, input.selectionEnd!),
+            ),
+            copied.get('model Sunset'),
+        );
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+        await page.reload();
+    }
     step = 'preserve a conflicting draft';
     await page.getByRole('link', { name: 'Controls' }).click();
     await summary.waitFor();
@@ -130,7 +181,7 @@ async function run() {
             if (process.argv[3] && viewport.width !== Number(process.argv[3])) continue;
             console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
-            const page = await browser.newPage({ viewport, serviceWorkers: 'block' });
+            const page = await browser.newPage({ viewport, hasTouch: viewport.width === 375, serviceWorkers: 'block' });
             page.setDefaultTimeout(5000);
             let blocked = false;
             await page.route('**/*', (route) => {
