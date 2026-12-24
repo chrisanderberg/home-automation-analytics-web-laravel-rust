@@ -12,6 +12,15 @@ Base: feature/experiment-definitions at b3c3fddb63e58e1d021f91b2c0f746358b4bb875
 
 User stories: 23, 28, 35
 
-- [ ] Use a disposable retained volume and synthetic entries to verify names, identifiers, independent archive states and evidence protection before and after replacement. Keep private fixture setup out of production interfaces.
-- [ ] Rotate the installation token on restart. Verify the old credential fails, the new credential discovers the same controls and browser management remains independent.
-- [ ] Retain startup and migration failure checks. Verify sensitive metadata, payloads and credentials stay out of logs and diagnostic output. Exercise the existing Docker verification path and clean up disposable resources without deploying.
+- [x] Use a disposable retained volume and synthetic entries to verify names, identifiers, independent archive states and evidence protection before and after replacement. Keep private fixture setup out of production interfaces.
+- [x] Rotate the installation token on restart. Verify the old credential fails, the new credential discovers the same controls and browser management remains independent.
+- [x] Retain startup and migration failure checks. Verify sensitive metadata, payloads and credentials stay out of logs and diagnostic output. Exercise the existing Docker verification path and clean up disposable resources without deploying.
+
+## Implementation and verification
+
+- Extended the Docker lifecycle suite on a disposable Compose project. Independent browser HTTP requests create a control and model, archive both and reactivate the control after replacement without a bearer token. Discovery confirms the same identity and reflects reactivation.
+- Before and after replacement, the management page shows the original names and IDs, archived control and model, active All and Default definitions and evidence protection on all four entries. Only the private volume helper inserts a synthetic total. Exact counter recovery belongs to ticket 07.
+- Red then green. Without rotation the old token returned 200 instead of 401. Changing the installation environment at replacement rejected the old token and preserved the listing under the new one. Without the private fixture the control lacked protection. With the fixture the focused replacement test passed.
+- The diagnostic regression initially accepted private markers. It passed after extending the checks for both tokens, metadata and malformed input. The test checks container output, health diagnostics and HTTP errors without printing responses or credentials.
+- Parallel setup passed. Merging feature/experiment-definitions reported already up to date at the claimed base. Concurrent verification on 6a13a1bf5cbe61d989530f49182db8ebc43b1bc6 passed. `./verify full` took 533678 ms including 27 Rust tests, frontend and Chromium checks and 155 tooling tests. `./verify docker` took 616658 ms including 7 lifecycle, 7 deployment and 13 recovery tests with startup and migration failure checks and disposable cleanup.
+- Claimed pending coordinator CI, independent reviews and integration. No production changes or deployment.
