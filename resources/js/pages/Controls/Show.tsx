@@ -1,5 +1,5 @@
 import CopyId from '../../components/CopyId';
-import { Link } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import {
     action,
@@ -15,6 +15,7 @@ import type { Entry } from '../../types/controls';
 type Definition = Entry & { archived: boolean };
 type Props = {
     control: Entry;
+    impact: string;
     models: Definition[];
     conditions: Definition[];
     variants: Definition[];
@@ -22,7 +23,7 @@ type Props = {
     missing: string[];
 };
 
-export default function Show({ control, models, conditions, variants, status, missing }: Props) {
+export default function Show({ control, models, conditions, variants, status, missing, impact }: Props) {
     const groups = [
         {
             title: 'Models',
@@ -78,6 +79,13 @@ export default function Show({ control, models, conditions, variants, status, mi
                 </div>
                 {control.hasEvidence && <EvidenceNotice archived={status === 'Archived'} />}
                 <ArchiveButton url={`/controls/${control.id}`} kind="control" archived={status === 'Archived'} />
+                <DeleteControl
+                    control={control}
+                    impact={impact}
+                    counts={groups
+                        .map(({ entries, kind }) => `${entries.length} ${kind}${entries.length === 1 ? '' : 's'}`)
+                        .join(', ')}
+                />
                 {groups.map((group) => (
                     <DefinitionGroup key={group.path} {...group} url={`/controls/${control.id}/${group.path}`} />
                 ))}
@@ -176,5 +184,88 @@ function EvidenceNotice({ archived }: { archived: boolean }) {
             Evidence prevents deletion.{' '}
             {archived ? 'Archiving preserves the evidence.' : 'Archive instead to keep the evidence.'}
         </p>
+    );
+}
+
+type DeletionProps = { control: Entry; impact: string; counts: string };
+
+function DeleteControl({ control, impact, counts }: DeletionProps) {
+    const [review, setReview] = useState<string | null>(null);
+    if (review === null || control.hasEvidence) {
+        return (
+            <button
+                type="button"
+                className="block py-3 font-semibold text-red-800 underline disabled:opacity-60"
+                disabled={control.hasEvidence}
+                onClick={() => setReview(impact)}
+            >
+                Delete control
+            </button>
+        );
+    }
+    return (
+        <ConfirmDeletion
+            key={impact}
+            control={control}
+            impact={impact}
+            counts={counts}
+            changed={review !== impact}
+            cancel={() => setReview(null)}
+        />
+    );
+}
+
+function ConfirmDeletion({
+    control,
+    impact,
+    counts,
+    changed,
+    cancel,
+}: DeletionProps & { changed: boolean; cancel: () => void }) {
+    const form = useForm({ name: '', impact });
+    const ready = form.data.name === control.name && !form.processing;
+    return (
+        <form
+            className="my-4 space-y-3 rounded-xl border border-red-300 bg-white p-5"
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (ready) form.delete(`/controls/${control.id}`, { preserveScroll: 'errors' });
+            }}
+        >
+            <h2 className="text-xl font-semibold">Delete {control.name}?</h2>
+            {changed && (
+                <p role="alert" className="font-semibold text-red-800">
+                    The experiment changed. Review the updated impact and confirm again.
+                </p>
+            )}
+            <p>
+                This will delete the control and all its definitions, including archived entries, and permanently retire
+                every identifier.
+            </p>
+            <p className="font-semibold">{counts}</p>
+            <label className="block">
+                Type {control.name} to confirm
+                <input
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    className="mt-2 block w-full rounded-lg border p-3"
+                    value={form.data.name}
+                    onChange={(event) => form.setData('name', event.target.value)}
+                />
+            </label>
+            {(form.errors.name || form.errors.impact) && <p role="alert">{form.errors.name || form.errors.impact}</p>}
+            <div className="flex flex-wrap gap-3">
+                <button type="button" className="px-4 py-3 underline" disabled={form.processing} onClick={cancel}>
+                    Cancel
+                </button>
+                <button
+                    type="submit"
+                    className="rounded-xl bg-red-800 px-4 py-3 font-semibold text-white disabled:opacity-50"
+                    disabled={!ready}
+                >
+                    Permanently delete control
+                </button>
+            </div>
+        </form>
     );
 }

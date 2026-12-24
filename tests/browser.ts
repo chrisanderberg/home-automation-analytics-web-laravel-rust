@@ -206,6 +206,57 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await edited.click();
     await archiveExperiment(page, detail, hasTouch, copied);
+    await deleteControl(page, hasTouch);
+}
+
+async function deleteControl(page: Page, hasTouch: boolean) {
+    step = 'protect the existing experiment and review a disposable control';
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    assert(await button('Delete control').isDisabled());
+    await page.getByRole('link', { name: 'Controls' }).click();
+    await button('Create control').click();
+    await page.getByLabel('Name', { exact: true }).fill('Gate');
+    await button('Save control').click();
+    await button('Archive condition All').click();
+    await page.getByRole('checkbox', { name: 'Show archived conditions (1)' }).waitFor();
+    await button('Delete control').click();
+    await page.getByText('0 models, 1 condition, 1 evaluation variant', { exact: true }).waitFor();
+    await page.getByText(/permanently retire/i).waitFor();
+    const typed = page.getByLabel('Type Gate to confirm');
+    const confirm = button('Permanently delete control');
+    await typed.fill('gate');
+    assert(await confirm.isDisabled());
+    await button('Cancel').click();
+    await page.reload();
+    await button('Delete control').click();
+    assert.equal(await typed.inputValue(), '');
+    await typed.fill('Gate');
+    step = 'refresh control deletion impact after a concurrent addition';
+    const { page: other, close } = await isolatedPage(
+        page.context().browser()!,
+        new URL(page.url()),
+        page.viewportSize(),
+        hasTouch,
+    );
+    await other.goto(page.url());
+    await other.getByRole('button', { name: 'Add model' }).click();
+    await other.getByLabel('Name', { exact: true }).fill('Timer');
+    await other.getByRole('button', { name: 'Save model' }).click();
+    await other.getByText('Timer', { exact: true }).waitFor();
+    await close();
+    step = 'reconfirm changed control deletion';
+    await confirm.click();
+    await page.getByRole('alert').filter({ hasText: 'experiment changed' }).waitFor();
+    await page.getByText('1 model, 1 condition, 1 evaluation variant', { exact: true }).waitFor();
+    assert.equal(await typed.inputValue(), '');
+    assert(await confirm.isDisabled());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await typed.fill('Gate');
+    await confirm.click();
+    await button('Create control').waitFor();
+    await page.reload();
+    await page.getByRole('link', { name: /Porch lighting/ }).waitFor();
+    assert.equal(await page.getByRole('link', { name: /Gate/ }).count(), 0);
 }
 
 async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, copied: Map<string, string>) {

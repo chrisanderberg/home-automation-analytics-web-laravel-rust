@@ -666,3 +666,153 @@ async fn shared_definitions_keep_evidence_protection_when_one_combination_is_cle
         .equals("conditions.0.hasEvidence", true)
         .equals("variants.0.hasEvidence", true);
 }
+
+#[laravel::test]
+async fn control_deletion_requires_the_typed_name_and_reviewed_impact(app: Application) {
+    let path = create_control(&app, "Porch").await;
+    let other = create_control(&app, "Gate").await;
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    let impact = page.prop("impact").unwrap();
+    for body in [
+        json!({}),
+        json!({"name":"Porch"}),
+        json!({"impact":impact}),
+        json!({"name":"porch","impact":impact}),
+        json!({"name":"Porch","impact":"invalid"}),
+    ] {
+        app.delete(&path).json(body).await.assert_unprocessable();
+        app.get(&path).await.assert_inertia().equals("impact", impact);
+    }
+    app.delete(&other)
+        .json(json!({"name":"Gate","impact":impact}))
+        .await
+        .assert_unprocessable();
+    app.delete(&path)
+        .json(json!({"name":"Porch","impact":impact}))
+        .await
+        .assert_redirect_to("/");
+    app.get(&path).await.assert_not_found();
+    app.get(&other).await.assert_inertia().equals("control.name", "Gate");
+    let replacement = create_control(&app, "Porch").await;
+    assert_ne!(replacement, path);
+    let new_detail = app.get(&replacement).await;
+    for field in ["conditions.0.id", "variants.0.id"] {
+        assert_ne!(page.prop(field), new_detail.assert_inertia().prop(field));
+    }
+}
+
+async fn reviewed_deletion(app: &Application, path: &str) -> serde_json::Value {
+    let detail = app.get(path).await;
+    let page = detail.assert_inertia();
+    json!({"name":page.prop("control.name").unwrap(),"impact":page.prop("impact").unwrap()})
+}
+
+#[laravel::test]
+async fn control_deletion_requires_fresh_review_after_rename_addition_and_replacement(app: Application) {
+    let path = create_control(&app, "Gate").await;
+    let mut original = reviewed_deletion(&app, &path).await;
+    app.put(&path)
+        .json(json!({"name":"Porch","revision":1}))
+        .await
+        .assert_redirect();
+    original["name"] = json!("Porch");
+    app.delete(&path)
+        .json(original)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["impact"]);
+    let renamed = reviewed_deletion(&app, &path).await;
+    let models = format!("{path}/models");
+    app.post(&models).json(json!({"name":"Dusk"})).await.assert_redirect();
+    app.delete(&path)
+        .json(renamed)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["impact"]);
+    let added = reviewed_deletion(&app, &path).await;
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    let old = page.prop("models.0.id").unwrap().as_str().unwrap();
+    laravel::db::query!("DELETE FROM strategy_models WHERE id = {old}")
+        .delete()
+        .await
+        .unwrap();
+    app.post(&models).json(json!({"name":"Dusk"})).await.assert_redirect();
+    app.delete(&path)
+        .json(added)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["impact"]);
+    let detail = app.get(&path).await;
+    detail
+        .assert_inertia()
+        .equals("models.0.name", "Dusk")
+        .missing("models.1");
+    let refreshed = reviewed_deletion(&app, &path).await;
+    app.delete(&path).json(refreshed).await.assert_redirect_to("/");
+}
+
+#[laravel::test]
+async fn control_deletion_rechecks_archived_evidence_and_allows_cleared_totals(app: Application) {
+    let path = create_control(&app, "Gate").await;
+    let other = create_control(&app, "Porch").await;
+    for target in [&path, &other] {
+        app.post(format!("{target}/models"))
+            .json(json!({"name":"Dusk"}))
+            .await
+            .assert_redirect();
+        app.put(format!("{target}/archive")).await.assert_redirect();
+        let detail = app.get(target).await;
+        let page = detail.assert_inertia();
+        let id = |key: &str| page.prop(key).unwrap().as_str().unwrap();
+        let control = id("control.id");
+        let model = id("models.0.id");
+        let condition = id("conditions.0.id");
+        let variant = id("variants.0.id");
+        app.put(format!("{target}/models/{model}/archive"))
+            .await
+            .assert_redirect();
+        let review = reviewed_deletion(&app, target).await;
+        laravel::db::query!(
+            "INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, to_unacceptable)
+             VALUES ({control}, {model}, {condition}, {variant}, 1)"
+        )
+        .statement()
+        .await
+        .unwrap();
+        if target == &path {
+            app.delete(target)
+                .json(review)
+                .await
+                .assert_unprocessable()
+                .assert_invalid(&["impact"]);
+            app.get(target)
+                .await
+                .assert_inertia()
+                .equals("models.0.hasEvidence", true)
+                .equals("conditions.0.id", condition)
+                .equals("variants.0.id", variant);
+            laravel::db::query!("UPDATE combination_totals SET to_unacceptable = 0 WHERE control_id = {control}")
+                .statement()
+                .await
+                .unwrap();
+        }
+    }
+    let review = reviewed_deletion(&app, &path).await;
+    let submit = || app.delete(&path).json(review.clone());
+    let (first, second) = tokio::join!(submit(), submit());
+    let (winner, loser) = if first.header("location").is_some() {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    winner.assert_redirect_to("/");
+    loser.assert_not_found();
+    app.get(&path).await.assert_not_found();
+    app.get(&other)
+        .await
+        .assert_inertia()
+        .equals("models.0.hasEvidence", true)
+        .equals("status", "Archived");
+}

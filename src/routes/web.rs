@@ -7,6 +7,7 @@ pub fn routes(route: &mut Router) {
     route.post("/controls", controls::store);
     route.get("/controls/{control}", controls::show);
     route.put("/controls/{control}", controls::update);
+    route.delete("/controls/{control}", controls::destroy);
     route.put("/controls/{control}/archive", archives::update);
     route.delete("/controls/{control}/archive", archives::destroy);
     route.post("/controls/{control}/models", models::store);
