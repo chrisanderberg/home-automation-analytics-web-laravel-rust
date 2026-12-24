@@ -39,3 +39,9 @@ Claimed on t3/experiment-definition-safe-edits at feature/experiment-definitions
 - Before the correction, a temporary synthetic cross-origin fetch in the second session allowed both viewport journeys to pass. Afterward, probing each session separately failed the journey at the cross-origin check without printing the URL. Removed the probes before normal verification.
 - On fa1dfad, full passed in 197.92 seconds. Stopped the initial Docker run during recovery after ticket 05 integrated. Merged feature/experiment-definitions at a1ebd79d7f49c565a4a71f01f6f51855a302b775, preserving Copy ID, clipboard fallback and safe edits. Original base remains 401752c6d27f73819b947c0139f02700e97025fd.
 - On 97a88f098ed7f8f8f85ebe945bffe866649b4984, ./verify full passed in 268.82 seconds with 22 Rust tests, frontend checks and build, both Chromium viewports and 155 tooling tests. The overlapping ./verify docker passed in 357.38 seconds with 5 lifecycle, 7 deployment and 11 recovery tests including replacement. Only this ticket changed afterward. Status remains claimed.
+
+### Standards follow-up after ticket 05
+
+- Distinguished edit and copy keys with separate prefixes while keeping the control ID in both so navigation resets their state. Child entries already use keyed list items. Confirmed feature tip a1ebd79 is an ancestor.
+- The first full run stopped on JSX formatting after 2.855 seconds. Applied the formatter and reran ./verify full on a19161d738935700e8cefb2aba6e80746614273a. It passed in 189.36 seconds including 22 Rust tests, frontend checks and build, existing desktop and mobile Chromium journeys and 155 tooling tests.
+- ./verify docker passed in 257.12 seconds including lifecycle, deployment and recovery. It began before the formatting-only amendment and overlapped both full runs. Status remains claimed.
