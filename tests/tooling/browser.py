@@ -27,7 +27,7 @@ def stage(name):
 
 
 @contextmanager
-def application():
+def application(*, with_database=False):
     with stage("build"):
         app = build_artifact(stderr=subprocess.DEVNULL)["executable"]
     host = "127.0.0.1"
@@ -61,7 +61,7 @@ def application():
                 time.sleep(0.1)
             else:
                 sys.exit("Browser application failed to start")
-            yield url
+            yield (url, root / "test.sqlite") if with_database else url
             if server.poll() is not None:
                 sys.exit("Browser application exited unexpectedly")
 
@@ -86,8 +86,8 @@ if __name__ == "__main__":
         if supplied := os.environ.get("BROWSER_TEST_URL"):
             sys.exit(journey(supplied))
         for width in ("1280", "375"):
-            with application() as url:
-                result = journey(url, width)
+            with application(with_database=True) as (url, database):
+                result = journey(url, width, database)
             if result:
                 sys.exit(result)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, RuntimeError):

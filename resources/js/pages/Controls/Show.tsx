@@ -76,6 +76,7 @@ export default function Show({ control, models, conditions, variants, status, mi
                         </p>
                     )}
                 </div>
+                {control.hasEvidence && <EvidenceNotice archived={status === 'Archived'} />}
                 <ArchiveButton url={`/controls/${control.id}`} kind="control" archived={status === 'Archived'} />
                 {groups.map((group) => (
                     <DefinitionGroup key={group.path} {...group} url={`/controls/${control.id}/${group.path}`} />
@@ -163,7 +164,17 @@ function DefinitionRow({
             {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
             {editor}
             <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
+            {entry.hasEvidence && <EvidenceNotice archived={entry.archived} />}
             <ArchiveButton url={url} kind={kind} name={entry.name} archived={entry.archived} />
         </li>
+    );
+}
+
+function EvidenceNotice({ archived }: { archived: boolean }) {
+    return (
+        <p className="mt-2 text-sm font-medium text-amber-900">
+            Evidence prevents deletion.{' '}
+            {archived ? 'Archiving preserves the evidence.' : 'Archive instead to keep the evidence.'}
+        </p>
     );
 }

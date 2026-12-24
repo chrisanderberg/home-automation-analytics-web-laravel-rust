@@ -7,6 +7,7 @@ type Summary = {
     name: string;
     status: string;
     missing: string[];
+    hasEvidence: boolean;
     models: number;
     conditions: number;
     variants: number;
@@ -58,6 +59,7 @@ export default function Index({ controls }: { controls: Summary[] }) {
                                     {control.conditions === 1 ? 'condition' : 'conditions'} · {control.variants}{' '}
                                     {control.variants === 1 ? 'evaluation variant' : 'evaluation variants'}
                                 </p>
+                                {control.hasEvidence && <p className="mt-2 text-sm font-semibold">Has evidence</p>}
                                 <Missing types={control.missing} />
                             </Link>
                         </li>

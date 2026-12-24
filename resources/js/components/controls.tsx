@@ -52,6 +52,12 @@ export function MetadataForm({ kind, url, close, entry }: FormProps) {
             <h2 className="text-xl font-semibold">
                 {entry ? 'Edit' : 'New'} {kind}
             </h2>
+            {entry?.hasEvidence && (
+                <p className="rounded-lg bg-amber-100 p-3 text-amber-950">
+                    Corrections only. Existing evidence stays with this {kind}. If the meaning changes, create a new
+                    definition and coordinate the change with your external system.
+                </p>
+            )}
             <p>
                 Use simple labels and descriptions. Leave out credentials, personal observations and sensitive household
                 details.

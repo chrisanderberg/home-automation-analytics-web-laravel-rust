@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { chromium, type Browser, type Page } from 'playwright';
 
@@ -163,6 +164,22 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
         await manualCopy(page, hasTouch, copied.get('model Sunset')!, unavailable);
         await page.reload();
     }
+    step = 'protect a combination in the disposable experiment';
+    const db = new DatabaseSync(process.argv[4]);
+    try {
+        db.prepare(`INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms)
+            VALUES (?, ?, ?, ?, 1)`).run(
+            props.control.id,
+            props.models[0].id,
+            props.conditions[0].id,
+            props.variants[0].id,
+        );
+    } finally {
+        db.close();
+    }
+    await page.reload();
+    await page.getByText('Ready', { exact: true }).waitFor();
+    assert.equal(await page.getByText(/Evidence prevents deletion/).count(), 4);
     await editMetadata(page, [
         ['control', 'Porch lighting', 'Porch lights'],
         ['condition', 'All', 'Any time'],
@@ -177,6 +194,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
     await page.getByRole('link', { name: 'Controls' }).click();
     const edited = page.getByRole('link', { name: /Porch lights/ });
     await edited.waitFor();
+    assert.match(await edited.innerText(), /Has evidence/);
     assert.match(await edited.innerText(), /Ready[\s\S]*1 model[\s\S]*2 conditions[\s\S]*2 evaluation variants/i);
     await page.getByRole('button', { name: 'Create control' }).click();
     await name.fill('PORCH lights');
@@ -210,6 +228,7 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
     await show('models').check();
     await show('conditions').check();
     await show('evaluation variants').check();
+    assert.equal(await page.getByText(/Evidence prevents deletion/).count(), 4);
     await editMetadata(page, [
         ['control', 'Porch lights', 'Porch lighting'],
         ['condition', 'Any time', 'All'],
@@ -267,6 +286,7 @@ async function editMetadata(page: Page, edits: [string, string, string][]) {
     for (const [kind, original, revised] of edits) {
         step = `recover invalid ${kind} edit`;
         await page.getByRole('button', { name: `Edit ${kind} ${original}`, exact: true }).click();
+        await page.getByText(/Corrections only.*new definition/).waitFor();
         const name = page.getByLabel('Name', { exact: true });
         assert.equal(await name.inputValue(), original);
         await name.fill('   ');
