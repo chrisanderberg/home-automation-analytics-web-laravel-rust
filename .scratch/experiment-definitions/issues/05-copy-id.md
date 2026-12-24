@@ -22,3 +22,9 @@ Claimed on t3/experiment-copy-id at feature/experiment-definitions base 401752c6
 - Rejected writes initially failed to show recovery. Both rejected writes and an absent API now announce failure and expose a read-only ID. Desktop Space and mobile tap passed, including full selection on focus or tap and no horizontal overflow.
 - Merging feature/experiment-definitions reported already up to date at the claimed base. Verified 9caa4523b001f07ea2ad61b3f39e18733a07eb51. ./verify full passed in 393,508 ms including 17 Rust tests, frontend checks, both Chromium sizes and 155 tooling tests including trials. ./verify docker passed in 466,224 ms including lifecycle, deployment and recovery. Combined verification took 859,732 ms.
 - Only this ticket changed after verification. Status remains claimed pending coordinator CI and reviews.
+
+### Standards correction
+
+- [x] Each Chromium case declares hasTouch. Browser setup, Copy ID activation and fallback selection use that same flag so resizing preserves desktop keyboard and mobile tap coverage. Assertions and product code are unchanged.
+- The feature merge was already up to date at 401752c6d27f73819b947c0139f02700e97025fd. On 3803eced0cd9dffeed88ff8644b029c5a132714d, ./verify full passed in 188,348 ms including both Chromium journeys and 155 tooling tests. ./verify docker passed in 499,364 ms including 5 lifecycle, 7 deployment and 11 recovery tests. Combined verification took 687,712 ms.
+- Only this claimed ticket changed after verification.
