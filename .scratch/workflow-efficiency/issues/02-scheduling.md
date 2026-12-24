@@ -27,3 +27,8 @@ mixed versions during the first run. Setup, agent registration and diff
 checks passed. Confirmed the installed usage event shape and advisory path
 without submitting a live review. Full verification, reviews, CI and
 integration pending coordinator sequencing.
+
+Merged feature/workflow-efficiency at f496ccb while retaining the original
+review base. The advisory command selected this branch using the installed
+CLI. Full verification passed, including all 145 tooling tests. No usage
+response or timing data was added to version control.
