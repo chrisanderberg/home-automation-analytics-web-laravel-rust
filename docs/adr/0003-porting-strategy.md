@@ -4,7 +4,7 @@ The Go application already captures accepted operator workflows and external cli
 
 ## Consequences
 
-- Preserve discovery, authentication, evidence, validation, error and retry behavior. Discuss breaking changes explicitly during specification and record approved differences.
+- Preserve the agreed outcomes of discovery, authentication, evidence submission, validation, errors and retries. No clients depend on the unfinished Go API, so behavioral parity allows changes to the wire format. Document intentional differences during specification.
 - Reuse compatible React components and black-box tests selectively. Use Rust types and framework tests for backend behavior. Compare difficult cases against the pinned Go revision using synthetic inputs.
 - Keep Go independently runnable as a reference. Rust verification must remain usable without it. Continue product development in Rust after acceptance of parity.
 

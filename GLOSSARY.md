@@ -7,6 +7,9 @@
   living room evening lighting. It can involve several devices and has its own
   experiment, evidence and rankings. A new control starts with no models,
   the **All** condition and the **Default** evaluation variant.
+- **Ready control** — An active **control** with at least one active **model**,
+  **condition** and **evaluation variant**. Readiness describes configuration
+  alone and gives no indication that an external system is sending **evidence**.
 - **Incomplete control** — A control with no active model, no active condition
   or no active evaluation variant. It can remain in this state, but cannot
   receive evidence until a valid combination exists. Reports identify the
@@ -45,6 +48,10 @@
 - **Definition identifier** — A permanent reference to a model, condition or
   evaluation variant, discoverable by name within its type and control.
   Evidence uses this identifier, which stays with the definition across renames.
+- **Experiment discovery** — How an external system finds a **control** and
+  its models, conditions and evaluation variants by name and learns their
+  permanent identifiers. Each entry retains its own archive status even when
+  the control is archived.
 - **Model** — A strategy defined and run by an external system for one control.
   Settings that affect behavior distinguish models, so lighting at sunset and
   lighting 15 minutes before sunset are distinct models.

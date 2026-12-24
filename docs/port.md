@@ -44,9 +44,11 @@ Start with the [workflow rehearsal](../.scratch/development-workflow/spec.md).
 Then revisit experiment definitions and evidence ingestion in focused interviews.
 Carry forward agreed domain rules and record any intentional differences.
 
-Start with an empty Rust database. Preserve client-facing behavior for
-`POST /api/discovery/controls`, `POST /api/discovery/definitions` and
-`POST /api/evidence`. A fresh installation requires discovery of its own
+Start with an empty Rust database. Use Go's `POST /api/discovery/controls`,
+`POST /api/discovery/definitions` and `POST /api/evidence` as references.
+No clients depend on the unfinished Go API. Rust may improve the contract
+where useful. Document differences in the relevant feature spec and test
+the agreed domain outcomes. A fresh installation requires discovery of its own
 identifiers. Compare equivalent synthetic scenarios across implementations,
 including retries after resets, concurrent submissions, archival, name reuse,
 malformed input and overflow. Compare outcomes using corresponding identifiers.
