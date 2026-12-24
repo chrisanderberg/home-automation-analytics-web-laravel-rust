@@ -4,12 +4,12 @@
 
 Blocked by: 10, 11
 
-Status: claimed
+Status: resolved
 
-- [ ] Use a clone-wide lock and recheck clean candidate, target tip, scope and review and CI evidence before fast-forwarding.
-- [ ] Race two disposable integrations. Reject stale evidence and require verification and fresh review after incorporating target changes.
-- [ ] Distinguish ticket and feature approval even at the same commit. Exercise the operator authorization boundary for main.
-- [ ] Ensure review evidence remains verifiable from the destination through the authorized push before retiring the source worktree.
+- [x] Use a clone-wide lock and recheck clean candidate, target tip, scope and review and CI evidence before fast-forwarding.
+- [x] Race two disposable integrations. Reject stale evidence and require verification and fresh review after incorporating target changes.
+- [x] Distinguish ticket and feature approval even at the same commit. Exercise the operator authorization boundary for main.
+- [x] Ensure review evidence remains verifiable from the destination through the authorized push before retiring the source worktree.
 
 ## Comments
 
@@ -53,3 +53,10 @@ reset while waiting for connection refusal. A reset alone cannot prove
 shutdown. Reused the adjacent bounded port rebind check to verify both
 listeners release their ports. Four focused repeats passed. ./verify full
 passed including 99 tooling tests. Fresh CI and reviews remain pending.
+
+Integrated 9620aebd6ef3a2390ed80ea07306047ac8f7e966 into
+feature/development-workflow from 11bb320. Full verification and
+independent CI passed with 99 tooling tests. Independent Standards and
+Spec reviews and the live CodeRabbit gate reported zero findings.
+The destination review passed after the fast-forward. All four criteria
+are verified.
