@@ -3,14 +3,17 @@ import json
 import shutil
 import subprocess
 
-from test_review import ROOT, ReviewFixture
+from git_fixture import GitFixture, ROOT
 
 
-class Metrics(ReviewFixture):
+class Metrics(GitFixture):
     assignment = dict(assignment="example/01", role="implementer", model="astra", effort="low")
 
-    def prepare(self):
+    def setUp(self):
+        super().setUp()
         shutil.copy(ROOT / "metrics", self.repo)
+        self.git("add", ".")
+        self.git("commit", "-qm", "Synthetic assignment")
 
     def record(self, **values):
         self.call("./metrics", "record", stdin=json.dumps(self.assignment | values))
@@ -44,7 +47,24 @@ class Metrics(ReviewFixture):
         path = self.repo / ".git/assignment-metrics.jsonl"
         path.write_text(json.dumps(self.assignment | dict(role="private")) + "\n")
         path.chmod(0o600)
-        self.assertEqual(self.call("./metrics", "summary", ok=False), "")
+        self.assertEqual(self.partial_summary(), [])
+
+    def partial_summary(self):
+        result = subprocess.run(["./metrics", "summary"], cwd=self.repo, env=self.env,
+                                text=True, capture_output=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("private", result.stdout + result.stderr)
+        self.assertIn("Incomplete summary", result.stderr)
+        return json.loads(result.stdout)
+
+    def test_interrupted_record_does_not_hide_adjacent_segments(self):
+        self.record(findings=1)
+        with (self.repo / ".git/assignment-metrics.jsonl").open("ab") as data:
+            data.write(b'{"private":"\xff')
+        self.record(findings=2)
+        group, = self.partial_summary()
+        self.assertEqual(group["segments"], 2)
+        self.assertEqual(group["totals"]["findings"], 3)
 
     def test_simultaneous_worktrees_report_partial_coverage_privately(self):
         linked = self.home / "linked"
@@ -73,7 +93,13 @@ class Metrics(ReviewFixture):
         self.record(model="astra", quota_wait_ms=0)
         self.call("./metrics", "record", ok=False,
                   stdin=json.dumps(self.assignment | dict(assignment="example/42")))
-        current, unspecified = json.loads(self.call("./metrics", "summary", "--by-role"))
+        self.record(effort=None)
+        self.record(model=None)
+        current, unspecified, unknown_effort, unknown_model = json.loads(self.call("./metrics", "summary", "--by-role"))
         self.assertEqual(current["totals"]["quota_wait_ms"], 60)
         self.assertEqual(current["model"], "gpt-6.3-astra")
         self.assertEqual(unspecified["totals"]["quota_wait_ms"], 0)
+        self.assertIsNone(unknown_effort["effort"])
+        self.assertEqual(unknown_effort["model"], "astra")
+        self.assertIsNone(unknown_model["model"])
+        self.assertEqual(unknown_model["effort"], "low")

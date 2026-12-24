@@ -44,3 +44,8 @@ feature/workflow-efficiency by fast-forward. Independent CI and full
 verification passed. Docker checks were inapplicable. Standards, Spec and
 CodeRabbit each reported zero findings. The post-integration review check
 passed and the registered source worktree was retired.
+
+After assembled review at `93908b2`, the concurrent submission test
+requires the specific lock rejection. A null repository must produce the
+unknown-capacity diagnostic. Disposable changes to both guards failed the
+focused tests. The scheduler itself is unchanged.

@@ -43,3 +43,10 @@ Status: resolved
   passed. Docker was inapplicable. Final Standards, Spec and CodeRabbit
   reviews reported zero findings. The post-integration check passed and
   the registered source worktree was retired.
+- CodeRabbit reported six findings across the assembled feature at
+  `93908b2`. Metrics now use only the shared synthetic Git setup.
+  Missing model and effort remain separate in role summaries. An interrupted
+  append previously blocked all summaries in a failing CLI test. Valid
+  records now survive on both sides of a damaged line, with a nonzero exit
+  and skipped count. Full verification and all three Docker suites passed.
+  Fresh assembled reviews and isolated CI pending.

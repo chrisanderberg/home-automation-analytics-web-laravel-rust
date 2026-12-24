@@ -73,7 +73,11 @@ JSON
 
 Keep the owner-only `assignment-metrics.jsonl` in the common Git directory
 local to this clone and its linked worktrees. Keep records and summaries out
-of commits, review submissions and external reports.
+of commits, review submissions and external reports. After an interrupted
+write, recording separates the next segment from the unfinished line.
+If any records are invalid, summaries print totals for valid records only,
+report the skipped count on stderr and exit nonzero. Treat those totals
+as incomplete.
 
 ## GitHub CLI access
 

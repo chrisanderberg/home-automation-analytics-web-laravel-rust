@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -122,13 +123,13 @@ echo "checked $*"
 
     def test_ci_times_each_attempted_stage_even_on_failure(self):
         self.ci("run")
-        self.assertRegex(self.diagnostics, r"CI setup: [0-9]+\.[0-9]+s")
-        self.assertRegex(self.diagnostics, r"CI full: [0-9]+\.[0-9]+s")
-        self.assertNotIn("CI docker:", self.diagnostics)
+        timing = r"^CI (\w+): [0-9]+\.[0-9]+s$"
+        self.assertEqual(re.findall(timing, self.diagnostics, re.MULTILINE), ["setup", "full"])
         self.script("verify", 'test "$1" != docker')
         self.commit()
         self.ci("run", success=False)
-        self.assertRegex(self.diagnostics, r"CI docker: [0-9]+\.[0-9]+s")
+        self.assertEqual(re.findall(timing, self.diagnostics, re.MULTILINE),
+                         ["setup", "full", "docker"])
         self.ci("check", success=False)
 
     def test_ci_uses_only_committed_content_and_disposes_checkout(self):
@@ -185,7 +186,8 @@ with socket.create_server(("127.0.0.1", 0)) as listener:
         Path({str(self.root / "continued")!r}).touch()
 """)
         self.commit()
-        process = subprocess.Popen(["./ci", "run", *self.args], cwd=self.root, env=self.env)
+        process = subprocess.Popen(["./ci", "run", *self.args], cwd=self.root, env=self.env,
+                                   stderr=subprocess.DEVNULL)
         pid = None
         try:
             deadline = time.monotonic() + 5
@@ -228,7 +230,8 @@ wait
             with self.subTest(signum=signum):
                 marker.unlink(missing_ok=True)
                 process = subprocess.Popen(["./ci", "run", *self.args], cwd=self.root,
-                                           env=dict(self.env, TMPDIR=str(self.root)))
+                                           env=dict(self.env, TMPDIR=str(self.root)),
+                                           stderr=subprocess.DEVNULL)
                 pid = None
                 try:
                     deadline = time.monotonic() + 5

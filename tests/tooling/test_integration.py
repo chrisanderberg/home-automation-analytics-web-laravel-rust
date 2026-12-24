@@ -10,7 +10,8 @@ import time
 
 import test_trial
 from application import build_artifact
-from test_review import ReviewFixture, ROOT
+from git_fixture import ROOT
+from review_fixture import ReviewFixture
 
 
 @contextmanager
