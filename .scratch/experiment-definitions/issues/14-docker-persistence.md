@@ -56,3 +56,7 @@ The complete formatted unittest report exposed a private synthetic marker in tra
 The regression checks each diagnostic marker and induced request failures during discovery setup, the home page probe and competing control and definition writes. Each rendered report must contain the expected failure reason and exclude markers and extra diagnostic text. All seven deployment tests passed.
 
 On 064536aca235af85e3e837070cea4142e71b7a79 with TMPDIR=/var/tmp and taskset -c 0-7, concurrent verification passed. `./verify full` took 236,066 ms with 47 Rust tests, frontend checks, production assets, both Chromium sizes and 174 tooling tests. `./verify docker` took 296,561 ms with 6 lifecycle, 7 deployment and 14 recovery tests. Only tracker comments changed afterward.
+
+### Assembled feature CodeRabbit correction
+
+The recovery test now edits each archived entry at revision 2. All 14 recovery tests passed, including the snapshot check for preserved identifiers, corrected metadata, archive status and unchanged combination totals. See ticket 03 for full verification.

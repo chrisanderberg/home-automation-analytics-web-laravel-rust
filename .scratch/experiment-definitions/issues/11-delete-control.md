@@ -51,3 +51,7 @@ User stories: 16, 23, 24, 25, 26, 29
 ### Assembled feature correction
 
 Two sessions exercised deletion and same-name replacement of a control during a control edit and during a child edit. Both saves returned 404. Both Chromium sizes retained the drafts for copying or dismissal and verified the replacement at its new address. See ticket 03 for verification.
+
+### Assembled feature CodeRabbit correction
+
+Chromium now verifies the required state of the typed name alongside the existing checks for incorrect input, cancellation and fresh confirmation. See ticket 03 for verification.

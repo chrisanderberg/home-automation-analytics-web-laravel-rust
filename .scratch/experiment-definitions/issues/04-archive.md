@@ -60,3 +60,7 @@ User stories: 5, 10, 11, 12, 13, 15, 19, 20, 21, 29
 
 - Independent clean full and Docker CI passed. The scoped binding warning from Standards and the draft loss during concurrent archival from Spec were corrected. Final Standards, Spec and CodeRabbit reviews reported zero findings.
 - Fast-forwarded feature/experiment-definitions to 1a021f5f978bd609353a26219ba29479cd236b7c. Review passed on both source and destination.
+
+### Assembled feature CodeRabbit correction
+
+A scoped update now changes archive status and increments the stored revision together only when status changes. Concurrent duplicate requests for each transition advance the revision once. HTTP tests reject older edits and individual deletion confirmations after both transitions and exercise editing with the current revision while archived. See ticket 03 for verification.

@@ -58,3 +58,11 @@ The two-session Chromium journey failed when saving an edit after another browse
 The production build passed the focused welcome journey at 1280×800 and 375×812. It checks 404 responses for edits to a deleted definition, a deleted control and a definition whose parent disappeared. It also checks a refresh that removes the edited row, unchanged same-name replacements, validation and repeated stale revisions.
 
 On 064536aca235af85e3e837070cea4142e71b7a79 with TMPDIR=/var/tmp and taskset -c 0-7, concurrent verification passed. `./verify full` took 236,066 ms with 47 Rust tests, frontend checks, production assets, both Chromium sizes and 174 tooling tests. `./verify docker` took 296,561 ms with 6 lifecycle, 7 deployment and 14 recovery tests. Only tracker comments changed afterward.
+
+### Assembled feature CodeRabbit corrections
+
+On 4dc4fb8a03ff0a2c8f4e307ea542026b564c3011, the new Chromium assertion failed on the editable name's missing required state. The new HTTP regression accepted a stale control edit after archival with a 302 instead of rejecting it with a 422.
+
+Implementation f56698d96675066d865caa828aa6bacd62baf8a5 exposes required names except on retired read-only drafts and marks the typed control deletion confirmation as required. Both Chromium sizes passed against rebuilt production assets. They also check that invalid drafts survive concurrent archival with validation errors visible and saving disabled pending review. All 26 controls tests passed, including archive and restore across all four entry types.
+
+With TMPDIR=/var/tmp and taskset -c 0-7, concurrent verification passed on the implementation tree. `./verify full` took about 250 seconds with 48 Rust tests, frontend checks, a production build, Chromium at 1280×800 and 375×812 and 174 tooling tests. `./verify docker` took about 445 seconds with 6 lifecycle, 7 deployment and 14 recovery tests. Only tracker comments changed afterward.

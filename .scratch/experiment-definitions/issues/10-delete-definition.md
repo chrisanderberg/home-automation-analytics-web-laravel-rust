@@ -63,3 +63,7 @@ User stories: 10, 11, 16, 23, 24, 25, 26, 29
 ### Assembled feature correction
 
 A second browser deleted and recreated All. The original browser retained the draft after a 404 on save and, in a separate case, after archiving the control refreshed the definitions. Both desktop and mobile journeys checked dismissal and reloaded the replacement to verify its metadata. See ticket 03 for verification.
+
+### Assembled feature CodeRabbit correction
+
+The HTTP regression checks that each model, condition and evaluation variant requires fresh deletion confirmation after archive and after restore, even with the same name and identifier. Confirming the latest revision still permits eligible archived deletion. See ticket 03 for verification.
