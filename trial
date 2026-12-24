@@ -4,10 +4,13 @@
 import argparse
 from contextlib import closing, ExitStack
 import fcntl
+from http.client import HTTPConnection, HTTPException
+import json
 import os
 from pathlib import Path
 import re
 import runpy
+import secrets
 import shlex
 import shutil
 import signal
@@ -82,6 +85,91 @@ def trial_failure(root, stage, reason):
     sys.exit(f"Trial {stage} failed ({reason}) in {root.relative_to(Path.cwd())}. {hint}")
 
 
+def discovery_session(root, port, options, leases):
+    path = root / "discovery"
+    path.unlink(missing_ok=True)
+    pending = root / "discovery.pending"
+    pending.unlink(missing_ok=True)
+    session = leases.enter_context(pending.open("x"))
+    leases.callback(pending.unlink, missing_ok=True)
+    leases.callback(path.unlink, missing_ok=True)
+    token = secrets.token_hex(32)
+    session.write(f"{port} {token}")
+    session.flush()
+    fcntl.flock(session, fcntl.LOCK_EX)
+    options["pass_fds"] += (session.fileno(),)
+    options["env"]["ANALYTICS_API_TOKEN"] = token
+    return session
+
+
+def discover(root, name):
+    hint = f"Start a local populated trial with ./trial start {name} --scenario populated (choose an unused name if needed)."
+    path = root / "discovery"
+    if path.is_symlink() or not path.is_file():
+        sys.exit(hint)
+    host, _ = runpy.run_path("dev")["loopback_identity"](root)
+    with path.open() as session:
+        try:
+            port, token = session.read().split()
+            if not 1024 <= int(port) <= 65535 or not re.fullmatch("[a-f0-9]{64}", token):
+                sys.exit(hint)
+            walkthrough(session, host, int(port), token, hint)
+        except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
+            sys.exit(f"Discovery could not read the trial. {hint}")
+
+
+def walkthrough(session, host, port, token, hint):
+    def request(endpoint, body=None):
+        with closing(HTTPConnection(host, port, timeout=5)) as connection:
+            connection.connect()
+            # Only the serving process holds this lock. Check after connecting
+            # so a reused port cannot receive a previous trial's credential.
+            try:
+                fcntl.flock(session, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                pass
+            else:
+                sys.exit(hint)
+            headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+            connection.request("POST" if body else "GET", "/api/v1/" + endpoint,
+                               json.dumps(body) if body else None, headers)
+            response = connection.getresponse()
+            if response.status in (401, 503):
+                sys.exit(f"Discovery unavailable (HTTP {response.status}). Restart the trial and try again.")
+            if response.status == 404:
+                if endpoint == "definitions/lookup":
+                    sys.exit("Run discovery again. Save Clock in Garden lights before pressing Enter.")
+                sys.exit("Garden lights is missing. Reset a disposable populated trial and restart.")
+            if response.status != 200:
+                sys.exit(f"Discovery failed (HTTP {response.status}). {hint}")
+            return json.load(response)
+
+    def show(group, entries):
+        for entry in entries:
+            status = " (archived)" if entry["archived"] else ""
+            print(f'{group} {json.dumps(entry["name"])[1:-1]}{status} {uuid.UUID(entry["id"])}')
+
+    show("Control", request("controls"))
+    experiment = request("experiments/lookup", {"name": "Garden lights"})
+    show("Experiment", [experiment["control"]])
+    show("Model", experiment["models"])
+    show("Condition", experiment["conditions"])
+    show("Evaluation variant", experiment["variants"])
+    original = next((model["id"] for model in experiment["models"] if model["name"] == "Timer"), None)
+    if not original or any(model["name"] == "Clock" for model in experiment["models"]):
+        sys.exit("Start with Timer and no Clock. Reset a disposable populated trial and restart.")
+    print(f"Open http://{host}:{port} and edit Timer in Garden lights. Rename it Clock, save and press Enter.",
+          flush=True)
+    if not sys.stdin.readline():
+        sys.exit("Run discovery interactively and press Enter after saving.")
+    renamed = request("definitions/lookup", {
+        "control_id": experiment["control"]["id"], "kind": "model", "name": "Clock",
+    })
+    if renamed["id"] != original or renamed["name"] != "Clock":
+        sys.exit("Clock has a different identifier. Edit Timer in place.")
+    print(f"Clock {original} (unchanged)")
+
+
 def start(root, name, model, origin, lock, checkout, scenario):
     if not Path("public/build").is_dir():
         sys.exit("Trial assets missing from public/build. Run ./setup before starting the trial.")
@@ -133,9 +221,12 @@ def start(root, name, model, origin, lock, checkout, scenario):
                 except sqlite3.Error:
                     trial_failure(root, "populate", "check trial migrations and storage")
             stage = "serve"
+            session = discovery_session(root, port, options, leases) if scenario == "populated" and not origin else None
             server = setup["launch_server"](
                 leases, [app, stage, "--host", host, "--port", str(port)], timeout=5, **options,
             )
+            if session:
+                session.close()
         except subprocess.TimeoutExpired:
             trial_failure(root, stage, "timeout after 30 seconds")
         except OSError:
@@ -149,6 +240,8 @@ def start(root, name, model, origin, lock, checkout, scenario):
                 trial_failure(root, "serve", "HTTP readiness timeout after 15 seconds")
             time.sleep(0.1)
         (root / "port").write_text(str(port))
+        if session:
+            (root / "discovery.pending").rename(root / "discovery")
         selection.write_text(model)
         route = f"Use an authenticated proxy at {origin}." if origin else "Open the page."
         restart = shlex.join(["./trial", "start", name] + (["--protected-origin", origin] if origin else []))
@@ -176,7 +269,7 @@ def main():
         sys.exit("Worktree retirement in progress.")
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["start", "reset", "retire"])
+    parser.add_argument("action", choices=["start", "reset", "retire", "discover"])
     parser.add_argument("name")
     parser.add_argument("--scenario", choices=SCENARIOS)
     parser.add_argument("--model", choices=MODELS)
@@ -194,6 +287,8 @@ def main():
     paths = (storage, parent.parent, parent, root, lock_path)
     if any(path.is_symlink() for path in paths):
         sys.exit("Trial directories and locks must not be symbolic links.")
+    if args.action == "discover":
+        return discover(root, args.name)
     parent.mkdir(parents=True, exist_ok=True)
     lock = lock_path.open("a")
     try:

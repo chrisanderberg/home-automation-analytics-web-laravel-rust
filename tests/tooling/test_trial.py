@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from http.client import HTTPConnection
 import ipaddress
 import os
+import re
 import select
 import shutil
 import signal
@@ -207,6 +208,71 @@ os.unlink = interrupt_cleanup(os.unlink)
         with self.start("alpha") as (_, guide):
             self.assertIn("Evening lighting", guide)
 
+    def test_discovery_requires_running_populated_trial(self):
+        with self.start("blank", "--scenario", "empty"):
+            for name in ("missing", "blank"):
+                result = self.command("discover", name)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"./trial start {name} --scenario populated", result.stderr)
+
+    def test_discovery_rejected_credential_is_private(self):
+        app = self.root / test_setup.APP
+        app.rename(self.root / "app")
+        app.write_text(f'''#!/bin/sh
+if [ "$1" = serve ]; then
+    export ANALYTICS_API_TOKEN=synthetic-replacement-for-refused-credential
+fi
+exec "{self.root}/app" "$@"
+''')
+        app.chmod(0o755)
+        with self.start("sample", "--scenario", "populated") as (url, guide):
+            result = self.command("discover", "sample", input="")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue("401" in result.stderr and "Restart" in result.stderr)
+            self.assertFalse(re.search(r"(?i)authorization|bearer|[0-9a-f]{64}|synthetic-replacement|unauthorized",
+                                       guide + self.get(url)[0] + result.stdout + result.stderr))
+
+    def test_discovery_reports_missing_rename_and_stopped_trial(self):
+        with self.start("sample", "--scenario", "populated"):
+            result = self.command("discover", "sample", input="\n")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue("Save Clock" in result.stderr)
+            result = self.command("discover", "sample", input="")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue("press Enter" in result.stderr)
+        result = self.command("discover", "sample")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("./trial start sample", result.stderr)
+
+    def test_discovery_follows_browser_rename(self):
+        with self.start("sample", "--scenario", "populated") as (url, guide):
+            with subprocess.Popen(
+                ["./trial", "discover", "sample"], cwd=self.root, env=self.env,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            ) as command:
+                try:
+                    self.assertTrue(select.select([command.stdout], [], [], 10)[0])
+                    before = ""
+                    for line in command.stdout:
+                        before += line
+                        if "press Enter" in line:
+                            break
+                    self.assertTrue(all(label in before for label in (
+                        "Garden lights", "Hall fan", "Old lamp (archived)", "Sunset",
+                        "Timer", "All", "Default", "Clock", "press Enter",
+                    )))
+                    identifier = re.search(r"Timer ([0-9a-f-]{36})", before)
+                    self.assertIsNotNone(identifier)
+                    self.assertEqual(browser.journey(url.geturl(), "375", "", "populated"), 0)
+                    after, errors = command.communicate("\n", timeout=10)
+                    self.assertEqual(command.returncode, 0)
+                    self.assertTrue(f"Clock {identifier[1]} (unchanged)" in after)
+                    self.assertFalse(re.search(r"(?i)authorization|bearer|[0-9a-f]{64}",
+                                               guide + before + after + errors))
+                finally:
+                    if command.poll() is None:
+                        command.kill()
+
     def test_populated_scenario_is_isolated(self):
         with self.start("blank", "--scenario", "empty") as (blank, _):
             with self.start("sample", "--scenario", "populated") as (url, _):
@@ -242,9 +308,9 @@ os.unlink = interrupt_cleanup(os.unlink)
             self.assertIn("Evening lighting", html)
             self.assertIn("Sunset", html)
 
-    def command(self, *args):
+    def command(self, *args, input=None):
         return subprocess.run(["./trial", *args], cwd=self.root, env=self.env,
-                              text=True, capture_output=True, timeout=10)
+                              text=True, capture_output=True, timeout=10, input=input)
 
     def test_escaping_ancestor_does_not_touch_other_trials(self):
         other = self.root.parent / (self.root.name + "-other")

@@ -62,6 +62,35 @@ the lighting example.
    Stop both before running `./trial retire blank` and
    `./trial retire sample` to discard both trials.
 
+## Check discovery across a rename
+
+Use a fresh local trial with synthetic names. Leave both terminals open.
+
+1. In the first terminal run `./trial start garden --scenario populated`.
+   Wait for the loopback URL and **Synthetic trial garden**.
+2. In the same checkout in another terminal run `./trial discover garden`.
+   Expect **Garden lights**, **Hall fan** and archived **Old lamp** with
+   their identifiers. The Garden lights experiment lists **Sunset** and
+   **Timer**, condition **All** and evaluation variant **Default**. Note
+   the identifier beside **Timer**. Leave the command waiting.
+3. Open the printed URL in the browser. Under **Garden lights**, choose
+   **Edit model Timer**, change **Name** to **Clock** and choose
+   **Save model**. Once **Clock** appears, press Enter in the second
+   terminal. Expect `Clock <identifier> (unchanged)` with the same
+   identifier you noted. Only the browser makes changes.
+4. To repeat, stop the server with Ctrl+C, run `./trial reset garden`
+   and restart with `./trial start garden`. Reset discards this trial's
+   edits and creates new identifiers on restart. To remove it instead,
+   stop it and run `./trial retire garden`.
+
+Discovery works only for a running local populated trial without
+`--protected-origin`. The launcher generates a private credential for
+each run and removes its session file on normal shutdown. Keep trial
+storage private. No credential entry or request logging is needed.
+If authentication fails, restart the trial and rerun the command.
+If you pressed Enter too soon, rerun before saving. If Timer is missing
+or Clock already exists, use a fresh name for the trial or reset it.
+
 ## Optional LAN access
 
 Use a dedicated HTTPS origin on an operator-managed reverse proxy on the
