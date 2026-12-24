@@ -4,7 +4,11 @@
 
 Blocked by: 07, 12
 
-Status: ready-for-agent
+Status: claimed
+
+Base: feature/experiment-definitions 48519f03d1d38da235b24ccbfb90b3032e9c7085
+
+Branch: t3/experiment-discovery-walkthrough
 
 User stories: 16, 30, 31, 33, 35, 37, 38
 
