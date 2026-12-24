@@ -38,7 +38,46 @@ async function welcome(page: Page, url: URL) {
     await checkRanks(/Sunset.*84%/, /Fixed time.*62%/);
 }
 
-async function controls(page: Page, url: URL) {
+async function copyId(page: Page, label: string, hasTouch: boolean) {
+    step = `copy ID for ${label}`;
+    const button = page.getByRole('button', { name: `Copy ID for ${label}`, exact: true });
+    if (hasTouch) await button.tap();
+    else await button.press('Enter');
+    await page
+        .getByRole('status')
+        .filter({ hasText: `Copied ID for ${label}` })
+        .waitFor();
+    return page.evaluate(() => navigator.clipboard.readText());
+}
+
+async function manualCopy(page: Page, hasTouch: boolean, expected: string, unavailable: boolean) {
+    step = unavailable ? 'copy manually without clipboard access' : 'recover from rejected clipboard write';
+    await page.evaluate((missing) => {
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: missing
+                ? undefined
+                : { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) },
+        });
+    }, unavailable);
+    const button = page.getByRole('button', { name: 'Copy ID for model Sunset' });
+    if (hasTouch) await button.tap();
+    else await button.press('Space');
+    await page.getByRole('status').filter({ hasText: 'Copy failed' }).waitFor();
+    const field = page.getByRole('textbox', { name: 'ID for model Sunset' });
+    assert.equal(await field.inputValue(), expected);
+    if (hasTouch) await field.tap();
+    else await field.focus();
+    assert.equal(
+        await field.evaluate((input: HTMLInputElement) =>
+            input.value.slice(input.selectionStart!, input.selectionEnd!),
+        ),
+        expected,
+    );
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+}
+
+async function controls(page: Page, url: URL, hasTouch: boolean) {
     step = 'empty controls and separate comparison';
     await page.goto(url.href);
     const first = page.getByRole('button', { name: 'Create your first control' });
@@ -97,6 +136,11 @@ async function controls(page: Page, url: URL) {
         await page.getByText(label, { exact: true }).waitFor();
         if (kind !== 'model') await page.getByText('Incomplete', { exact: true }).waitFor();
     }
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url.origin });
+    const copied = new Map<string, string>();
+    for (const label of ['control Porch lighting', 'model Sunset', 'condition Rainy', 'evaluation variant Strict']) {
+        copied.set(label, await copyId(page, label, hasTouch));
+    }
     step = 'confirm configuration and definitions after reload';
     await page.reload();
     for (const text of ['All', 'Default', 'Rainy', 'Strict', 'Sunset', 'Ready', 'Synthetic evaluation variant']) {
@@ -104,6 +148,21 @@ async function controls(page: Page, url: URL) {
     }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByText(/without registration.*does not confirm that evidence is arriving/).waitFor();
+    step = 'compare copied IDs with persisted entries';
+    const { props } = JSON.parse(await page.locator('script[type="application/json"]').innerText());
+    assert.equal(copied.get('control Porch lighting'), props.control.id);
+    for (const [group, kind, label] of [
+        ['models', 'model', 'Sunset'],
+        ['conditions', 'condition', 'Rainy'],
+        ['variants', 'evaluation variant', 'Strict'],
+    ]) {
+        const entry = props[group].find((item: { name: string }) => item.name === label);
+        assert.equal(copied.get(`${kind} ${label}`), entry.id);
+    }
+    for (const unavailable of [false, true]) {
+        await manualCopy(page, hasTouch, copied.get('model Sunset')!, unavailable);
+        await page.reload();
+    }
     step = 'preserve a conflicting draft';
     await page.getByRole('link', { name: 'Controls' }).click();
     await summary.waitFor();
@@ -117,10 +176,10 @@ async function controls(page: Page, url: URL) {
     assert.equal(await description.inputValue(), 'Alternate schedule');
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await summary.click();
-    await archiveExperiment(page, detail);
+    await archiveExperiment(page, detail, hasTouch, copied);
 }
 
-async function archiveExperiment(page: Page, detail: string) {
+async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, copied: Map<string, string>) {
     step = 'archive definitions and suspend a control';
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const text = (name: string) => page.getByText(name, { exact: true });
@@ -136,6 +195,13 @@ async function archiveExperiment(page: Page, detail: string) {
     await page.reload();
     await show('models').waitFor();
     for (const label of ['Sunset', 'All', 'Default']) assert.equal(await text(label).count(), 0);
+    assert.equal(await button('Copy ID for model Sunset').count(), 0);
+    await show('models').check();
+    assert.equal(await copyId(page, 'control Porch lighting', hasTouch), copied.get('control Porch lighting'));
+    assert.equal(await copyId(page, 'model Sunset', hasTouch), copied.get('model Sunset'));
+    await manualCopy(page, hasTouch, copied.get('model Sunset')!, true);
+    await page.reload();
+    step = 'restore All while suspended';
     await show('conditions').check();
     await text('All').waitFor();
     assert.equal(await text('Default').count(), 0);
@@ -171,6 +237,7 @@ async function archiveExperiment(page: Page, detail: string) {
     await page.reload();
     await text('Sunset').waitFor();
     await text('Default').waitFor();
+    for (const [label, id] of copied) assert.equal(await copyId(page, label, hasTouch), id);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
@@ -179,14 +246,14 @@ async function run() {
     try {
         step = 'parse target URL';
         const url = new URL(process.argv[2]);
-        for (const viewport of [
-            { width: 1280, height: 800 },
-            { width: 375, height: 812 },
+        for (const { viewport, hasTouch } of [
+            { viewport: { width: 1280, height: 800 }, hasTouch: false },
+            { viewport: { width: 375, height: 812 }, hasTouch: true },
         ]) {
             if (process.argv[3] && viewport.width !== Number(process.argv[3])) continue;
             console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
-            const page = await browser.newPage({ viewport, serviceWorkers: 'block' });
+            const page = await browser.newPage({ viewport, hasTouch, serviceWorkers: 'block' });
             page.setDefaultTimeout(5000);
             let blocked = false;
             await page.route('**/*', (route) => {
@@ -195,7 +262,7 @@ async function run() {
                 return route.abort();
             });
             await welcome(page, url);
-            if (process.argv[3]) await controls(page, url);
+            if (process.argv[3]) await controls(page, url, hasTouch);
             step = 'check for cross-origin requests';
             assert(!blocked);
             await page.close();
