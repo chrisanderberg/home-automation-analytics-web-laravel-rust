@@ -52,6 +52,39 @@ set -- --base "$BASE" --target feature/development-workflow --scope ticket \
 ./review check "$@"
 ```
 
+## Coordinate included reviews
+
+One coordinator keeps the ready queue across worktrees. After both
+independent passes, use local source branch names in arrival order.
+For example, with one remaining prerequisite for a feature
+
+```sh
+set -- --reserve-final --queue ready:docs blocker:api required:last-ticket
+./review schedule "$@"
+# From the selected branch's worktree with its own attestations
+./review run --standards-pass "$SHA" --spec-pass "$SHA" --synthetic "$@"
+```
+
+Priority is `required` (prerequisites of the impending feature), `blocker`
+(unblocks other work), `final` (assembled feature), then `ready`. Ties go
+to the oldest entry. Use `--reserve-final` only as assembly approaches.
+The last slot then goes only to a prerequisite or the assembled feature.
+Remove the reservation if assembly slips. Refresh the queue after each
+attempt, removing completed or stale entries. Omit queue flags on `run`
+only for a single candidate without a reservation.
+
+`schedule` reads included capacity and recommends a branch. It grants
+no approval and books no remote slot. Supply the same queue to `run`,
+which checks usage again and serializes submissions across linked
+worktrees. Keep other clones under the same coordinator. If busy,
+reserved, exhausted or uncertain, leave review pending, record the
+wait locally and continue unrelated work. Recheck with `schedule` when
+capacity or readiness changes. Resume with `run` only for unchanged
+pins and passes. After interruption confirm the CLI has stopped before
+retrying. Never enable credits or retain raw usage responses.
+
+## Integration and publication
+
 For main use `--target main --scope feature` and omit `--ticket`, or use
 `--target main --scope standalone` with one ticket and all feature checks.
 Run `./review install` once per clone. Existing custom hooks require manual
