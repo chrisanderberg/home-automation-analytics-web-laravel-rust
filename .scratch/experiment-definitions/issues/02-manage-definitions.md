@@ -51,3 +51,12 @@ Claimed on t3/manage-experiment-definitions at feature/experiment-definitions ba
 - Verified 417ad4cc025c227190b96650a5fc4b8a24a503f6 with the feature tip 07c3e7642958d046ec667c60b2046c3a56a77857 already included.
 - ./verify full passed in 161.315 seconds. ./verify docker passed in 475.127 seconds. Combined verification took 636,442 ms.
 - Only this ticket changed afterward. Status remains claimed pending coordinator handoff and CI.
+
+### Discovery integration and Standards correction
+
+- Merged feature/experiment-definitions at a0ff476759f2222451f0506b3b6e2eaf018fb676 into the claimed branch. Verified merge commit 4f9c3aacb26b302af64f4e06972e20835bf12b06. The original ticket base remains 07c3e7642958d046ec667c60b2046c3a56a77857.
+- Resolved the controls handler and module conflicts with both sets of routes intact. Recovery removes both migration records for the earlier schema fixture. Checked the automatic merges for model ownership, identifiers, archive state, concurrent creation and discovery token rotation.
+- Removed duplicate whitespace normalization and Unicode folding. The management module now exposes only prepare_name to sibling handlers, using Control::display_name and Control::matching_key from discovery with the existing management length check. No public behavior changed. Retained validated field mapping, transactional creation, temporary backfill defaults and the shared React component location.
+- ./verify full passed in 160.738 seconds, including 17 Rust tests (8 controls and 7 discovery), frontend checks and build, desktop and mobile Chromium and 155 tooling tests.
+- ./verify docker passed in 380.500 seconds with 5 lifecycle, 7 deployment and 11 recovery tests. Combined verification took 541,238 ms.
+- Only this ticket changed after verification. Status remains claimed for coordinator CI and independent reviews.
