@@ -8,14 +8,27 @@ import tempfile
 import zipfile
 
 
+def local_docker_environment(env):
+    endpoint = subprocess.run(
+        ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+        env=env, capture_output=True, text=True, timeout=10,
+    )
+    if endpoint.returncode or not endpoint.stdout.strip().startswith("unix:///"):
+        raise RuntimeError("Docker requires a local Unix socket")
+    env.pop("DOCKER_CONTEXT", None)
+    env["DOCKER_HOST"] = endpoint.stdout.strip()
+    return env
+
+
 def run(project, action, **streams):
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", project):
         raise SystemExit("Expected a Compose project name")
+    env = local_docker_environment(os.environ.copy())
     volume = project + "_data"
     owner = subprocess.check_output([
         "docker", "volume", "inspect", "--format",
         '{{index .Labels "com.docker.compose.project"}}', volume,
-    ], text=True).strip()
+    ], env=env, text=True).strip()
     if owner != project:
         raise SystemExit("Volume does not belong to the requested project")
     script = Path(__file__).with_name("recovery.py").read_text()
@@ -23,7 +36,7 @@ def run(project, action, **streams):
     subprocess.run([
         "docker", "run", "--rm", "-i", "--log-driver", "none", "--network", "none", "--user", "10001:10001",
         "-v", volume + ":/data", "python:3.13-slim-bookworm", "python", "-c", script, action, *migrations,
-    ], check=True, **streams)
+    ], check=True, env=env, **streams)
 
 
 def execute(restoring):
@@ -57,7 +70,7 @@ def execute(restoring):
 def main(*, restoring):
     try:
         execute(restoring)
-    except subprocess.CalledProcessError:
+    except subprocess.SubprocessError:
         raise SystemExit("Maintenance failed")
-    except (OSError, zipfile.BadZipFile) as error:
+    except (OSError, RuntimeError, zipfile.BadZipFile) as error:
         raise SystemExit(str(error))

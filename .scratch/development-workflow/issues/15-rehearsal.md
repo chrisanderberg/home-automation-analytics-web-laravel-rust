@@ -95,3 +95,20 @@ tests passed in `./verify docker`. The outer logging wrappers failed
 when saving exit codes to a reserved shell variable after each run.
 The final suite reports confirmed completion. Fresh feature reviews and
 independent CI remain pending.
+
+Assembled feature b3cdc43 passed independent full and Docker CI and
+the Spec review. Standards found that changing Docker contexts between
+volume inspection and the maintenance container starting could direct
+backup or replacement to another daemon.
+
+With a synthetic Docker CLI, both `./backup` and `./restore --replace`
+used the second socket after inspection. A synthetic remote endpoint
+also reached volume inspection. All four Docker connection tests passed
+after sharing the local socket check between maintenance and verification.
+Each command pins the validated socket while preserving Docker user
+configuration. The README documents the per-command scope.
+
+Both `./verify full` and `./verify docker` exited successfully with
+both Chromium widths, 134 tooling tests, 5 lifecycle tests, 6 deployment
+tests and 9 recovery tests. Fresh feature reviews and independent CI
+remain pending.

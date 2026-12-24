@@ -130,7 +130,12 @@ These checks do not require daemon access or touch the installation.
 ### Back up before upgrading
 
 Use Python 3 and the same local Docker daemon and Compose project name
-(`haa` here). Stop traffic and all writers, including any manual SQLite
+(`haa` here). Both `./backup` and `./restore` require a local Unix socket.
+Each command uses the socket it resolved at startup for both volume
+inspection and maintenance, even if the active Docker context changes.
+Check the selected context before each command.
+
+Stop traffic and all writers, including any manual SQLite
 tools. The entrypoint and maintenance commands lock the volume exclusively.
 Keep the current release and store a separate protected copy of
 `.env.production` off the host. The archive excludes the application key.

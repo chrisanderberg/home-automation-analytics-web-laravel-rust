@@ -14,20 +14,14 @@ import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+local_docker_environment = runpy.run_path(str(ROOT / "maintenance.py"))["local_docker_environment"]
 defer_interrupts = runpy.run_path(str(ROOT / "setup"))["defer_interrupts"]
 
 
 def docker_environment():
     names = ("PATH", "HOME", "DOCKER_CONFIG", "DOCKER_HOST", "DOCKER_CONTEXT")
     env = {name: os.environ[name] for name in names if name in os.environ}
-    endpoint = subprocess.run(
-        ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
-        env=env, capture_output=True, text=True, timeout=10,
-    )
-    if endpoint.returncode or not endpoint.stdout.strip().startswith("unix:///"):
-        raise RuntimeError("Docker verification requires a local Unix socket")
-    env.pop("DOCKER_CONTEXT", None)
-    env["DOCKER_HOST"] = endpoint.stdout.strip()
+    env = local_docker_environment(env)
     env["HAA_APP_KEY"] = "base64:" + base64.b64encode(os.urandom(32)).decode()
     return env
 
@@ -59,6 +53,50 @@ class DockerConnection(unittest.TestCase):
             docker("use", "remote-test")
             self.assertEqual(docker("inspect", "--format", "{{.Endpoints.docker.Host}}", env=env),
                              "unix:///tmp/synthetic.sock")
+
+    def test_maintenance_keeps_inspected_daemon_after_context_switch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            docker = root / "docker"
+            docker.write_text("""#!/usr/bin/env python3
+import os
+from pathlib import Path
+import sys
+import zipfile
+
+config = Path(os.environ["DOCKER_CONFIG"])
+context = config / "endpoint"
+host = os.environ.get("DOCKER_HOST") or context.read_text()
+if sys.argv[1:3] == ["context", "inspect"]:
+    print(host)
+elif sys.argv[1:3] == ["volume", "inspect"]:
+    assert host == "unix:///initial.sock"
+    context.write_text("unix:///different.sock")
+    print("synthetic")
+elif sys.argv[1] == "run":
+    (config / "used").write_text(host)
+    if "backup" in sys.argv:
+        with zipfile.ZipFile(sys.stdout.buffer, "w") as archive:
+            archive.writestr("database.sqlite", b"synthetic")
+else:
+    sys.exit(1)
+""")
+            docker.chmod(0o700)
+            env = dict(os.environ, DOCKER_CONFIG=directory, DOCKER_HOST="", DOCKER_CONTEXT="",
+                       PATH=directory + os.pathsep + os.environ["PATH"])
+            archive = root / "snapshot.zip"
+            for command in (["./backup", "synthetic", archive], ["./restore", "synthetic", archive, "--replace"]):
+                with self.subTest(command=command[0]):
+                    (root / "endpoint").write_text("unix:///initial.sock")
+                    (root / "used").unlink(missing_ok=True)
+                    subprocess.run(command, cwd=ROOT, env=env, check=True, capture_output=True, timeout=10)
+                    self.assertEqual((root / "used").read_text(), "unix:///initial.sock")
+
+            (root / "endpoint").write_text("ssh://synthetic.invalid")
+            result = subprocess.run(["./restore", "synthetic", archive, "--replace"],
+                                    cwd=ROOT, env=env, capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("local Unix socket", result.stderr)
 
     def test_remote_context_refused_before_project_creation(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(
