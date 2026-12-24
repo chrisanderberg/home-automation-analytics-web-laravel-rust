@@ -258,6 +258,61 @@ def port(host, preferred, leases):
                 process.wait(timeout=5)
                 process.stdout.close()
 
+    def test_discovery_draining_child_does_not_send_to_reused_port_after_prompt(self):
+        root = self.root / "storage/app/trials/sample"
+        root.mkdir(parents=True)
+        (root / "populated").touch()
+        (root / "initialized").touch()
+        (self.root / test_setup.APP).write_text('''#!/usr/bin/python3
+import json, signal, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+if sys.argv[1] != "serve":
+    sys.exit()
+
+timer = dict(name="Timer", id="00000000-0000-4000-8000-000000000001", archived=False)
+responses = iter([{}, [], dict(control=timer, models=[timer], conditions=[], variants=[]), timer, None])
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        result = next(responses)
+        if result is None:
+            self.server.server_close()
+        self.send_response(404 if result is None else 200)
+        self.end_headers()
+        self.wfile.write(json.dumps(result).encode())
+
+    do_POST = do_GET
+
+with HTTPServer((sys.argv[3], int(sys.argv[5])), Handler) as server:
+    for _ in range(5):
+        server.handle_request()
+signal.pause()
+''')
+        with self.start("sample") as (url, _), subprocess.Popen(
+            ["./trial", "discover", "sample"], cwd=self.root, env=self.env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        ) as command:
+            try:
+                self.read_prompt(command)
+                with socket.create_server((url.hostname, url.port)) as replacement:
+                    replacement.settimeout(5)
+                    command.stdin.write("\n")
+                    command.stdin.flush()
+                    with replacement.accept()[0] as connection:
+                        connection.settimeout(5)
+                        self.assertFalse(connection.recv(1))
+                _, errors = command.communicate(timeout=5)
+                self.assertNotEqual(command.returncode, 0)
+                self.assertIn("./trial start sample", errors)
+            finally:
+                if command.poll() is None:
+                    command.kill()
+
     def test_discovery_interrupted_session_does_not_send_to_reused_port(self):
         process = self.launch("sample", "--scenario", "populated")
         try:

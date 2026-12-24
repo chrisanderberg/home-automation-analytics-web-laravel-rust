@@ -97,25 +97,37 @@ def session_path(root):
     return directory / hashlib.sha256(os.fsencode(root)).hexdigest()
 
 
-def owns_listener(server, host, port):
-    # The child inherits the session lock before it binds. Match the Linux
-    # listening socket inode to the child before publishing the session.
+def tcp_endpoint(host, port):
     address = int.from_bytes(socket.inet_aton(host), sys.byteorder)
-    endpoint = f"{address:08X}:{port:04X}"
-    process = Path("/proc") / str(server.pid)
+    return f"{address:08X}:{port:04X}"
+
+
+def owns_socket(process, local, remote=None):
+    # Before accept, Linux can report an established connection with inode 0.
+    deadline = time.monotonic() + 1
     try:
-        listeners = []
-        with (process / "net/tcp").open() as sockets:
-            for line in sockets:
-                fields = line.split()
-                if fields[1] == endpoint and fields[3] == "0A":
-                    listeners.append(fields[9])
-        if len(listeners) != 1:
-            return False
+        while True:
+            matches = []
+            with (process / "net/tcp").open() as sockets:
+                for line in sockets:
+                    fields = line.split()
+                    if fields[1] != local:
+                        continue
+                    if remote is None and fields[3] == "0A":
+                        matches.append(fields[9])
+                    elif remote is not None and fields[2] == remote and fields[3] == "01":
+                        matches.append(fields[9])
+            if len(matches) != 1:
+                return False
+            if matches[0] != "0":
+                break
+            if remote is None or time.monotonic() >= deadline:
+                return False
+            time.sleep(0.01)
         for descriptor in (process / "fd").iterdir():
             try:
-                if os.readlink(descriptor) == f"socket:[{listeners[0]}]":
-                    return server.poll() is None
+                if os.readlink(descriptor) == f"socket:[{matches[0]}]":
+                    return True
             except FileNotFoundError:
                 continue
     except (OSError, IndexError):
@@ -146,25 +158,33 @@ def discover(root, name):
     host, _ = runpy.run_path("dev")["loopback_identity"](root)
     with path.open() as session:
         try:
-            port, token = session.read().split()
+            port, token, pid, descriptor = session.read().split()
             if not 1024 <= int(port) <= 65535 or not re.fullmatch("[a-f0-9]{64}", token):
                 sys.exit(hint)
-            walkthrough(session, host, int(port), token, hint)
+            process = Path("/proc") / str(int(pid))
+            lease = process / "fd" / str(int(descriptor))
+            walkthrough(session, host, int(port), token, hint, lease)
         except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
             sys.exit(f"Discovery could not read the trial. {hint}")
 
 
-def walkthrough(session, host, port, token, hint):
+def walkthrough(session, host, port, token, hint, lease):
     def request(endpoint, body=None):
         with closing(HTTPConnection(host, port, timeout=5)) as connection:
             connection.connect()
-            # Only the serving process holds this lock. Check after connecting
-            # so a reused port cannot receive a previous trial's credential.
+            # A draining child can keep the lock after giving up its port.
+            # Verify the server end of this exact connection before writing.
             try:
                 fcntl.flock(session, fcntl.LOCK_SH | fcntl.LOCK_NB)
             except BlockingIOError:
                 pass
             else:
+                sys.exit(hint)
+            local = tcp_endpoint(*connection.sock.getpeername())
+            remote = tcp_endpoint(*connection.sock.getsockname())
+            if not owns_socket(lease.parent.parent, local, remote) or not os.path.samestat(
+                lease.stat(), os.fstat(session.fileno())
+            ):
                 sys.exit(hint)
             headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
             connection.request("POST" if body else "GET", "/api/v1/" + endpoint,
@@ -271,6 +291,7 @@ def start(root, name, model, origin, lock, checkout, scenario):
                 leases, [app, stage, "--host", host, "--port", str(port)], timeout=5, **options,
             )
             if session:
+                session.write(f" {server.pid} {session.fileno()}")
                 session.close()
         except subprocess.TimeoutExpired:
             trial_failure(root, stage, "timeout after 30 seconds")
@@ -284,7 +305,8 @@ def start(root, name, model, origin, lock, checkout, scenario):
             if time.monotonic() > deadline:
                 trial_failure(root, "serve", "HTTP readiness timeout after 15 seconds")
             time.sleep(0.1)
-        if session and not owns_listener(server, host, port):
+        if session and (not owns_socket(Path("/proc") / str(server.pid), tcp_endpoint(host, port))
+                        or server.poll() is not None):
             trial_failure(root, "serve", "could not verify trial listener ownership")
         (root / "port").write_text(str(port))
         if session:
