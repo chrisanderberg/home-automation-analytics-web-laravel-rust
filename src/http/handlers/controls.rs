@@ -1,11 +1,13 @@
 use laravel::db;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
 
+use super::metadata;
+use crate::actions::definitions;
 use crate::models::{Condition, Control, EvaluationVariant, StrategyModel};
 
 pub async fn index() -> laravel::Result<Page> {
@@ -43,7 +45,7 @@ pub struct NewControl {
 }
 
 pub async fn store(Valid(mut input): Valid<NewControl>) -> laravel::Result<Redirect> {
-    let name_key = super::metadata::prepare_name(&mut input.name)?;
+    let name_key = metadata::prepare_name(&mut input.name)?;
     let control = db::transaction(async |_| {
         // SQLite takes the write lock before this check, including for concurrent creates.
         if Control::query()
@@ -84,6 +86,31 @@ pub async fn show(control: Control) -> laravel::Result<Page> {
     ))
 }
 
+#[laravel::input(fills = Control)]
+#[validate(anyone)]
+pub struct EditControl {
+    #[validate(required)]
+    name: String,
+    #[validate(max_length(2000))]
+    description: Option<String>,
+    #[fill(skip)]
+    revision: i64,
+}
+
+pub async fn update(control: Control, Valid(mut input): Valid<EditControl>) -> laravel::Result<Redirect> {
+    let name_key = metadata::prepare_name(&mut input.name)?;
+    let target = Control::query().filter(Control::id.eq(control.id) & Control::revision.eq(input.revision));
+
+    definitions::edit(
+        Control::query()
+            .filter(Control::name_key.eq(&name_key) & Control::id.ne(control.id))
+            .exists(),
+        update!(target { name_key, revision += 1, ..input }),
+    )
+    .await?;
+    Ok(redirect!(show, &control))
+}
+
 fn readiness(models: u64, conditions: u64, variants: u64) -> (&'static str, Vec<&'static str>) {
     let missing: Vec<_> = [
         (models, "model"),
@@ -95,15 +122,4 @@ fn readiness(models: u64, conditions: u64, variants: u64) -> (&'static str, Vec<
     .collect();
     let status = if missing.is_empty() { "Ready" } else { "Incomplete" };
     (status, missing)
-}
-
-pub async fn update(control: Control, Valid(mut input): Valid<super::metadata::Edit>) -> laravel::Result<Redirect> {
-    let name_key = super::metadata::prepare_name(&mut input.name)?;
-    crate::actions::definitions::edit(
-        Control::query().filter(Control::name_key.eq(&name_key) & Control::id.ne(control.id)).exists(),
-        laravel::model::update!(Control::query().filter(Control::id.eq(control.id) & Control::revision.eq(input.revision)) {
-            name: input.name, name_key, description: input.description, revision += 1
-        }),
-    ).await?;
-    Ok(redirect!(show, &control))
 }
