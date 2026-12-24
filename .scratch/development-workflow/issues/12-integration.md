@@ -33,3 +33,10 @@ guarded push to a local bare repository.
 one high vulnerability. ./verify full passed including Chromium and 97
 tooling tests. Committed CI, independent reviews, CodeRabbit and actual
 integration remain pending with the coordinator.
+
+CI passed on ec84f42 and Standards reported zero findings. Spec review
+identified a moving base when --base names the destination branch. The
+regression test reproduced a failed receipt check after fast-forward.
+Resolving the base once under the lock for both review checks fixed it.
+The focused test and ./verify full passed, including 98 tooling tests.
+Fresh CI and reviews are pending.

@@ -30,6 +30,12 @@ class Integration(ReviewFixture):
     def command(self):
         return ["./integrate", "--destination", self.destination, "--candidate", self.head, *self.scope]
 
+    def test_target_name_as_base_stays_pinned_across_fast_forward(self):
+        self.reviewed()
+        self.call("./ci", "run", *self.ci)
+        self.call(*self.command(), "--base", "feature/example")
+        self.assertEqual(self.git("rev-parse", "feature/example"), self.head)
+
     def test_ticket_needs_both_checks_and_updates_the_destination_checkout(self):
         self.call("./integrate", "--help")
         self.call(*self.command(), ok=False)
