@@ -30,3 +30,9 @@ Claimed on t3/control-discovery at feature/experiment-definitions base 07c3e7642
 - ./setup --parallel passed. All six focused discovery HTTP tests and the focused deployment rotation test passed. Merging feature/experiment-definitions before verification reported already up to date at the original base.
 - Verified implementation f092f8bb514f4e1515d73b3edacb3bc2dbbe4e42. ./verify full passed in 300622 ms with 12 Rust tests, formatting, Clippy, frontend checks and build, desktop and mobile Chromium and 155 tooling tests.
 - ./verify docker passed in 503489 ms with 5 lifecycle, 7 deployment and 10 recovery tests. Verification ran concurrently with full. Ticket remains claimed for coordinator CI and independent reviews.
+
+### Standards corrections
+
+- Moved identity below the public handlers. Lookup now uses Laravel 0.4.0 typed input and request.validate with required and max_length(100) after shared whitespace normalization. Validation failures retain the generic 400 response.
+- The new HTTP regression passed before refactoring and after it. Query fields cannot supply a missing name or override a normalized 100-character body name. Added a single-element array to malformed cases. With typed validation alone the malformed-input test received 404 instead of 400. A raw object shape check now rejects duplicate and extra keys while ignoring field values for Laravel to bind and validate. All seven discovery HTTP tests passed.
+- Merging feature/experiment-definitions reported already up to date at 07c3e7642958d046ec667c60b2046c3a56a77857. Verified 58fed1cbc215b507207919e2ab6ffeffb927faa5 with concurrent runs. ./verify full passed in about 189 seconds including 13 Rust tests, formatting, Clippy, frontend checks and build, both Chromium sizes and 155 tooling tests. ./verify docker passed in about 482 seconds with 5 lifecycle, 7 deployment and 10 recovery tests. Ticket remains claimed for coordinator CI and independent reviews.
