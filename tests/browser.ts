@@ -116,6 +116,62 @@ async function controls(page: Page, url: URL) {
     assert.equal(await name.inputValue(), 'PORCH lighting');
     assert.equal(await description.inputValue(), 'Alternate schedule');
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await summary.click();
+    await archiveExperiment(page, detail);
+}
+
+async function archiveExperiment(page: Page, detail: string) {
+    step = 'archive definitions and suspend a control';
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const text = (name: string) => page.getByText(name, { exact: true });
+    const show = (group: string) => page.getByRole('checkbox', { name: `Show archived ${group} (1)` });
+    await button('Archive model Sunset').click();
+    await text('Missing a model').waitFor();
+    await button('Archive control').click();
+    await text('All combinations are suspended.').waitFor();
+    await button('Archive condition All').click();
+    await show('conditions').waitFor();
+    await button('Archive evaluation variant Default').click();
+    await show('evaluation variants').waitFor();
+    await page.reload();
+    await show('models').waitFor();
+    for (const label of ['Sunset', 'All', 'Default']) assert.equal(await text(label).count(), 0);
+    await show('conditions').check();
+    await text('All').waitFor();
+    assert.equal(await text('Default').count(), 0);
+    await button('Reactivate condition All').click();
+    await show('conditions').waitFor({ state: 'hidden' });
+    step = 'add a model while suspended';
+    await button('Add model').click();
+    await page.getByLabel('Name', { exact: true }).fill('Twilight');
+    await button('Save model').click();
+    await text('Twilight').waitFor();
+    await text('All combinations are suspended.').waitFor();
+    await page.getByRole('link', { name: 'Controls' }).click();
+    await show('controls').waitFor();
+    const summary = page.getByRole('link', { name: /Porch lighting/ });
+    assert.equal(await summary.count(), 0);
+    await show('controls').check();
+    assert.match(await summary.innerText(), /Archived[\s\S]*1 model[\s\S]*2 conditions[\s\S]*1 evaluation variant/i);
+    await summary.click();
+    step = 'reactivate and reload the same experiment';
+    await button('Reactivate control').click();
+    await text('Ready').waitFor();
+    await page.reload();
+    await text('Ready').waitFor();
+    assert.equal(page.url(), detail);
+    await text('All').waitFor();
+    await text('Twilight').waitFor();
+    await show('models').check();
+    await show('evaluation variants').check();
+    await button('Reactivate evaluation variant Default').click();
+    await show('evaluation variants').waitFor({ state: 'hidden' });
+    await button('Reactivate model Sunset').click();
+    await show('models').waitFor({ state: 'hidden' });
+    await page.reload();
+    await text('Sunset').waitFor();
+    await text('Default').waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
 async function run() {

@@ -1,13 +1,14 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
-import { action, MetadataForm, Missing } from '../../components/controls';
+import { action, MetadataForm, Missing, ArchiveButton, useArchiveFilter } from '../../components/controls';
 
 type Entry = { id: string; name: string; description?: string | null };
+type Definition = Entry & { archived: boolean };
 type Props = {
     control: Entry;
-    models: Entry[];
-    conditions: Entry[];
-    variants: Entry[];
+    models: Definition[];
+    conditions: Definition[];
+    variants: Definition[];
     status: string;
     missing: string[];
 };
@@ -49,6 +50,7 @@ export default function Show({ control, models, conditions, variants, status, mi
                     className={`my-6 rounded-xl px-5 py-4 ${status === 'Ready' ? 'bg-teal-100 text-teal-950' : 'bg-amber-100 text-amber-950'}`}
                 >
                     <strong>{status}</strong>
+                    {status === 'Archived' && <p>All combinations are suspended.</p>}
                     <Missing types={missing} />
                     {status === 'Ready' && (
                         <p>
@@ -58,23 +60,9 @@ export default function Show({ control, models, conditions, variants, status, mi
                         </p>
                     )}
                 </div>
-                {groups.map(({ title, entries, kind, path, hint }) => (
-                    <section key={path} className="mb-4 rounded-2xl bg-white p-6 shadow-sm">
-                        <h2 className="flex justify-between gap-4 text-lg font-semibold">
-                            {title}
-                            <span>{entries.length}</span>
-                        </h2>
-                        <p className="mt-1 text-sm">{hint}</p>
-                        <ul>
-                            {entries.map((entry) => (
-                                <li key={entry.id} className="mt-3 border-t border-stone-200 pt-3">
-                                    <strong>{entry.name}</strong>
-                                    {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
-                                </li>
-                            ))}
-                        </ul>
-                        <AddDefinition kind={kind} url={`/controls/${control.id}/${path}`} />
-                    </section>
+                <ArchiveButton url={`/controls/${control.id}`} kind="control" archived={status === 'Archived'} />
+                {groups.map((group) => (
+                    <DefinitionGroup key={group.path} {...group} url={`/controls/${control.id}/${group.path}`} />
                 ))}
             </main>
         </div>
@@ -93,5 +81,47 @@ function AddDefinition({ kind, url }: { kind: string; url: string }) {
                 </button>
             )}
         </div>
+    );
+}
+
+function DefinitionGroup({
+    title,
+    entries,
+    kind,
+    hint,
+    url,
+}: {
+    title: string;
+    entries: Definition[];
+    kind: string;
+    hint: string;
+    url: string;
+}) {
+    const { visible, activeCount, filter } = useArchiveFilter(title.toLowerCase(), entries, (entry) => entry.archived);
+    return (
+        <section className="mb-4 rounded-2xl bg-white p-6 shadow-sm">
+            <h2 className="flex justify-between gap-4 text-lg font-semibold">
+                {title}
+                <span>{activeCount}</span>
+            </h2>
+            <p className="mt-1 text-sm">{hint}</p>
+            {filter}
+            <ul>
+                {visible.map((entry) => (
+                    <li key={entry.id} className="mt-3 border-t border-stone-200 pt-3">
+                        <strong>{entry.name}</strong>
+                        {entry.archived && <span className="ml-2 text-sm">Archived</span>}
+                        {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
+                        <ArchiveButton
+                            url={`${url}/${entry.id}`}
+                            kind={kind}
+                            name={entry.name}
+                            archived={entry.archived}
+                        />
+                    </li>
+                ))}
+            </ul>
+            <AddDefinition kind={kind} url={url} />
+        </section>
     );
 }

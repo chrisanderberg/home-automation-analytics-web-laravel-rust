@@ -11,9 +11,9 @@ use crate::models::{Condition, Control, EvaluationVariant, StrategyModel};
 pub async fn index() -> laravel::Result<Page> {
     head::merge(Head::new().exact_title("Controls · Home Automation Analytics"));
     let controls = Control::query()
-        .with_count(Control::models)
-        .with_count(Control::conditions)
-        .with_count(Control::variants)
+        .with_count_where(Control::models, StrategyModel::archived.eq(false))
+        .with_count_where(Control::conditions, Condition::archived.eq(false))
+        .with_count_where(Control::variants, EvaluationVariant::archived.eq(false))
         .order_by(Control::name.asc())
         .get()
         .await?;
@@ -23,7 +23,7 @@ pub async fn index() -> laravel::Result<Page> {
             let models = control.models.count();
             let conditions = control.conditions.count();
             let variants = control.variants.count();
-            let (status, missing) = readiness(models, conditions, variants);
+            let (status, missing) = readiness(control.archived, models, conditions, variants);
             json!({
                 "id": control.id, "name": control.name, "status": status, "missing": missing,
                 "models": models, "conditions": conditions, "variants": variants
@@ -77,14 +77,19 @@ pub async fn show(control: Control) -> laravel::Result<Page> {
     let models = control.models().order_by(StrategyModel::name.asc()).get().await?;
     let conditions = control.conditions().order_by(Condition::name.asc()).get().await?;
     let variants = control.variants().order_by(EvaluationVariant::name.asc()).get().await?;
-    let (status, missing) = readiness(models.len() as u64, conditions.len() as u64, variants.len() as u64);
+    let (status, missing) = readiness(
+        control.archived,
+        models.iter().filter(|entry| !entry.archived).count() as u64,
+        conditions.iter().filter(|entry| !entry.archived).count() as u64,
+        variants.iter().filter(|entry| !entry.archived).count() as u64,
+    );
     Ok(inertia::render(
         "Controls/Show",
         props! { control, models, conditions, variants, status, missing },
     ))
 }
 
-fn readiness(models: u64, conditions: u64, variants: u64) -> (&'static str, Vec<&'static str>) {
+fn readiness(archived: bool, models: u64, conditions: u64, variants: u64) -> (&'static str, Vec<&'static str>) {
     let missing: Vec<_> = [
         (models, "model"),
         (conditions, "condition"),
@@ -93,6 +98,12 @@ fn readiness(models: u64, conditions: u64, variants: u64) -> (&'static str, Vec<
     .into_iter()
     .filter_map(|(count, kind)| (count == 0).then_some(kind))
     .collect();
-    let status = if missing.is_empty() { "Ready" } else { "Incomplete" };
+    let status = if archived {
+        "Archived"
+    } else if missing.is_empty() {
+        "Ready"
+    } else {
+        "Incomplete"
+    };
     (status, missing)
 }

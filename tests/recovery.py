@@ -205,11 +205,40 @@ class Recovery(Installation):
         self.command("./backup", self.project, self.archive, success=False)
         self.assertFalse(self.archive.exists())
 
+    def test_upgrade_suspended_experiment_and_restore_definition_states(self):
+        # Reproduce the feature base before definitions had individual archive states.
+        tables = ("strategy_models", "conditions", "evaluation_variants")
+        control = str(uuid.uuid4())
+        self.sql(f"INSERT INTO controls(id, name, name_key, archived) VALUES ('{control}', 'Gate', 'gate', 1)")
+        definitions = {table: str(uuid.uuid4()) for table in tables}
+        for table, identifier in definitions.items():
+            self.sql(f"ALTER TABLE {table} DROP COLUMN archived")
+            self.sql(f"INSERT INTO {table}(id, control_id, name, name_key) "
+                     f"VALUES ('{identifier}', '{control}', 'Example', 'example')")
+        self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000008_add_definition_archive_state'")
+        self.command("./backup", self.project, self.archive)
+        self.command(*self.compose, "down", "-v")
+        self.command(*self.compose, "create", "app")
+        self.command("./restore", self.project, self.archive)
+        self.command(*self.compose, "run", "--rm", "--no-deps", "-T", "app", "./app", "migrate", "--force")
+        self.assertEqual(self.sql(f"SELECT archived FROM controls WHERE id='{control}'"), b"[(1,)]\n")
+        for table, identifier in definitions.items():
+            self.assertEqual(self.sql(f"SELECT archived FROM {table} WHERE id='{identifier}' "
+                                      f"AND control_id='{control}'"), b"[(0,)]\n")
+        self.sql("UPDATE conditions SET archived=1")
+        upgraded = self.root / "upgraded.zip"
+        self.command("./backup", self.project, upgraded)
+        self.sql("UPDATE conditions SET archived=0")
+        self.command("./restore", self.project, upgraded, "--replace")
+        self.assertEqual(self.sql("SELECT archived FROM conditions"), b"[(1,)]\n")
+        self.assertEqual(self.sql("SELECT archived FROM strategy_models"), b"[(0,)]\n")
+
     def test_restore_earlier_migration_history(self):
         for table in ("strategy_models", "evaluation_variants", "conditions", "controls",
                       "job_batch_jobs", "job_batches", "failed_jobs", "jobs"):
             self.sql(f"DROP TABLE {table}")
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000001_manage_definitions'")
+        self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000008_add_definition_archive_state'")
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000006_add_control_archive_state'")
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000000_create_controls'")
         self.sql("DELETE FROM migrations WHERE migration='0001_01_01_000003_create_jobs_table'")

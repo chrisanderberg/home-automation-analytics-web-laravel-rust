@@ -44,8 +44,8 @@ async fn a_second_browser_can_reopen_the_same_incomplete_experiment(app: Applica
     app.get(&path)
         .await
         .assert_inertia()
-        .equals("conditions", json!([{"id": condition, "name": "All"}]))
-        .equals("variants", json!([{"id": variant, "name": "Default"}]));
+        .equals("conditions", json!([{"id": condition, "name": "All","archived":false}]))
+        .equals("variants", json!([{"id": variant, "name": "Default","archived":false}]));
     app.get("/controls/missing").await.assert_not_found();
 }
 
@@ -211,7 +211,7 @@ async fn definition_metadata_limits_and_names_are_scoped_by_control_and_type(app
             let entry = entries.last().unwrap();
             assert_eq!(entry["name"], format!("{prefix} X"));
             assert_eq!(entry["description"], description);
-            assert_eq!(entry.as_object().unwrap().len(), 3);
+            assert_eq!(entry.as_object().unwrap().len(), 4);
         }
     }
 }
@@ -246,4 +246,109 @@ async fn definition_names_include_defaults_and_resist_concurrent_duplicates(app:
         .equals("controls.0.models", 1)
         .equals("controls.0.conditions", 2)
         .equals("controls.0.variants", 2);
+}
+
+#[laravel::test]
+async fn suspension_overrides_readiness_and_reserves_the_control_name(app: Application) {
+    let path = create_control(&app, "Porch").await;
+    let archive = format!("{path}/archive");
+    app.put(&archive).await.assert_redirect_to(&path);
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("status", "Archived")
+        .equals("missing", json!(["model"]));
+    app.get("/")
+        .await
+        .assert_inertia()
+        .equals("controls.0.status", "Archived");
+    app.post("/controls")
+        .json(json!({"name":" PORCH "}))
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["name"]);
+    app.post(format!("{path}/models"))
+        .json(json!({"name":"Sunset"}))
+        .await
+        .assert_redirect();
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("status", "Archived")
+        .equals("missing", json!([]));
+    app.delete(&archive).await.assert_redirect_to(&path);
+    app.get(&path).await.assert_inertia().equals("status", "Ready");
+}
+
+#[laravel::test]
+async fn archived_definitions_stay_scoped_and_change_independently_during_suspension(app: Application) {
+    let path = create_control(&app, "Gate").await;
+    let other = create_control(&app, "Porch").await;
+    app.post(format!("{path}/models"))
+        .json(json!({"name":"Sunset"}))
+        .await
+        .assert_redirect();
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    let mut archives = vec![];
+    for (group, name) in [("models", "Sunset"), ("conditions", "All"), ("variants", "Default")] {
+        let key = format!("{group}.0.id");
+        let id = page.prop(&key).unwrap().as_str().unwrap();
+        let suffix = format!("/{group}/{id}/archive");
+        let url = format!("{path}{suffix}");
+        app.put(format!("{other}{suffix}")).await.assert_not_found();
+        app.get(&path).await.assert_inertia().equals("status", "Ready");
+        app.put(&url).await.assert_redirect_to(&path);
+        app.delete(format!("{other}{suffix}")).await.assert_not_found();
+        app.post(format!("{path}/{group}"))
+            .json(json!({"name":name.to_uppercase()}))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["name"]);
+        app.get(&path)
+            .await
+            .assert_inertia()
+            .equals(&key, id)
+            .equals(&format!("{group}.0.archived"), true)
+            .equals("status", "Incomplete");
+        app.get("/")
+            .await
+            .assert_inertia()
+            .equals(&format!("controls.0.{group}"), 0);
+        app.delete(&url).await.assert_redirect_to(&path);
+        app.get(&path)
+            .await
+            .assert_inertia()
+            .equals(&key, id)
+            .equals("status", "Ready");
+        archives.push(url);
+    }
+    let parent = format!("{path}/archive");
+    let (control, model) = tokio::join!(app.put(&parent), app.put(&archives[0]));
+    control.assert_redirect();
+    model.assert_redirect();
+    for url in &archives[1..] {
+        app.put(url).await.assert_redirect();
+    }
+    let missing = json!(["model", "condition", "evaluation variant"]);
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("status", "Archived")
+        .equals("missing", &missing);
+    app.get("/")
+        .await
+        .assert_inertia()
+        .equals("controls.0.status", "Archived")
+        .equals("controls.0.missing", &missing);
+    app.delete(&archives[1]).await.assert_redirect();
+    app.delete(&parent).await.assert_redirect();
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("status", "Incomplete")
+        .equals("missing", json!(["model", "evaluation variant"]))
+        .equals("models.0.archived", true)
+        .equals("conditions.0.archived", false)
+        .equals("variants.0.archived", true);
 }

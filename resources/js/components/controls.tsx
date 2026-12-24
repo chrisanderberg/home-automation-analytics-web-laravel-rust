@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 export const action =
     'inline-flex cursor-pointer rounded-xl bg-[#15695f] px-5 py-3 font-semibold text-white hover:bg-[#11564e] disabled:opacity-60';
@@ -86,4 +86,51 @@ export function Missing({ types }: { types: string[] }) {
             Missing {kind === 'evaluation variant' ? 'an' : 'a'} {kind}
         </p>
     ));
+}
+
+export function useArchiveFilter<T>(group: string, entries: T[], archived: (entry: T) => boolean) {
+    const [show, setShow] = useState(false);
+    const active = entries.filter((entry) => !archived(entry));
+    const count = entries.length - active.length;
+    return {
+        visible: show ? entries : active,
+        activeCount: active.length,
+        filter: count > 0 && (
+            <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2">
+                <input
+                    type="checkbox"
+                    className="size-5 accent-teal-800"
+                    checked={show}
+                    onChange={(event) => setShow(event.target.checked)}
+                />
+                Show archived {group} ({count})
+            </label>
+        ),
+    };
+}
+
+export function ArchiveButton({
+    url,
+    kind,
+    name,
+    archived,
+}: {
+    url: string;
+    kind: string;
+    name?: string;
+    archived: boolean;
+}) {
+    const form = useForm({});
+    const verb = archived ? 'Reactivate' : 'Archive';
+    return (
+        <button
+            type="button"
+            className="block min-h-11 cursor-pointer font-semibold text-teal-800 underline disabled:opacity-60"
+            disabled={form.processing}
+            aria-label={name ? `${verb} ${kind} ${name}` : undefined}
+            onClick={() => form.submit(archived ? 'delete' : 'put', `${url}/archive`, { preserveScroll: true })}
+        >
+            {verb} {kind}
+        </button>
+    );
 }

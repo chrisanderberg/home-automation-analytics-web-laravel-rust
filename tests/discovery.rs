@@ -93,9 +93,7 @@ async fn discovery_resolves_archived_controls_and_current_name_holders(app: Appl
 
     let first = create_control(&app, "Straße Nord").await;
     let other = create_control(&app, "Porch").await;
-    update!(Control::query().filter(Control::name.eq("Straße Nord")) { archived: true })
-        .await
-        .unwrap();
+    app.put(format!("/controls/{first}/archive")).await.assert_redirect();
     let archived = json!({"id":first,"name":"Straße Nord","archived":true});
     app.get(LIST)
         .token(token())

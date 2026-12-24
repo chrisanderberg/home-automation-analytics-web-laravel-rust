@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { action, MetadataForm, Missing } from '../../components/controls';
+import { action, MetadataForm, Missing, useArchiveFilter } from '../../components/controls';
 import { useState } from 'react';
 
 type Summary = {
@@ -14,6 +14,7 @@ type Summary = {
 
 export default function Index({ controls }: { controls: Summary[] }) {
     const [creating, setCreating] = useState(false);
+    const { visible, filter } = useArchiveFilter('controls', controls, (entry) => entry.status === 'Archived');
     const empty = controls.length === 0;
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
@@ -36,8 +37,9 @@ export default function Index({ controls }: { controls: Summary[] }) {
                         Default evaluation variant.
                     </p>
                 )}
+                {filter}
                 <ul className="mt-6 space-y-3">
-                    {controls.map((control) => (
+                    {visible.map((control) => (
                         <li key={control.id}>
                             <Link
                                 href={`/controls/${control.id}`}

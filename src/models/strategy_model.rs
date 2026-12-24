@@ -10,4 +10,6 @@ pub struct StrategyModel {
     #[serde(skip)]
     pub name_key: String,
     pub description: Option<String>,
+    #[default]
+    pub archived: bool,
 }
