@@ -200,10 +200,16 @@ class Recovery(Installation):
         self.command("./backup", self.project, self.archive, success=False)
         self.assertFalse(self.archive.exists())
 
+    def test_backup_rejects_missing_models(self):
+        self.sql("DROP TABLE strategy_models")
+        self.command("./backup", self.project, self.archive, success=False)
+        self.assertFalse(self.archive.exists())
+
     def test_restore_earlier_migration_history(self):
-        for table in ("evaluation_variants", "conditions", "controls",
+        for table in ("strategy_models", "evaluation_variants", "conditions", "controls",
                       "job_batch_jobs", "job_batches", "failed_jobs", "jobs"):
             self.sql(f"DROP TABLE {table}")
+        self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000001_manage_definitions'")
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000000_create_controls'")
         self.sql("DELETE FROM migrations WHERE migration='0001_01_01_000003_create_jobs_table'")
         self.command("./backup", self.project, self.archive)
