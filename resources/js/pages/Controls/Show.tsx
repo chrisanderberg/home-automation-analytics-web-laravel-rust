@@ -1,6 +1,6 @@
 import CopyId from '../../components/CopyId';
-import { Link } from '@inertiajs/react';
-import { useState } from 'react';
+import { Link, useForm } from '@inertiajs/react';
+import { useId, useRef, useState } from 'react';
 import {
     action,
     EditMetadata,
@@ -15,6 +15,7 @@ import type { Entry } from '../../types/controls';
 type Definition = Entry & { archived: boolean };
 type Props = {
     control: Entry;
+    impact: string;
     models: Definition[];
     conditions: Definition[];
     variants: Definition[];
@@ -22,7 +23,7 @@ type Props = {
     missing: string[];
 };
 
-export default function Show({ control, models, conditions, variants, status, missing }: Props) {
+export default function Show({ control, models, conditions, variants, status, missing, impact }: Props) {
     const groups = [
         {
             title: 'Models',
@@ -78,6 +79,13 @@ export default function Show({ control, models, conditions, variants, status, mi
                 </div>
                 {control.hasEvidence && <EvidenceNotice archived={status === 'Archived'} />}
                 <ArchiveButton url={`/controls/${control.id}`} kind="control" archived={status === 'Archived'} />
+                <DeleteControl
+                    control={control}
+                    impact={impact}
+                    counts={groups
+                        .map(({ entries, kind }) => `${entries.length} ${kind}${entries.length === 1 ? '' : 's'}`)
+                        .join(', ')}
+                />
                 {groups.map((group) => (
                     <DefinitionGroup key={group.path} {...group} url={`/controls/${control.id}/${group.path}`} />
                 ))}
@@ -155,7 +163,8 @@ function DefinitionRow({
     showArchived: boolean;
 }) {
     const { editing, editor } = useMetadataEditor({ kind, entry, url });
-    if (entry.archived && !showArchived && !editing) return null;
+    const { deleting, deletion } = useDefinitionDeletion({ entry, kind, url });
+    if (entry.archived && !showArchived && !editing && !deleting) return null;
 
     return (
         <li className="mt-3 border-t border-stone-200 pt-3">
@@ -166,6 +175,7 @@ function DefinitionRow({
             <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
             {entry.hasEvidence && <EvidenceNotice archived={entry.archived} />}
             <ArchiveButton url={url} kind={kind} name={entry.name} archived={entry.archived} />
+            {deletion}
         </li>
     );
 }
@@ -177,4 +187,174 @@ function EvidenceNotice({ archived }: { archived: boolean }) {
             {archived ? 'Archiving preserves the evidence.' : 'Archive instead to keep the evidence.'}
         </p>
     );
+}
+
+type DeletionProps = { control: Entry; impact: string; counts: string };
+
+function DeleteControl({ control, impact, counts }: DeletionProps) {
+    const [review, setReview] = useState<string | null>(null);
+    if (review === null || control.hasEvidence) {
+        return (
+            <button
+                type="button"
+                className="block py-3 font-semibold text-red-800 underline disabled:opacity-60"
+                disabled={control.hasEvidence}
+                onClick={() => setReview(impact)}
+            >
+                Delete control
+            </button>
+        );
+    }
+    return (
+        <ConfirmDeletion
+            key={impact}
+            control={control}
+            impact={impact}
+            counts={counts}
+            changed={review !== impact}
+            cancel={() => setReview(null)}
+        />
+    );
+}
+
+function ConfirmDeletion({
+    control,
+    impact,
+    counts,
+    changed,
+    cancel,
+}: DeletionProps & { changed: boolean; cancel: () => void }) {
+    const form = useForm({ name: '', impact });
+    const ready = form.data.name === control.name && !form.processing;
+    return (
+        <form
+            className="my-4 space-y-3 rounded-xl border border-red-300 bg-white p-5"
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (ready) form.delete(`/controls/${control.id}`, { preserveScroll: 'errors' });
+            }}
+        >
+            <h2 className="text-xl font-semibold">Delete {control.name}?</h2>
+            {changed && (
+                <p role="alert" className="font-semibold text-red-800">
+                    The experiment changed. Review the updated impact and confirm again.
+                </p>
+            )}
+            <p>
+                This will delete the control and all its definitions, including archived entries, and permanently retire
+                every identifier.
+            </p>
+            <p className="font-semibold">{counts}</p>
+            <label className="block">
+                Type {control.name} to confirm
+                <input
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    className="mt-2 block w-full rounded-lg border p-3"
+                    value={form.data.name}
+                    onChange={(event) => form.setData('name', event.target.value)}
+                />
+            </label>
+            {(form.errors.name || form.errors.impact) && <p role="alert">{form.errors.name || form.errors.impact}</p>}
+            <div className="flex flex-wrap gap-3">
+                <button type="button" className="px-4 py-3 underline" disabled={form.processing} onClick={cancel}>
+                    Cancel
+                </button>
+                <button
+                    type="submit"
+                    className="rounded-xl bg-red-800 px-4 py-3 font-semibold text-white disabled:opacity-50"
+                    disabled={!ready}
+                >
+                    Permanently delete control
+                </button>
+            </div>
+        </form>
+    );
+}
+
+function useDefinitionDeletion({ entry, kind, url }: { entry: Definition; kind: string; url: string }) {
+    const [confirming, setConfirming] = useState(false);
+    const dialog = useRef<HTMLDialogElement>(null);
+    const title = useId();
+    const warning = useId();
+    const form = useForm({ confirmed: true, id: entry.id, revision: entry.revision });
+    const label = `Delete ${kind} ${entry.name}`;
+    const error = form.errors.revision || form.errors.id;
+    const deletion = (
+        <>
+            <button
+                type="button"
+                className="min-h-11 cursor-pointer font-semibold text-red-800 underline disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label={label}
+                disabled={entry.hasEvidence || form.processing}
+                onClick={() => {
+                    setConfirming(true);
+                    form.clearErrors();
+                    form.setData('revision', entry.revision);
+                    dialog.current?.showModal();
+                }}
+            >
+                Delete {kind}
+            </button>
+            {error && (
+                <p role="alert" className="text-red-800">
+                    {error}
+                </p>
+            )}
+            <dialog
+                ref={dialog}
+                onClose={() => {
+                    setConfirming(false);
+                    form.clearErrors('confirmed');
+                }}
+                aria-labelledby={title}
+                aria-describedby={warning}
+                className="m-auto w-sm max-w-[90vw] rounded-2xl p-6 text-[#192f38] backdrop:bg-black/50"
+                onCancel={(event) => {
+                    if (form.processing) event.preventDefault();
+                }}
+            >
+                <h2 id={title} className="text-xl font-semibold">
+                    {label}?
+                </h2>
+                <p id={warning} className="my-4">
+                    This will permanently retire its identifier. Creating another {kind} with the same name will give it
+                    a new identifier.
+                </p>
+                {confirming && entry.hasEvidence && (
+                    <div role="alert">
+                        <EvidenceNotice archived={entry.archived} />
+                    </div>
+                )}
+                {!entry.hasEvidence && form.errors.confirmed && <p role="alert">{form.errors.confirmed}</p>}
+                <div className="flex flex-wrap justify-end gap-3">
+                    <button
+                        type="button"
+                        className="min-h-11 px-3 font-semibold underline"
+                        disabled={form.processing}
+                        onClick={() => dialog.current?.close()}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        className="rounded-xl bg-red-800 px-4 py-3 font-semibold text-white disabled:opacity-60"
+                        disabled={entry.hasEvidence || form.processing}
+                        onClick={() =>
+                            form.delete(url, {
+                                preserveScroll: true,
+                                onSuccess: () => dialog.current?.close(),
+                                onError: (errors) => {
+                                    if (!errors.confirmed) dialog.current?.close();
+                                },
+                            })
+                        }
+                    >
+                        Confirm deletion
+                    </button>
+                </div>
+            </dialog>
+        </>
+    );
+    return { deleting: confirming || form.processing || Boolean(error), deletion };
 }

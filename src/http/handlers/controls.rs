@@ -7,6 +7,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde::Serialize;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
 use super::metadata;
@@ -94,9 +95,13 @@ struct Managed<T> {
 
 pub async fn show(control: Control) -> laravel::Result<Page> {
     head::merge(Head::new().exact_title("Control · Home Automation Analytics"));
-    let models = control.models().order_by(StrategyModel::name.asc()).get().await?;
-    let conditions = control.conditions().order_by(Condition::name.asc()).get().await?;
-    let variants = control.variants().order_by(EvaluationVariant::name.asc()).get().await?;
+    let owned = OwnedDefinitions::load(&control).await?;
+    let impact = owned.impact(&control);
+    let OwnedDefinitions {
+        models,
+        conditions,
+        variants,
+    } = owned;
     let (status, missing) = readiness(
         control.archived,
         models.iter().filter(|entry| !entry.archived).count() as u64,
@@ -131,7 +136,7 @@ pub async fn show(control: Control) -> laravel::Result<Page> {
         .collect();
     Ok(inertia::render(
         "Controls/Show",
-        props! { control, models, conditions, variants, status, missing },
+        props! { control, models, conditions, variants, status, missing, impact },
     ))
 }
 
@@ -143,6 +148,20 @@ struct ProtectedDefinitions {
 }
 
 async fn protected_definitions(control_id: Uuid) -> laravel::Result<ProtectedDefinitions> {
+    #[derive(Clone, Copy, Debug, Serialize, serde::Deserialize, Enum)]
+    #[serde(rename_all = "snake_case")]
+    enum Group {
+        Model,
+        Condition,
+        Variant,
+    }
+
+    #[derive(db::FromRow)]
+    struct ProtectedDefinition {
+        kind: Group,
+        id: Uuid,
+    }
+
     let mut protected = ProtectedDefinitions::default();
     let rows = db::query!(
         "SELECT 'model' AS kind, model_id AS id FROM combination_totals
@@ -154,17 +173,15 @@ async fn protected_definitions(control_id: Uuid) -> laravel::Result<ProtectedDef
          SELECT 'variant', variant_id FROM combination_totals
          WHERE control_id = {control_id} AND has_evidence"
     )
-    .select()
+    .select_as::<ProtectedDefinition>()
     .await?;
     for row in rows {
-        let kind: String = row.try_get("kind")?;
-        let ids = match kind.as_str() {
-            "model" => &mut protected.models,
-            "condition" => &mut protected.conditions,
-            "variant" => &mut protected.variants,
-            _ => unreachable!("definition kinds are fixed in the query"),
+        let ids = match row.kind {
+            Group::Model => &mut protected.models,
+            Group::Condition => &mut protected.conditions,
+            Group::Variant => &mut protected.variants,
         };
-        ids.insert(row.try_get("id")?);
+        ids.insert(row.id);
     }
     Ok(protected)
 }
@@ -211,4 +228,84 @@ fn readiness(archived: bool, models: u64, conditions: u64, variants: u64) -> (&'
         "Incomplete"
     };
     (status, missing)
+}
+
+struct OwnedDefinitions {
+    models: Vec<StrategyModel>,
+    conditions: Vec<Condition>,
+    variants: Vec<EvaluationVariant>,
+}
+
+impl OwnedDefinitions {
+    async fn load(control: &Control) -> laravel::Result<Self> {
+        let models = control.models().order_by(StrategyModel::name.asc()).get().await?;
+        let conditions = control.conditions().order_by(Condition::name.asc()).get().await?;
+        let variants = control.variants().order_by(EvaluationVariant::name.asc()).get().await?;
+
+        Ok(Self {
+            models,
+            conditions,
+            variants,
+        })
+    }
+
+    fn impact(&self, control: &Control) -> String {
+        // Bind the review to the exact entries displayed, including hidden archived rows.
+        let mut digest = Sha256::new();
+        let mut include = |kind: u8, id: Uuid, revision: i64, archived: bool| {
+            digest.update([kind, archived as u8]);
+            digest.update(id.as_bytes());
+            digest.update(revision.to_be_bytes());
+        };
+        include(b'p', control.id, control.revision, control.archived);
+        for model in &self.models {
+            include(b'm', model.id, model.revision, model.archived);
+        }
+        for condition in &self.conditions {
+            include(b'c', condition.id, condition.revision, condition.archived);
+        }
+        for variant in &self.variants {
+            include(b'v', variant.id, variant.revision, variant.archived);
+        }
+        hex::encode(digest.finalize())
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct DeleteControl {
+    #[validate(required)]
+    name: String,
+    #[validate(required)]
+    impact: String,
+}
+
+pub async fn destroy(control: Control, Valid(input): Valid<DeleteControl>) -> laravel::Result<Redirect> {
+    db::transaction(async |_| {
+        let control = Control::find_or_fail(control.id).await?;
+        if input.impact != OwnedDefinitions::load(&control).await?.impact(&control) {
+            invalid!(impact => "The experiment changed. Review the updated impact and confirm again.");
+        }
+        if input.name != control.name {
+            invalid!(name => "Type the control name exactly as shown.");
+        }
+        let id = control.id;
+        if db::query!("SELECT 1 FROM combination_totals WHERE control_id = {id} AND has_evidence LIMIT 1")
+            .select_one()
+            .await?
+            .is_some()
+        {
+            invalid!(impact => "Evidence prevents deletion.");
+        }
+        db::query!("DELETE FROM combination_totals WHERE control_id = {id} AND NOT has_evidence")
+            .delete()
+            .await?;
+        control.models().delete().await?;
+        control.conditions().delete().await?;
+        control.variants().delete().await?;
+        control.delete().await?;
+        Ok(())
+    })
+    .await?;
+    Ok(redirect!(index))
 }

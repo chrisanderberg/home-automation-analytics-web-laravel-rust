@@ -1,15 +1,21 @@
 from contextlib import contextmanager
 from http.client import HTTPConnection
+import errno
+import hashlib
 import ipaddress
 import os
+from pathlib import Path
+import re
 import select
 import shutil
 import signal
 import socket
 import subprocess
+import time
 import unittest
 from urllib.parse import urlsplit
 
+import browser
 import test_setup
 import test_sqlite
 
@@ -135,6 +141,367 @@ exec sleep 3
                 with self.start("alpha") as (url, _):
                     self.assertIn(expected, self.get(url)[0])
 
+    def test_retry_scenario_after_interrupted_directory_creation(self):
+        root = self.root / "storage/app/trials/alpha"
+        root.mkdir(parents=True)
+        with self.start("alpha", "--scenario", "empty") as (url, _):
+            self.assertIn("Empty collection", self.get(url)[0])
+        self.assertIn("different scenario", self.command("start", "alpha", "--scenario", "populated").stderr)
+
+    def test_scenario_refuses_lighting_and_unmarked_data(self):
+        with self.start("lighting") as (_, guide):
+            self.assertIn("Evening lighting", guide)
+        partial = self.root / "storage/app/trials/partial"
+        partial.mkdir()
+        (partial / ".sentinel").touch()
+        for name in ("lighting", "partial"):
+            with self.subTest(name=name):
+                self.assertIn("different scenario", self.command("start", name, "--scenario", "empty").stderr)
+
+    def test_interrupted_reset_keeps_selected_scenario(self):
+        # Interrupt destructive cleanup on either side of database removal.
+        (self.root / "sitecustomize.py").write_text("""
+import os
+from pathlib import Path
+import signal
+
+def interrupt_cleanup(remove):
+    def interrupted(path, *args, **kwargs):
+        target = Path(path).absolute()
+        if target == trial / "database.sqlite" and os.environ["INTERRUPT"] == "before":
+            os.kill(os.getpid(), signal.SIGTERM)
+        remove(path, *args, **kwargs)
+        if target in (trial, trial / "database.sqlite"):
+            os.kill(os.getpid(), signal.SIGTERM)
+    return interrupted
+
+trial = Path.cwd() / "storage/app/trials/alpha"
+os.rmdir = interrupt_cleanup(os.rmdir)
+os.unlink = interrupt_cleanup(os.unlink)
+""")
+        with self.start("other", "--model", "fixed") as (other, _):
+            for scenario in ("empty", "populated"):
+                options = ("--scenario", scenario)
+                with self.start("alpha", *options) as (original, _):
+                    self.assertEqual(browser.journey(original.geturl(), "375", "", scenario), 0)
+                for timing, retry in (("after", ()), ("before", options)):
+                    result = subprocess.run(
+                        ["./trial", "reset", "alpha"], cwd=self.root, timeout=10,
+                        env=dict(self.env, PYTHONPATH=str(self.root), INTERRUPT=timing),
+                    )
+                    self.assertEqual(result.returncode, -signal.SIGTERM)
+                    with self.start("alpha", *retry) as (url, guide):
+                        self.assertIn(f"{scenario.title()} collection", guide)
+                        self.assertEqual(url, original)
+                        html = self.get(url)[0]
+                        self.assertNotIn("Test fan", html)
+                        self.assertEqual("Garden lights" in html, scenario == "populated")
+                        self.assertIn("Fixed time", self.get(other)[0])
+                        width = "1280" if retry else "375"
+                        self.assertEqual(browser.journey(url.geturl(), width, "", scenario), 0)
+                self.assertEqual(self.command("retire", "alpha").returncode, 0)
+
+    def test_empty_scenario_survives_restart_and_reset(self):
+        for options in [("--scenario", "empty"), (), ()]:
+            with self.start("alpha", *options) as (url, guide):
+                self.assertIn("Empty collection", self.get(url)[0])
+                self.assertIn("Empty collection", guide)
+            if not options:
+                self.assertEqual(self.command("reset", "alpha").returncode, 0)
+        self.assertEqual(self.command("retire", "alpha").returncode, 0)
+        with self.start("alpha") as (_, guide):
+            self.assertIn("Evening lighting", guide)
+
+    def runtime_session(self):
+        root = self.root / "storage/app/trials/sample"
+        directory = Path("/dev/shm") / f"haa-trials-{os.getuid()}"
+        return directory / hashlib.sha256(os.fsencode(root)).hexdigest()
+
+    def test_discovery_rejects_unrelated_ready_listener(self):
+        root = self.root / "storage/app/trials/sample"
+        root.mkdir(parents=True)
+        (root / "populated").touch()
+        (root / "initialized").touch()
+        (self.root / test_setup.APP).write_text("""#!/bin/sh
+if [ "$1" = serve ]; then exec sleep 20; fi
+""")
+        host = "127.0.0.2"
+        with socket.socket() as listener:
+            listener.bind((host, 0))
+            listener.listen()
+            listener.settimeout(5)
+            # Simulate another process winning the bind after port selection.
+            with (self.root / "dev").open("a") as dev:
+                dev.write(f"""
+def loopback_identity(root):
+    return "{host}", "sample"
+
+def port(host, preferred, leases):
+    return {listener.getsockname()[1]}
+""")
+            process = self.launch("sample")
+            try:
+                with listener.accept()[0] as connection:
+                    connection.settimeout(5)
+                    with connection.makefile("rb") as stream:
+                        for line in stream:
+                            if line == b"\r\n":
+                                break
+                            self.assertFalse(line.lower().startswith(b"authorization:"))
+                    connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                self.assertTrue(select.select([process.stdout], [], [], 5)[0])
+                self.assertFalse(self.runtime_session().exists())
+                self.assertEqual(process.stdout.readline(), "")
+                self.assertNotEqual(process.wait(timeout=5), 0)
+            finally:
+                process.terminate()
+                process.wait(timeout=5)
+                process.stdout.close()
+
+    def test_discovery_draining_child_does_not_send_to_reused_port_after_prompt(self):
+        root = self.root / "storage/app/trials/sample"
+        root.mkdir(parents=True)
+        (root / "populated").touch()
+        (root / "initialized").touch()
+        (self.root / test_setup.APP).write_text('''#!/usr/bin/python3
+import json, signal, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+if sys.argv[1] != "serve":
+    sys.exit()
+
+timer = dict(name="Timer", id="00000000-0000-4000-8000-000000000001", archived=False)
+responses = iter([{}, [], dict(control=timer, models=[timer], conditions=[], variants=[]), timer, None])
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        result = next(responses)
+        if result is None:
+            self.server.server_close()
+        self.send_response(404 if result is None else 200)
+        self.end_headers()
+        self.wfile.write(json.dumps(result).encode())
+
+    do_POST = do_GET
+
+with HTTPServer((sys.argv[3], int(sys.argv[5])), Handler) as server:
+    for _ in range(5):
+        server.handle_request()
+signal.pause()
+''')
+        with self.start("sample") as (url, _), subprocess.Popen(
+            ["./trial", "discover", "sample"], cwd=self.root, env=self.env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        ) as command:
+            try:
+                self.read_prompt(command)
+                with socket.create_server((url.hostname, url.port)) as replacement:
+                    replacement.settimeout(5)
+                    command.stdin.write("\n")
+                    command.stdin.flush()
+                    with replacement.accept()[0] as connection:
+                        connection.settimeout(5)
+                        self.assertFalse(connection.recv(1))
+                _, errors = command.communicate(timeout=5)
+                self.assertNotEqual(command.returncode, 0)
+                self.assertIn("./trial start sample", errors)
+            finally:
+                if command.poll() is None:
+                    command.kill()
+
+    def test_discovery_interrupted_session_does_not_send_to_reused_port(self):
+        process = self.launch("sample", "--scenario", "populated")
+        try:
+            url = urlsplit(self.read_prompt(process, timeout=30, marker=b"Expect").split()[0])
+        finally:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=5)
+            process.stdout.close()
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.settimeout(5)
+            # The server may still be releasing its socket after the launcher exits.
+            deadline = time.monotonic() + 5
+            while True:
+                try:
+                    listener.bind((url.hostname, url.port))
+                    break
+                except OSError as error:
+                    if error.errno != errno.EADDRINUSE or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.05)
+            listener.listen()
+            result = self.command("discover", "sample", input="")
+            self.assertNotEqual(result.returncode, 0)
+            with listener.accept()[0] as connection:
+                connection.settimeout(5)
+                self.assertFalse(connection.recv(1))
+        self.assertEqual(self.command("reset", "sample").returncode, 0)
+        self.assertFalse(self.runtime_session().exists())
+
+    def test_discovery_session_is_private_and_isolated(self):
+        session = self.runtime_session()
+        with self.start("sample", "--scenario", "populated"):
+            self.assertEqual(session.parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(session.stat().st_mode & 0o777, 0o600)
+            storage = self.root / "storage/app/trials/sample"
+            self.assertFalse(any(path.name.startswith("discovery") for path in storage.iterdir()))
+            self.assertIn("Start a local", self.command("discover", "other", input="").stderr)
+            other = Trial()
+            self.addCleanup(other.doCleanups)
+            other.setUp()
+            self.assertIn("Start a local", other.command("discover", "sample", input="").stderr)
+            self.assertIn("press Enter", self.command("discover", "sample", input="").stderr)
+        self.assertFalse(session.exists())
+
+    def test_discovery_requires_running_populated_trial(self):
+        with self.start("blank", "--scenario", "empty"):
+            for name in ("missing", "blank"):
+                result = self.command("discover", name)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"./trial start {name} --scenario populated", result.stderr)
+
+    def test_discovery_rejected_credential_is_private(self):
+        app = self.root / test_setup.APP
+        app.rename(self.root / "app")
+        app.write_text(f'''#!/bin/sh
+if [ "$1" = serve ]; then
+    export ANALYTICS_API_TOKEN=synthetic-replacement-for-refused-credential
+fi
+exec "{self.root}/app" "$@"
+''')
+        app.chmod(0o755)
+        with self.start("sample", "--scenario", "populated") as (url, guide):
+            result = self.command("discover", "sample", input="")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue("401" in result.stderr and "Restart" in result.stderr)
+            self.assertFalse(re.search(r"(?i)authorization|bearer|[0-9a-f]{64}|synthetic-replacement|unauthorized",
+                                       guide + self.get(url)[0] + result.stdout + result.stderr))
+
+    def test_discovery_reports_missing_rename_and_stopped_trial(self):
+        with self.start("sample", "--scenario", "populated"):
+            result = self.command("discover", "sample", input="\n")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue("Save Clock" in result.stderr)
+            result = self.command("discover", "sample", input="")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue("press Enter" in result.stderr)
+        result = self.command("discover", "sample")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("./trial start sample", result.stderr)
+
+    def test_discovery_prompt_timeout(self):
+        with subprocess.Popen(["sh", "-c", "echo changed; exec sleep 2"], stdout=subprocess.PIPE,
+                              text=True) as command:
+            try:
+                with self.assertRaisesRegex(AssertionError, "prompt"):
+                    self.read_prompt(command, timeout=0.1)
+            finally:
+                command.kill()
+
+    def read_prompt(self, command, timeout=10, marker=b"press Enter"):
+        deadline = time.monotonic() + timeout
+        output = bytearray()
+        while marker not in output:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([command.stdout], [], [], remaining)[0]:
+                self.fail("Timed out waiting for discovery prompt")
+            chunk = os.read(command.stdout.fileno(), 4096)
+            if not chunk:
+                self.fail("Discovery exited before prompt")
+            output.extend(chunk)
+        return output.decode()
+
+    def test_discovery_existing_clock(self):
+        with self.start("sample", "--scenario", "populated") as (url, _):
+            self.assertEqual(browser.journey(url.geturl(), "375", "", "existing-clock"), 0)
+            result = self.command("discover", "sample", input="")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue("no Clock" in result.stderr and "press Enter" not in result.stdout)
+
+    def test_discovery_lowercase_rename(self):
+        self.check_browser_rename("lowercase", "clock")
+
+    def test_discovery_follows_browser_rename(self):
+        self.check_browser_rename("populated", "Clock")
+
+    def check_browser_rename(self, scenario, replacement):
+        with self.start("sample", "--scenario", "populated") as (url, guide):
+            with subprocess.Popen(
+                ["./trial", "discover", "sample"], cwd=self.root, env=self.env,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            ) as command:
+                try:
+                    before = self.read_prompt(command)
+                    self.assertTrue(all(label in before for label in (
+                        "Garden lights", "Hall fan", "Old lamp (archived)", "Sunset",
+                        "Timer", "All", "Default", "Clock", "press Enter",
+                    )))
+                    identifier = re.search(r"Timer ([0-9a-f-]{36})", before)
+                    self.assertIsNotNone(identifier)
+                    self.assertEqual(browser.journey(url.geturl(), "375", "", scenario), 0)
+                    after, errors = command.communicate("\n", timeout=10)
+                    self.assertEqual(command.returncode, 0)
+                    self.assertTrue(f"{replacement} {identifier[1]} (unchanged)" in after)
+                    self.assertFalse(re.search(r"(?i)authorization|bearer|[0-9a-f]{64}",
+                                               guide + before + after + errors))
+                finally:
+                    if command.poll() is None:
+                        command.kill()
+
+    def test_populated_trial_retries_failed_marker_write_without_duplicate_examples(self):
+        (self.root / "sitecustomize.py").write_text("""
+from pathlib import Path
+
+touch = Path.touch
+
+def fail_marker(path, *args, **kwargs):
+    if path.name == "initialized":
+        raise OSError("private marker failure")
+    return touch(path, *args, **kwargs)
+
+Path.touch = fail_marker
+""")
+        self.env["PYTHONPATH"] = str(self.root)
+        result = self.command("start", "sample", "--scenario", "populated")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Trial populate failed (check trial migrations and storage)", result.stderr)
+        self.assertNotIn("private marker failure", result.stdout + result.stderr)
+        self.assertNotIn("./setup", result.stderr)
+
+        del self.env["PYTHONPATH"]
+        with self.start("sample") as (url, _):
+            html, _ = self.get(url)
+            for name in ("Garden lights", "Hall fan", "Old lamp"):
+                self.assertEqual(html.count(name), 1, name)
+
+    def test_populated_scenario_is_isolated(self):
+        with self.start("blank", "--scenario", "empty") as (blank, _):
+            with self.start("sample", "--scenario", "populated") as (url, _):
+                self.assertIn("Garden lights", self.get(url)[0])
+                self.assertNotIn("Garden lights", self.get(blank)[0])
+                for width in ("1280", "375"):
+                    for target, scenario in [(blank, "empty"), (url, "populated")]:
+                        self.assertEqual(browser.journey(target.geturl(), width, "", scenario), 0)
+            with self.start("sample") as (url, _):
+                self.assertEqual(browser.journey(url.geturl(), "375", "", "saved"), 0)
+            self.assertNotEqual(self.command("start", "sample", "--scenario", "empty").returncode, 0)
+            self.assertEqual(self.command("reset", "sample").returncode, 0)
+            with self.start("sample") as (url, _):
+                self.assertEqual(browser.journey(url.geturl(), "1280", "", "populated"), 0)
+            self.assertEqual(self.command("retire", "sample").returncode, 0)
+            self.assertIn("Test fan", self.get(blank)[0])
+        with self.start("blank") as (url, _):
+            self.assertIn("Test fan", self.get(url)[0])
+        self.assertEqual(self.command("reset", "blank").returncode, 0)
+        with self.start("blank") as (url, _):
+            self.assertEqual(browser.journey(url.geturl(), "1280", "", "empty"), 0)
+        self.assertEqual(self.command("retire", "blank").returncode, 0)
+
     def test_identifiable_trial(self):
         with self.start("alpha") as (url, guide):
             html, _ = self.get(url)
@@ -147,9 +514,9 @@ exec sleep 3
             self.assertIn("Evening lighting", html)
             self.assertIn("Sunset", html)
 
-    def command(self, *args):
+    def command(self, *args, input=None):
         return subprocess.run(["./trial", *args], cwd=self.root, env=self.env,
-                              text=True, capture_output=True, timeout=10)
+                              text=True, capture_output=True, timeout=10, input=input)
 
     def test_escaping_ancestor_does_not_touch_other_trials(self):
         other = self.root.parent / (self.root.name + "-other")
