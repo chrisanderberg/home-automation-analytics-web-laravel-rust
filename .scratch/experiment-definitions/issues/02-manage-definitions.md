@@ -4,7 +4,7 @@
 
 Blocked by: 01
 
-Status: claimed
+Status: resolved
 
 User stories: 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 27, 29
 
@@ -60,3 +60,9 @@ Claimed on t3/manage-experiment-definitions at feature/experiment-definitions ba
 - ./verify full passed in 160.738 seconds, including 17 Rust tests (8 controls and 7 discovery), frontend checks and build, desktop and mobile Chromium and 155 tooling tests.
 - ./verify docker passed in 380.500 seconds with 5 lifecycle, 7 deployment and 11 recovery tests. Combined verification took 541,238 ms.
 - Only this ticket changed after verification. Status remains claimed for coordinator CI and independent reviews.
+
+### Integration
+
+- Independent clean full and Docker CI passed against a0ff476759f2222451f0506b3b6e2eaf018fb676. Standards reported two, two, one and zero findings across four rounds. Spec reported zero findings throughout. CodeRabbit reported zero findings.
+- Fast-forwarded feature/experiment-definitions to 078fa34cb77b93c33f2a1a342621b3eb411db779. Review passed on the source and destination. No outstanding findings.
+- The retirement guard retained the unregistered checkout.
