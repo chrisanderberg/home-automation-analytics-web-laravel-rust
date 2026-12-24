@@ -104,18 +104,89 @@ async function controls(page: Page, url: URL) {
     }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByText(/without registration.*does not confirm that evidence is arriving/).waitFor();
+    await editMetadata(page);
+    await conflictingEdits(page);
     step = 'preserve a conflicting draft';
     await page.getByRole('link', { name: 'Controls' }).click();
-    await summary.waitFor();
-    assert.match(await summary.innerText(), /Ready[\s\S]*1 model[\s\S]*2 conditions[\s\S]*2 evaluation variants/i);
+    const edited = page.getByRole('link', { name: /Porch lights/ });
+    await edited.waitFor();
+    assert.match(await edited.innerText(), /Ready[\s\S]*1 model[\s\S]*2 conditions[\s\S]*2 evaluation variants/i);
     await page.getByRole('button', { name: 'Create control' }).click();
-    await name.fill('PORCH lighting');
+    await name.fill('PORCH lights');
     await description.fill('Alternate schedule');
     await save.click();
     await page.getByRole('alert').filter({ hasText: 'already exists' }).waitFor();
-    assert.equal(await name.inputValue(), 'PORCH lighting');
+    assert.equal(await name.inputValue(), 'PORCH lights');
     assert.equal(await description.inputValue(), 'Alternate schedule');
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+}
+
+async function editMetadata(page: Page) {
+    for (const [kind, original, revised] of [
+        ['control', 'Porch lighting', 'Porch lights'],
+        ['condition', 'All', 'Any time'],
+        ['evaluation variant', 'Default', 'Standard'],
+        ['model', 'Sunset', 'Dusk'],
+    ]) {
+        step = `recover invalid ${kind} edit`;
+        await page.getByRole('button', { name: `Edit ${kind} ${original}`, exact: true }).click();
+        const name = page.getByLabel('Name', { exact: true });
+        assert.equal(await name.inputValue(), original);
+        await name.fill('   ');
+        const description = page.getByLabel('Description (optional)');
+        await description.fill('Draft description');
+        const save = page.getByRole('button', { name: `Save ${kind}` });
+        await save.click();
+        await page.getByRole('alert').waitFor();
+        assert.equal(await description.inputValue(), 'Draft description');
+        await name.fill(revised);
+        await save.click();
+        await save.waitFor({ state: 'hidden' });
+        await page.getByText(revised, { exact: true }).waitFor();
+    }
+    await page.reload();
+    await page.getByRole('heading', { name: 'Porch lights' }).waitFor();
+    await page.getByText('Dusk', { exact: true }).waitFor();
+}
+
+async function conflictingEdits(page: Page) {
+    const other = await page.context().browser()!.newPage({ viewport: page.viewportSize(), serviceWorkers: 'block' });
+    other.setDefaultTimeout(5000);
+    const origin = new URL(page.url()).origin;
+    await other.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    await other.goto(page.url());
+    await page.getByRole('button', { name: 'Edit model Dusk' }).click();
+    const name = page.getByLabel('Name', { exact: true });
+    const description = page.getByLabel('Description (optional)');
+    await name.fill('Twilight');
+    await description.fill('My changes');
+    const save = page.getByRole('button', { name: 'Save model' });
+    for (const label of ['Evening', 'Night']) {
+        step = `review intervening model change to ${label}`;
+        await other.getByRole('button', { name: /^Edit model / }).click();
+        await other.getByLabel('Name', { exact: true }).fill(label);
+        await other.getByLabel('Description (optional)').fill(`Latest ${label}`);
+        await other.getByRole('button', { name: 'Save model' }).click();
+        await other.getByRole('button', { name: 'Save model' }).waitFor({ state: 'hidden' });
+        await other.getByText(label, { exact: true }).waitFor();
+        await save.click();
+        const conflict = page.getByRole('alert');
+        await conflict.getByText(label, { exact: true }).waitFor();
+        await conflict.getByText(`Latest ${label}`, { exact: true }).waitFor();
+        assert.equal(await name.inputValue(), 'Twilight');
+        assert.equal(await description.inputValue(), 'My changes');
+        assert(await save.isDisabled());
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+        await page.getByRole('button', { name: 'I reviewed the latest values' }).click();
+    }
+    await save.click();
+    await save.waitFor({ state: 'hidden' });
+    await page.getByText('Twilight', { exact: true }).waitFor();
+    await other.reload();
+    await other.getByText('My changes', { exact: true }).waitFor();
+    await other.close();
 }
 
 async function run() {

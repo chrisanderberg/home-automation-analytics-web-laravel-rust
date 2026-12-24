@@ -44,8 +44,8 @@ async fn a_second_browser_can_reopen_the_same_incomplete_experiment(app: Applica
     app.get(&path)
         .await
         .assert_inertia()
-        .equals("conditions", json!([{"id": condition, "name": "All"}]))
-        .equals("variants", json!([{"id": variant, "name": "Default"}]));
+        .equals("conditions", json!([{"id": condition, "name": "All", "revision": 1}]))
+        .equals("variants", json!([{"id": variant, "name": "Default", "revision": 1}]));
     app.get("/controls/missing").await.assert_not_found();
 }
 
@@ -246,4 +246,152 @@ async fn definition_names_include_defaults_and_resist_concurrent_duplicates(app:
         .equals("controls.0.models", 1)
         .equals("controls.0.conditions", 2)
         .equals("controls.0.variants", 2);
+}
+
+#[laravel::test]
+async fn control_edits_keep_identity_and_release_the_former_name(app: Application) {
+    let path = create_control(&app, "Porch").await;
+    for name in [" PORCH ", " Side   gate "] {
+        let detail = app.get(&path).await;
+        let page = detail.assert_inertia();
+        app.put(&path)
+            .json(json!({"name": name, "description": "Synthetic", "revision": page.prop("control.revision")}))
+            .await
+            .assert_redirect_to(&path);
+    }
+    let replacement = create_control(&app, "porch").await;
+    assert_ne!(replacement, path);
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("control.id", path.rsplit('/').next().unwrap())
+        .equals("control.name", "Side gate")
+        .equals("control.description", "Synthetic");
+}
+
+#[laravel::test]
+async fn simultaneous_edits_cannot_overwrite_the_winner(app: Application) {
+    let path = create_control(&app, "Porch").await;
+    let first = app.get(&path).await;
+    let second = app.get(&path).await;
+    let (a, b) = tokio::join!(
+        app.put(&path)
+            .with_cookies_from(&first)
+            .json(json!({"name":"Gate", "revision":first.assert_inertia().prop("control.revision")})),
+        app.put(&path)
+            .with_cookies_from(&second)
+            .json(json!({"name":"Hall", "revision":second.assert_inertia().prop("control.revision")}))
+    );
+    let (winner, loser, saved) = if a.header("location").is_some() {
+        (a, b, "Gate")
+    } else {
+        (b, a, "Hall")
+    };
+    winner.assert_redirect_to(&path);
+    loser.assert_unprocessable().assert_invalid(&["revision"]);
+    app.get(&path).await.assert_inertia().equals("control.name", saved);
+}
+
+#[laravel::test]
+async fn competing_edits_cannot_claim_the_same_name_or_partially_save(app: Application) {
+    let porch = create_control(&app, "Porch").await;
+    let hall = create_control(&app, "Hall").await;
+    let first = app.get(&porch).await;
+    let second = app.get(&hall).await;
+    let (a, b) = tokio::join!(
+        app.put(&porch).with_cookies_from(&first).json(json!({
+            "name":"Straße Nord", "description":"First", "revision":first.assert_inertia().prop("control.revision")
+        })),
+        app.put(&hall).with_cookies_from(&second).json(json!({
+            "name":" STRASSE  Nord ", "description":"Second", "revision":second.assert_inertia().prop("control.revision")
+        }))
+    );
+    let (winner, loser, unchanged, original) = if a.header("location").is_some() {
+        (a, b, hall, "Hall")
+    } else {
+        (b, a, porch, "Porch")
+    };
+    winner.assert_redirect_contains("/controls/");
+    loser.assert_unprocessable().assert_invalid(&["name"]);
+    app.get(&unchanged)
+        .await
+        .assert_inertia()
+        .equals("control.name", original)
+        .equals("control.description", json!(null));
+}
+
+#[laravel::test]
+async fn definition_edits_preserve_identity_ownership_and_draft_freshness(app: Application) {
+    let path = create_control(&app, "Porch").await;
+    let other = create_control(&app, "Gate").await;
+    app.post(format!("{path}/models"))
+        .json(json!({"name":"Sunset"}))
+        .await
+        .assert_redirect_to(&path);
+    for (group, original) in [("models", "Sunset"), ("conditions", "All"), ("variants", "Default")] {
+        let detail = app.get(&path).await;
+        let page = detail.assert_inertia();
+        let entry = page.prop(&format!("{group}.0")).unwrap();
+        let id = entry["id"].as_str().unwrap();
+        let url = format!("{path}/{group}/{id}");
+        let draft = json!({"name":"Zebra", "description":"Synthetic", "revision":entry["revision"]});
+        app.put(format!("{other}/{group}/{id}"))
+            .json(&draft)
+            .await
+            .assert_not_found();
+        app.put(&url).json(&draft).await.assert_redirect_to(&path);
+        app.put(&url)
+            .json(json!({"name":"Stale", "revision":entry["revision"]}))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["revision"]);
+        let current = app.get(&path).await;
+        app.post(format!("{path}/{group}"))
+            .with_cookies_from(&current)
+            .json(json!({"name":original}))
+            .await
+            .assert_redirect_to(&path);
+        let refreshed = app.get(&path).await;
+        let latest = refreshed.assert_inertia();
+        latest
+            .equals(&format!("{group}.1.id"), id)
+            .equals(&format!("{group}.1.name"), "Zebra")
+            .equals(&format!("{group}.1.description"), "Synthetic");
+        assert_ne!(latest.prop(&format!("{group}.0.id")), Some(&entry["id"]));
+        app.put(&url)
+            .json(json!({"name":original,"revision":latest.prop(&format!("{group}.1.revision"))}))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["name"]);
+    }
+}
+
+#[laravel::test]
+async fn direct_edits_require_a_revision_and_valid_metadata(app: Application) {
+    let path = create_control(&app, "Porch").await;
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    let id = page.prop("conditions.0.id").unwrap().as_str().unwrap();
+    for url in [&path, &format!("{path}/conditions/{id}")] {
+        for (field, draft) in [
+            ("revision", json!({"name":"Missing"})),
+            ("name", json!({"revision":1,"name":"  "})),
+            ("name", json!({"revision":1,"name":"界".repeat(101)})),
+            (
+                "description",
+                json!({"revision":1,"name":"Valid","description":"界".repeat(2001)}),
+            ),
+        ] {
+            app.put(url)
+                .json(draft)
+                .await
+                .assert_unprocessable()
+                .assert_invalid(&[field]);
+        }
+    }
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("control.name", "Porch")
+        .equals("conditions.0.name", "All");
 }

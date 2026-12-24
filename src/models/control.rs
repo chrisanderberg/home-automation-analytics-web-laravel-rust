@@ -5,6 +5,8 @@ use laravel::str::Uuid;
 #[model]
 pub struct Control {
     pub id: Uuid,
+    #[default]
+    pub revision: i64,
     pub name: String,
     #[serde(skip)]
     pub name_key: String,

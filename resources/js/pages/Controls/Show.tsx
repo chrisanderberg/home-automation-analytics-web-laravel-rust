@@ -1,8 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
-import { action, MetadataForm, Missing } from '../../components/controls';
+import { action, EditMetadata, type Entry, MetadataForm, Missing } from '../../components/controls';
 
-type Entry = { id: string; name: string; description?: string | null };
 type Props = {
     control: Entry;
     models: Entry[];
@@ -44,6 +43,7 @@ export default function Show({ control, models, conditions, variants, status, mi
                 </Link>
                 <h1 className="mt-7 font-serif text-4xl">{control.name}</h1>
                 {control.description && <p className="mt-3 whitespace-pre-wrap">{control.description}</p>}
+                <EditMetadata key={control.id} kind="control" entry={control} url={`/controls/${control.id}`} />
                 <div
                     aria-live="polite"
                     className={`my-6 rounded-xl px-5 py-4 ${status === 'Ready' ? 'bg-teal-100 text-teal-950' : 'bg-amber-100 text-amber-950'}`}
@@ -70,6 +70,11 @@ export default function Show({ control, models, conditions, variants, status, mi
                                 <li key={entry.id} className="mt-3 border-t border-stone-200 pt-3">
                                     <strong>{entry.name}</strong>
                                     {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
+                                    <EditMetadata
+                                        kind={kind}
+                                        entry={entry}
+                                        url={`/controls/${control.id}/${path}/${entry.id}`}
+                                    />
                                 </li>
                             ))}
                         </ul>

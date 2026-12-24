@@ -96,3 +96,14 @@ fn readiness(models: u64, conditions: u64, variants: u64) -> (&'static str, Vec<
     let status = if missing.is_empty() { "Ready" } else { "Incomplete" };
     (status, missing)
 }
+
+pub async fn update(control: Control, Valid(mut input): Valid<super::metadata::Edit>) -> laravel::Result<Redirect> {
+    let name_key = super::metadata::prepare_name(&mut input.name)?;
+    crate::actions::definitions::edit(
+        Control::query().filter(Control::name_key.eq(&name_key) & Control::id.ne(control.id)).exists(),
+        laravel::model::update!(Control::query().filter(Control::id.eq(control.id) & Control::revision.eq(input.revision)) {
+            name: input.name, name_key, description: input.description, revision += 1
+        }),
+    ).await?;
+    Ok(redirect!(show, &control))
+}

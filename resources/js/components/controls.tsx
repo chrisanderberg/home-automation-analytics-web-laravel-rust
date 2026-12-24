@@ -1,11 +1,36 @@
 import { useForm } from '@inertiajs/react';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 export const action =
     'inline-flex cursor-pointer rounded-xl bg-[#15695f] px-5 py-3 font-semibold text-white hover:bg-[#11564e] disabled:opacity-60';
 
-export function MetadataForm({ kind, url, close }: { kind: string; url: string; close: () => void }) {
-    const form = useForm({ name: '', description: '' });
+export type Entry = { id: string; name: string; description?: string | null; revision: number };
+
+type FormProps = { kind: string; url: string; close: () => void; entry?: Entry };
+
+export function EditMetadata({ kind, url, entry }: { kind: string; url: string; entry: Entry }) {
+    const [editing, setEditing] = useState(false);
+    return editing ? (
+        <MetadataForm kind={kind} url={url} entry={entry} close={() => setEditing(false)} />
+    ) : (
+        <button
+            type="button"
+            className="cursor-pointer py-3 font-semibold text-[#15695f] underline"
+            aria-label={`Edit ${kind} ${entry.name}`}
+            onClick={() => setEditing(true)}
+        >
+            Edit {kind}
+        </button>
+    );
+}
+
+export function MetadataForm({ kind, url, close, entry }: FormProps) {
+    const form = useForm({
+        name: entry?.name ?? '',
+        description: entry?.description ?? '',
+        revision: entry?.revision ?? null,
+    });
+    const stale = entry && entry.revision !== form.data.revision;
     const nameHelp = useId();
     const descriptionHelp = useId();
     return (
@@ -13,10 +38,14 @@ export function MetadataForm({ kind, url, close }: { kind: string; url: string; 
             className="space-y-4 rounded-2xl bg-white p-6 shadow-sm"
             onSubmit={(event) => {
                 event.preventDefault();
-                form.post(url, { preserveScroll: kind !== 'control', onSuccess: close });
+                if (stale) return;
+                if (entry) form.put(url, { preserveScroll: true, onSuccess: close });
+                else form.post(url, { preserveScroll: kind !== 'control', onSuccess: close });
             }}
         >
-            <h2 className="text-xl font-semibold">New {kind}</h2>
+            <h2 className="text-xl font-semibold">
+                {entry ? 'Edit' : 'New'} {kind}
+            </h2>
             <p>
                 Use simple labels and descriptions. Leave out credentials, personal observations and sensitive household
                 details.
@@ -59,8 +88,27 @@ export function MetadataForm({ kind, url, close }: { kind: string; url: string; 
                     {form.errors.description}
                 </p>
             )}
+            {stale && !form.processing && (
+                <div role="alert" className="space-y-2 rounded-xl bg-amber-100 p-4 text-amber-950">
+                    <p>{form.errors.revision ?? 'Review the latest values before saving again.'}</p>
+                    <strong>Latest name</strong>
+                    <p>{entry.name}</p>
+                    <strong>Latest description</strong>
+                    <p className="whitespace-pre-wrap">{entry.description || 'No description'}</p>
+                    <button
+                        type="button"
+                        className="cursor-pointer py-3 text-left font-semibold underline"
+                        onClick={() => {
+                            form.setData('revision', entry.revision);
+                            form.clearErrors('revision');
+                        }}
+                    >
+                        I reviewed the latest values
+                    </button>
+                </div>
+            )}
             <div className="flex flex-wrap gap-4">
-                <button type="submit" className={action} disabled={form.processing}>
+                <button type="submit" className={action} disabled={form.processing || stale}>
                     Save {kind}
                 </button>
                 <button
