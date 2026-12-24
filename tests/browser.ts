@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 
 let step = 'launch Chromium (run ./setup to install it)';
 
@@ -163,19 +163,30 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
         await manualCopy(page, hasTouch, copied.get('model Sunset')!, unavailable);
         await page.reload();
     }
+    await editMetadata(page, [
+        ['control', 'Porch lighting', 'Porch lights'],
+        ['condition', 'All', 'Any time'],
+        ['evaluation variant', 'Default', 'Standard'],
+        ['model', 'Sunset', 'Dusk'],
+    ]);
+    await page.reload();
+    await page.getByRole('heading', { name: 'Porch lights' }).waitFor();
+    await page.getByText('Dusk', { exact: true }).waitFor();
+    await conflictingEdits(page, hasTouch);
     step = 'preserve a conflicting draft';
     await page.getByRole('link', { name: 'Controls' }).click();
-    await summary.waitFor();
-    assert.match(await summary.innerText(), /Ready[\s\S]*1 model[\s\S]*2 conditions[\s\S]*2 evaluation variants/i);
+    const edited = page.getByRole('link', { name: /Porch lights/ });
+    await edited.waitFor();
+    assert.match(await edited.innerText(), /Ready[\s\S]*1 model[\s\S]*2 conditions[\s\S]*2 evaluation variants/i);
     await page.getByRole('button', { name: 'Create control' }).click();
-    await name.fill('PORCH lighting');
+    await name.fill('PORCH lights');
     await description.fill('Alternate schedule');
     await save.click();
     await page.getByRole('alert').filter({ hasText: 'already exists' }).waitFor();
-    assert.equal(await name.inputValue(), 'PORCH lighting');
+    assert.equal(await name.inputValue(), 'PORCH lights');
     assert.equal(await description.inputValue(), 'Alternate schedule');
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    await summary.click();
+    await edited.click();
     await archiveExperiment(page, detail, hasTouch, copied);
 }
 
@@ -184,18 +195,29 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const text = (name: string) => page.getByText(name, { exact: true });
     const show = (group: string) => page.getByRole('checkbox', { name: `Show archived ${group} (1)` });
-    await button('Archive model Sunset').click();
+    await button('Archive model Twilight').click();
     await text('Missing a model').waitFor();
     await button('Archive control').click();
     await text('All combinations are suspended.').waitFor();
-    await button('Archive condition All').click();
+    await button('Archive condition Any time').click();
     await show('conditions').waitFor();
-    await button('Archive evaluation variant Default').click();
+    await button('Archive evaluation variant Standard').click();
     await show('evaluation variants').waitFor();
     await page.reload();
     await show('models').waitFor();
-    for (const label of ['Sunset', 'All', 'Default']) assert.equal(await text(label).count(), 0);
-    assert.equal(await button('Copy ID for model Sunset').count(), 0);
+    for (const label of ['Twilight', 'Any time', 'Standard']) assert.equal(await text(label).count(), 0);
+    assert.equal(await button('Copy ID for model Twilight').count(), 0);
+    await show('models').check();
+    await show('conditions').check();
+    await show('evaluation variants').check();
+    await editMetadata(page, [
+        ['control', 'Porch lights', 'Porch lighting'],
+        ['condition', 'Any time', 'All'],
+        ['evaluation variant', 'Standard', 'Default'],
+        ['model', 'Twilight', 'Sunset'],
+    ]);
+    await page.reload();
+    await text('All combinations are suspended.').waitFor();
     await show('models').check();
     assert.equal(await copyId(page, 'control Porch lighting', hasTouch), copied.get('control Porch lighting'));
     assert.equal(await copyId(page, 'model Sunset', hasTouch), copied.get('model Sunset'));
@@ -241,6 +263,88 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
+async function editMetadata(page: Page, edits: [string, string, string][]) {
+    for (const [kind, original, revised] of edits) {
+        step = `recover invalid ${kind} edit`;
+        await page.getByRole('button', { name: `Edit ${kind} ${original}`, exact: true }).click();
+        const name = page.getByLabel('Name', { exact: true });
+        assert.equal(await name.inputValue(), original);
+        await name.fill('   ');
+        const description = page.getByLabel('Description (optional)');
+        await description.fill('Draft description');
+        const save = page.getByRole('button', { name: `Save ${kind}` });
+        await save.click();
+        await page.getByRole('alert').waitFor();
+        assert.equal(await description.inputValue(), 'Draft description');
+        await name.fill(revised);
+        await save.click();
+        await save.waitFor({ state: 'hidden' });
+        await page.getByText(revised, { exact: true }).waitFor();
+    }
+}
+
+async function conflictingEdits(page: Page, hasTouch: boolean) {
+    const { page: other, close } = await isolatedPage(
+        page.context().browser()!,
+        new URL(page.url()),
+        page.viewportSize(),
+        hasTouch,
+    );
+    await other.goto(page.url());
+    await page.getByRole('button', { name: 'Edit model Dusk' }).click();
+    const name = page.getByLabel('Name', { exact: true });
+    const description = page.getByLabel('Description (optional)');
+    await name.fill('Twilight');
+    await description.fill('My changes');
+    const save = page.getByRole('button', { name: 'Save model' });
+    for (const label of ['Evening', 'Night']) {
+        step = `review intervening model change to ${label}`;
+        await other.getByRole('button', { name: /^Edit model / }).click();
+        await other.getByLabel('Name', { exact: true }).fill(label);
+        await other.getByLabel('Description (optional)').fill(`Latest ${label}`);
+        await other.getByRole('button', { name: 'Save model' }).click();
+        await other.getByRole('button', { name: 'Save model' }).waitFor({ state: 'hidden' });
+        await other.getByText(label, { exact: true }).waitFor();
+        await save.click();
+        const conflict = page.getByRole('alert');
+        await conflict.getByText(label, { exact: true }).waitFor();
+        await conflict.getByText(`Latest ${label}`, { exact: true }).waitFor();
+        assert.equal(await name.inputValue(), 'Twilight');
+        assert.equal(await description.inputValue(), 'My changes');
+        assert(await save.isDisabled());
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+        await page.getByRole('button', { name: 'I reviewed the latest values' }).click();
+    }
+    await save.click();
+    await save.waitFor({ state: 'hidden' });
+    await page.getByText('Twilight', { exact: true }).waitFor();
+    await other.reload();
+    await other.getByText('My changes', { exact: true }).waitFor();
+    await close();
+}
+
+async function isolatedPage(
+    browser: Browser,
+    url: URL,
+    viewport: { width: number; height: number } | null,
+    hasTouch: boolean,
+) {
+    const page = await browser.newPage({ viewport, hasTouch, serviceWorkers: 'block' });
+    page.setDefaultTimeout(5000);
+    let blocked = false;
+    await page.context().route('**/*', (route) => {
+        if (new URL(route.request().url()).origin === url.origin) return route.continue();
+        blocked = true;
+        return route.abort();
+    });
+    async function close() {
+        await page.close();
+        step = 'check for cross-origin requests';
+        assert(!blocked);
+    }
+    return { page, close };
+}
+
 async function run() {
     const browser = await chromium.launch();
     try {
@@ -253,19 +357,10 @@ async function run() {
             if (process.argv[3] && viewport.width !== Number(process.argv[3])) continue;
             console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
-            const page = await browser.newPage({ viewport, hasTouch, serviceWorkers: 'block' });
-            page.setDefaultTimeout(5000);
-            let blocked = false;
-            await page.route('**/*', (route) => {
-                if (new URL(route.request().url()).origin === url.origin) return route.continue();
-                blocked = true;
-                return route.abort();
-            });
+            const { page, close } = await isolatedPage(browser, url, viewport, hasTouch);
             await welcome(page, url);
             if (process.argv[3]) await controls(page, url, hasTouch);
-            step = 'check for cross-origin requests';
-            assert(!blocked);
-            await page.close();
+            await close();
         }
     } finally {
         await browser.close();

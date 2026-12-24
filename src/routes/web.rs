@@ -6,6 +6,7 @@ pub fn routes(route: &mut Router) {
     route.get("/", controls::index);
     route.post("/controls", controls::store);
     route.get("/controls/{control}", controls::show);
+    route.put("/controls/{control}", controls::update);
     route.put("/controls/{control}/archive", archives::update);
     route.delete("/controls/{control}/archive", archives::destroy);
     route.post("/controls/{control}/models", models::store);
@@ -13,6 +14,9 @@ pub fn routes(route: &mut Router) {
     route.post("/controls/{control}/variants", variants::store);
 
     route.scope_bindings().group(|route| {
+        route.put("/controls/{control}/models/{strategy_model}", models::update);
+        route.put("/controls/{control}/conditions/{condition}", conditions::update);
+        route.put("/controls/{control}/variants/{evaluation_variant}", variants::update);
         route.put(
             "/controls/{control}/models/{strategy_model}/archive",
             archives::models::update,

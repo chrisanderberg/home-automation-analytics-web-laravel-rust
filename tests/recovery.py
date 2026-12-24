@@ -240,6 +240,7 @@ class Recovery(Installation):
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000001_manage_definitions'")
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000008_add_definition_archive_state'")
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000006_add_control_archive_state'")
+        self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000007_add_metadata_revisions'")
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000000_create_controls'")
         self.sql("DELETE FROM migrations WHERE migration='0001_01_01_000003_create_jobs_table'")
         self.command("./backup", self.project, self.archive)

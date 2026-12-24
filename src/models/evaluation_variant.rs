@@ -4,6 +4,8 @@ use laravel::str::Uuid;
 #[model]
 pub struct EvaluationVariant {
     pub id: Uuid,
+    #[default]
+    pub revision: i64,
     #[serde(skip)]
     pub control_id: Uuid,
     pub name: String,

@@ -1,9 +1,16 @@
 import CopyId from '../../components/CopyId';
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
-import { action, MetadataForm, Missing, ArchiveButton, useArchiveFilter } from '../../components/controls';
+import {
+    action,
+    EditMetadata,
+    MetadataForm,
+    Missing,
+    ArchiveButton,
+    useArchiveFilter,
+} from '../../components/controls';
+import type { Entry } from '../../types/controls';
 
-type Entry = { id: string; name: string; description?: string | null };
 type Definition = Entry & { archived: boolean };
 type Props = {
     control: Entry;
@@ -46,7 +53,13 @@ export default function Show({ control, models, conditions, variants, status, mi
                 </Link>
                 <h1 className="mt-7 font-serif text-4xl">{control.name}</h1>
                 {control.description && <p className="mt-3 whitespace-pre-wrap">{control.description}</p>}
-                <CopyId key={control.id} id={control.id} label={`control ${control.name}`} />
+                <EditMetadata
+                    key={`edit-${control.id}`}
+                    kind="control"
+                    entry={control}
+                    url={`/controls/${control.id}`}
+                />
+                <CopyId key={`copy-${control.id}`} id={control.id} label={`control ${control.name}`} />
                 <div
                     aria-live="polite"
                     className={`my-6 rounded-xl px-5 py-4 ${status === 'Ready' ? 'bg-teal-100 text-teal-950' : 'bg-amber-100 text-amber-950'}`}
@@ -114,6 +127,7 @@ function DefinitionGroup({
                         <strong>{entry.name}</strong>
                         {entry.archived && <span className="ml-2 text-sm">Archived</span>}
                         {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
+                        <EditMetadata kind={kind} entry={entry} url={`${url}/${entry.id}`} />
                         <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
                         <ArchiveButton
                             url={`${url}/${entry.id}`}
