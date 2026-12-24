@@ -8,6 +8,9 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.unique(["control_id", "name_key"]);
             table.text("description").nullable();
         }).await?;
+        tx.schema().alter(group, |table| {
+            table.text("name_key").change();
+        }).await?;
     }
 
     tx.schema().create("strategy_models", |table| {

@@ -11,3 +11,8 @@ pub fn display_name(raw: &str) -> laravel::Result<String> {
 pub fn name_key(name: &str) -> String {
     icu_casemap::CaseMapper::new().fold_string(name).into_owned()
 }
+
+pub fn prepare_name(name: &mut String) -> laravel::Result<String> {
+    *name = display_name(name)?;
+    Ok(name_key(name))
+}
