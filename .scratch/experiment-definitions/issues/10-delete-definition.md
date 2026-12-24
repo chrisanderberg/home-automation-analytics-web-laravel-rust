@@ -44,3 +44,8 @@ User stories: 10, 11, 16, 23, 24, 25, 26, 29
 
 - A launcher test simulated a failed initialization marker write after SQLite committed the examples. It reproduced the incorrect migration and setup guidance. The population handler now catches OSError alongside sqlite3.Error. The test passed with sanitized storage guidance and exactly one of each example on retry.
 - The feature tip 48519f03 was already merged. With TMPDIR=/var/tmp and taskset -c 0-7, ./verify full passed in 353,705 ms including 163 tooling tests. ./verify docker passed in 417,636 ms. Parallel verification spanned 417,636 ms.
+
+### Refresh after ticket 08
+
+- Merged feature/experiment-definitions b6af418a2bb7fd39838c8377066528dbff6a075e without conflicts. The marker retry correction and its regression test from 223ff17 remain unchanged.
+- Verified a4d295148e12f6582f3e8be2700ea8e17e195e2a with TMPDIR=/var/tmp and taskset -c 0-7. ./verify full passed in 324,444 ms with 44 Rust tests, frontend checks and build, both Chromium sizes and 163 tooling tests. ./verify docker passed in 468,408 ms with 5 lifecycle, 7 deployment and 14 recovery tests. Parallel verification spanned 468,408 ms. Only this ticket changed afterward.
