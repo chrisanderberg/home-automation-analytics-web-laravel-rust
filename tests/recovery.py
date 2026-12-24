@@ -1,5 +1,8 @@
 """Exercise the recovery commands on disposable Compose projects only."""
 import base64
+from contextlib import closing
+from http.client import HTTPConnection
+import json
 import os
 from pathlib import Path
 import runpy
@@ -195,6 +198,65 @@ class Recovery(Installation):
         self.assertEqual(self.archive.read_bytes(), before)
 
 
+    def wait_for_healthy(self, container):
+        # Allow the 30s start period, a regular 30s interval and the 5s probe timeout.
+        deadline = time.monotonic() + 70
+        while time.monotonic() < deadline:
+            if self.command("docker", "inspect", "-f", "{{.State.Health.Status}}", container).strip() == b"healthy":
+                break
+            time.sleep(0.5)
+        else:
+            self.fail("Application failed to become healthy")
+
+    def test_edits_and_archival_preserve_combination_totals(self):
+        control, model, condition, variant = (str(uuid.uuid4()) for _ in range(4))
+        definitions = (("strategy_models", model), ("conditions", condition), ("evaluation_variants", variant))
+        self.sql(f"INSERT INTO controls(id, name, name_key) VALUES ('{control}', 'Gate', 'gate')")
+        for table, identifier in definitions:
+            self.sql(f"INSERT INTO {table}(id, control_id, name, name_key) "
+                     f"VALUES ('{identifier}', '{control}', 'Example', 'example')")
+        self.sql("INSERT INTO combination_totals(control_id, model_id, condition_id, variant_id, "
+                 "acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable) "
+                 f"VALUES ('{control}', '{model}', '{condition}', '{variant}', 1200, 3400, 5, 7)")
+
+        def check_snapshot(stage, control_name, definition_name, archived):
+            snapshot = self.root / f"{stage}.zip"
+            self.command("./backup", self.project, snapshot)
+            with zipfile.ZipFile(snapshot) as archive:
+                database = archive.extract("database.sqlite", self.root / stage)
+                with closing(sqlite3.connect(database)) as db:
+                    self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+                    self.assertEqual(db.execute("SELECT id, name, archived FROM controls").fetchall(),
+                                     [(control, control_name, archived)])
+                    for table, identifier in definitions:
+                        self.assertEqual(db.execute(f"SELECT id, control_id, name, archived FROM {table}").fetchall(),
+                                         [(identifier, control, definition_name, archived)])
+                    self.assertEqual(db.execute(
+                        "SELECT control_id, model_id, condition_id, variant_id, acceptable_ms, "
+                        "unacceptable_ms, to_acceptable, to_unacceptable FROM combination_totals"
+                    ).fetchall(), [(control, model, condition, variant, 1200, 3400, 5, 7)])
+
+        check_snapshot("before", "Gate", "Example", 0)
+        with defer_interrupts():
+            container = self.command(*self.compose, "run", "-d", "--no-deps", "-p", "127.0.0.1::8000",
+                                     "app", isolated=True).strip().decode()
+            self.addCleanup(self.cleanup_command, "docker", "rm", "-f", container)
+        self.wait_for_healthy(container)
+        port = int(self.command("docker", "port", container, "8000/tcp").split(b":")[-1])
+        path = f"/controls/{control}"
+        for target in (path, f"{path}/models/{model}", f"{path}/conditions/{condition}", f"{path}/variants/{variant}"):
+            for suffix, body in (("/archive", {}), ("", {"name": "Corrected", "revision": 1})):
+                client = HTTPConnection("127.0.0.1", port, timeout=5)
+                try:
+                    client.request("PUT", target + suffix, json.dumps(body),
+                                   {"Content-Type": "application/json", "Accept": "application/json",
+                                    "Sec-Fetch-Site": "same-origin"})
+                    self.assertEqual(client.getresponse().status, 302)
+                finally:
+                    client.close()
+        self.command("docker", "stop", container)
+        check_snapshot("after", "Corrected", "Corrected", 1)
+
     def test_backup_rejects_missing_control_tables(self):
         self.sql("DROP TABLE conditions")
         self.command("./backup", self.project, self.archive, success=False)
@@ -327,14 +389,7 @@ assert db.execute("SELECT * FROM synthetic").fetchall() == [("intermediate",)]
             container = self.command(*self.compose, "run", "-d", "--no-deps", "app",
                                      "sh", "-c", "sleep 16 && exec ./docker-entrypoint", isolated=True).strip().decode()
             self.addCleanup(self.cleanup_command, "docker", "rm", "-f", container)
-        # Allow the 30s start period, a regular 30s interval and the 5s probe timeout.
-        deadline = time.monotonic() + 70
-        while time.monotonic() < deadline:
-            if self.command("docker", "inspect", "-f", "{{.State.Health.Status}}", container).strip() == b"healthy":
-                break
-            time.sleep(0.5)
-        else:
-            self.fail("Application failed to become healthy")
+        self.wait_for_healthy(container)
         busy = self.root / "busy.zip"
         for command in [("./backup", self.project, busy),
                         ("./restore", self.project, self.archive, "--replace")]:

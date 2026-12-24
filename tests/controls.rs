@@ -565,14 +565,26 @@ async fn evidence_protects_only_the_combination_and_its_control(app: Application
     let model = id("models.0.id");
     let condition = id("conditions.0.id");
     let variant = id("variants.0.id");
-    for (acceptable, unacceptable, to_acceptable, to_unacceptable) in
-        [(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1), (0, 0, 0, 0)]
-    {
+    for (acceptable, unacceptable, to_acceptable, to_unacceptable) in [
+        (1200, 3400, 5, 7),
+        (1, 0, 0, 0),
+        (0, 1, 0, 0),
+        (0, 0, 1, 0),
+        (0, 0, 0, 1),
+        (0, 0, 0, 0),
+    ] {
         laravel::db::query!("INSERT OR REPLACE INTO combination_totals
             (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable)
             VALUES ({control}, {model}, {condition}, {variant}, {acceptable}, {unacceptable}, {to_acceptable}, {to_unacceptable})")
             .statement().await.unwrap();
-        if acceptable == 1 {
+        if acceptable > 0 && unacceptable > 0 {
+            app.get(&path)
+                .await
+                .assert_inertia()
+                .equals("control.hasEvidence", true)
+                .equals("models.0.hasEvidence", true)
+                .equals("conditions.0.hasEvidence", true)
+                .equals("variants.0.hasEvidence", true);
             for target in [
                 path.clone(),
                 format!("{path}/models/{model}"),
