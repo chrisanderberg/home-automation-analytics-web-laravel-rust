@@ -18,6 +18,13 @@ from urllib.parse import quote, urlsplit
 import test_setup
 
 
+def hmr_environment():
+    # Laravel rejects even CI=false. Only disposable HMR servers need a local environment.
+    env = os.environ.copy()
+    env.pop("CI", None)
+    return env
+
+
 @contextmanager
 def shutdown_groups(process):
     groups = subprocess.check_output(["ps", "--ppid", str(process.pid), "-o", "pgid="],
@@ -58,7 +65,7 @@ class Development(unittest.TestCase):
     def launch(self, root, stderr=None):
         process = subprocess.Popen(
             ["./dev"], cwd=root, stdout=subprocess.PIPE, stderr=stderr, text=True, start_new_session=True,
-            env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"),
+            env=dict(hmr_environment(), PATH=f"{root}:{os.environ['PATH']}"),
         )
         self.addCleanup(self.stop, process)
         return process
@@ -330,7 +337,7 @@ try {
 } finally {
     await server.close();
 }
-"""], cwd=root, timeout=15, check=True)
+"""], cwd=root, env=hmr_environment(), timeout=15, check=True)
 
     def test_vite_does_not_serve_private_files(self):
         root = self.nested_checkout("storage/target/[worktrees]")

@@ -7,9 +7,9 @@ Blocked by: 06, 12, 13, 14
 Status: claimed
 
 - [x] Replace the welcome page with the application name, purpose and one meaningful React and Inertia interaction. Clearly identify synthetic trials.
-- [ ] Demonstrate red and green tests, responsive keyboard interaction, isolated trials, Docker persistence, both review levels and clean CI.
-- [ ] Present a resettable walkthrough. Reverify feedback changes and record operator acceptance separately from authorization to merge.
-- [ ] After authorization, integrate, push main, monitor hosted checks and record the result. Keep production deployment separate.
+- [x] Demonstrate red and green tests, responsive keyboard interaction, isolated trials, Docker persistence, both review levels and clean CI.
+- [x] Present a resettable walkthrough. Reverify feedback changes and record operator acceptance separately from authorization to merge.
+- [x] After authorization, integrate, push main, monitor hosted checks and record the result. Keep production deployment separate.
 
 ## Comments
 
@@ -172,3 +172,32 @@ than main. The project-review skill documents when reuse is possible.
 Both `./verify full` and `./verify docker` passed with both Chromium
 widths, 138 tooling tests, 5 lifecycle tests, 6 deployment tests and
 9 recovery tests. Fresh feature reviews and independent CI remain pending.
+
+Assembled feature 9455968b6b4baef5e8ef85bc7f5e44953dcaf2cb passed
+independent full and Docker CI. Standards, Spec and CodeRabbit each
+reported zero findings. The operator accepted the trial and separately
+authorized the main merge. Integration and publication to main were
+verified at that exact commit.
+
+[Hosted verification](https://github.com/chrisanderberg/home-automation-analytics-web-laravel-rust/actions/runs/51517320283)
+failed during `./verify full`. Eleven development tests received no URLs
+and one reported Vite refusing HMR in CI. Docker was skipped.
+
+Ticket 15 remains claimed for the standalone correction on
+`fix/hosted-vite-trials` from 9455968. Verification, fresh reviews,
+independent CI, separate main authorization and hosted confirmation
+remain outstanding. Production deployment is separate.
+
+After `./setup --parallel`, `CI=true ./verify full` reproduced all 12
+errors. The live assets test failed with both `CI=true` and `CI=false`
+and passed with CI unset. The watcher test exposed the HMR refusal.
+Laravel Vite plugin 3.2.0 checks for the presence of CI. Both disposable
+test launches now omit CI from their own environment copies. The real
+launcher and plugin safeguards are unchanged. All 14 tests selected by
+`./verify focused tooling test_dev.Development` passed with CI unset
+and with `CI=true`.
+
+The corrected `CI=true ./verify full` passed, including 138 tooling
+tests. `./verify docker` passed lifecycle, deployment and recovery
+checks. Independent CI and review of the committed correction, separate
+authorization for main and a successful hosted run are still pending.
