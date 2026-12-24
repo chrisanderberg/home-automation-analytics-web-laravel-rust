@@ -75,3 +75,9 @@ Claimed on t3/experiment-discovery at feature/experiment-definitions base 2a79cc
 
 - With a valid loopback URL and existing disposable file, the Node runner returned success for width 1024 on both controls and the empty trial. Both regression cases now pass. An empty viewport selection fails before Chromium launches with a fixed diagnostic. Omitted width still selects both sizes.
 - Confirmed feature tip 33db91a08188399f35ac6e584b982082a9ce8a02 was incorporated. `TMPDIR=/var/tmp taskset -c 0-7 ./verify full` passed in 211562 ms with 32 Rust tests, frontend checks and build, both Chromium sizes and 161 tooling tests. `./verify docker` passed in 294311 ms. Parallel verification spanned 294311 ms. Ticket remains claimed.
+
+### CodeRabbit correction for interrupted trial resets
+
+- The launcher regression first showed Evening lighting after SIGTERM removed an empty trial's directory during reset. Reset now retains the scenario and port in place under the trial lock. A pending reset marker survives until cleanup finishes so startup repeats interrupted cleanup before migration and seeding.
+- `./verify focused tooling interrupted_reset` passed in 7.313 s. For empty and populated trials, SIGTERM after database removal followed by implicit restart and SIGTERM before removal followed by explicit retry restored the original URL and initial browser state. A separate Fixed time trial stayed available.
+- Confirmed feature tip 33db91a08188399f35ac6e584b982082a9ce8a02 was incorporated. `TMPDIR=/var/tmp taskset -c 0-7 ./verify full` passed in 190657 ms with 32 Rust tests, frontend checks and build, both Chromium sizes and 162 tooling tests. Docker first encountered an npm network failure, then a timeout waiting for the invalid-key container to retry. Unchanged `./verify docker` passed in 268083 ms with 5 lifecycle, 7 deployment and 14 recovery tests. Verification including retries spanned 676674 ms. Ticket remains claimed.

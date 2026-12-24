@@ -153,6 +153,49 @@ exec sleep 3
             with self.subTest(name=name):
                 self.assertIn("different scenario", self.command("start", name, "--scenario", "empty").stderr)
 
+    def test_interrupted_reset_keeps_selected_scenario(self):
+        # Interrupt destructive cleanup on either side of database removal.
+        (self.root / "sitecustomize.py").write_text("""
+import os
+from pathlib import Path
+import signal
+
+def interrupt_cleanup(remove):
+    def interrupted(path, *args, **kwargs):
+        target = Path(path).absolute()
+        if target == trial / "database.sqlite" and os.environ["INTERRUPT"] == "before":
+            os.kill(os.getpid(), signal.SIGTERM)
+        remove(path, *args, **kwargs)
+        if target in (trial, trial / "database.sqlite"):
+            os.kill(os.getpid(), signal.SIGTERM)
+    return interrupted
+
+trial = Path.cwd() / "storage/app/trials/alpha"
+os.rmdir = interrupt_cleanup(os.rmdir)
+os.unlink = interrupt_cleanup(os.unlink)
+""")
+        with self.start("other", "--model", "fixed") as (other, _):
+            for scenario in ("empty", "populated"):
+                options = ("--scenario", scenario)
+                with self.start("alpha", *options) as (original, _):
+                    self.assertEqual(browser.journey(original.geturl(), "375", "", scenario), 0)
+                for timing, retry in (("after", ()), ("before", options)):
+                    result = subprocess.run(
+                        ["./trial", "reset", "alpha"], cwd=self.root, timeout=10,
+                        env=dict(self.env, PYTHONPATH=str(self.root), INTERRUPT=timing),
+                    )
+                    self.assertEqual(result.returncode, -signal.SIGTERM)
+                    with self.start("alpha", *retry) as (url, guide):
+                        self.assertIn(f"{scenario.title()} collection", guide)
+                        self.assertEqual(url, original)
+                        html = self.get(url)[0]
+                        self.assertNotIn("Test fan", html)
+                        self.assertEqual("Garden lights" in html, scenario == "populated")
+                        self.assertIn("Fixed time", self.get(other)[0])
+                        width = "1280" if retry else "375"
+                        self.assertEqual(browser.journey(url.geturl(), width, "", scenario), 0)
+                self.assertEqual(self.command("retire", "alpha").returncode, 0)
+
     def test_empty_scenario_survives_restart_and_reset(self):
         for options in [("--scenario", "empty"), (), ()]:
             with self.start("alpha", *options) as (url, guide):
