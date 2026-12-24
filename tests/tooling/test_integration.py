@@ -54,6 +54,7 @@ fi
         build = self.repo / "target"
         build.mkdir()
         (build / "artifact").touch()
+        (build / "linked").symlink_to(self.operator, target_is_directory=True)
         (self.operator / ".git/info/exclude").write_text("/target/\n")
         trial = test_trial.Trial()
         self.addCleanup(trial.doCleanups)
@@ -127,6 +128,27 @@ fi
         config.touch()
         self.assertIn("changed since registration", self.call(*self.command()))
         self.assertTrue(config.exists())
+
+    def test_retirement_preserves_ignored_checkout_from_another_repository(self):
+        self.agent()
+        (self.operator / ".git/info/exclude").write_text("/target/\n")
+        foreign = self.home / "foreign"
+        self.git("clone", self.operator, foreign)
+        nested = self.repo / "target/output/operator"
+        self.git("-C", foreign, "worktree", "add", "-b", "operator", nested)
+        notes = nested / "example"
+        notes.write_text("unfinished")
+        self.assertIn("nested", self.call(*self.command()))
+        self.assertEqual(notes.read_text(), "unfinished")
+        self.assertEqual(self.git("-C", nested, "branch", "--show-current"), "operator")
+
+    def test_retirement_preserves_nested_bare_repository(self):
+        self.agent()
+        (self.operator / ".git/info/exclude").write_text("/target/\n")
+        nested = self.repo / "target/backup"
+        self.git("clone", "--bare", self.operator, nested)
+        self.assertIn("nested", self.call(*self.command()))
+        self.assertEqual(self.git("-C", nested, "rev-parse", "HEAD"), self.head)
 
     def test_target_name_as_base_stays_pinned_across_fast_forward(self):
         self.reviewed()

@@ -33,3 +33,15 @@ HTTP 200 after retirement alongside a usable operator checkout.
 
 ./setup --parallel and ./verify full passed, including 107 tooling tests.
 Independent committed CI, reviews and integration remain pending.
+
+Standards found no issues on 0197dc1. Spec found that a checkout from a
+different repository under ignored build output was missing from the
+clone's worktree list. A two-repository regression reproduced its removal
+with uncommitted work, and a second red test covered a nested bare clone.
+Both pass with a filesystem walk that also recognizes .git files and
+directories, avoids symlink traversal and propagates scan errors so
+cleanup skips. The eligible case still passes with a link to the operator
+repository under target.
+
+Independent CI passed on 0197dc1. Corrected ./verify full passed with
+109 tooling tests. Fresh committed CI and reviews remain pending.

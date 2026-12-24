@@ -42,6 +42,21 @@ def ownership(common):
     return admin / "haa-agent", json.dumps(identity)
 
 
+def nested_repository(root):
+    def fail(error):
+        raise error
+
+    # Worktrees from other clones are absent from this clone's worktree list.
+    for directory, folders, files, _ in os.fwalk(root, onerror=fail, follow_symlinks=False):
+        if directory == str(root):
+            continue
+        if ".git" in folders or ".git" in files:
+            return True
+        if "HEAD" in files and "objects" in folders and "refs" in folders:
+            return True
+    return False
+
+
 def retire(common, destination, candidate, receipt, locks):
     root = Path.cwd()
     marker, identity = ownership(common)
@@ -52,7 +67,7 @@ def retire(common, destination, candidate, receipt, locks):
     if receipt["target"] == "main":
         return "retain source through authorized main push"
     worktrees = git("worktree", "list", "--porcelain", "-z").split("\0")
-    if common.is_relative_to(root) or any(
+    if common.is_relative_to(root) or nested_repository(root) or any(
         root in Path(field.removeprefix("worktree ")).resolve().parents
         for field in worktrees if field.startswith("worktree ")
     ):
