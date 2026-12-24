@@ -44,3 +44,10 @@ Claimed on t3/manage-experiment-definitions at feature/experiment-definitions ba
 - ./verify full passed in 248.269 seconds including Rust and frontend checks, desktop and mobile Chromium and 155 tooling tests.
 - ./verify docker passed in 281.708 seconds including five lifecycle, six deployment and eleven recovery tests. Combined elapsed time for the two verification suites was 529,977 ms.
 - Only the ticket changed after verification of the implementation. Status remains claimed for coordinator handoff.
+
+### Follow-up Standards corrections
+
+- Moved the shared controls module into resources/js/components and updated both page imports. Control creation now calls metadata::prepare_name for the same display name and key handling.
+- Verified 417ad4cc025c227190b96650a5fc4b8a24a503f6 with the feature tip 07c3e7642958d046ec667c60b2046c3a56a77857 already included.
+- ./verify full passed in 161.315 seconds. ./verify docker passed in 475.127 seconds. Combined verification took 636,442 ms.
+- Only this ticket changed afterward. Status remains claimed pending coordinator handoff and CI.
