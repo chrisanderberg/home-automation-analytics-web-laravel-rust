@@ -4,7 +4,7 @@
 
 Blocked by: 07
 
-Status: claimed
+Status: resolved
 
 User stories: 30, 31, 32, 33, 34, 35, 36
 
@@ -28,3 +28,8 @@ Claimed on t3/experiment-openapi-tests at feature/experiment-definitions base 48
 
 - Added raw JSON with repeated name on all three lookups and repeated kind or control_id on definition lookup. Otherwise valid Porch and All fixtures exercise HTTP 400 and the exact documented invalid_lookup response. Malformed JSON coverage remains intact.
 - A deliberate 200 expectation failed on the control lookup with actual 400. Restoring 400 passed all eight focused OpenAPI tests. The feature merge was already up to date at 48519f0. On 4083627 both checks passed with TMPDIR=/var/tmp and CPUs 8–11. Full took 308851 ms and Docker took 428772 ms in parallel, spanning 428776 ms. Remains claimed for coordinator follow-up.
+
+### Integration
+
+- Independent clean full and Docker CI passed locally. The duplicate-field tests resolved the CodeRabbit finding. Final Standards, Spec and CodeRabbit reviews reported zero findings.
+- The integration guard verified CI and review evidence, fast-forwarded feature/experiment-definitions to 1841dbd2aef97194ec67fa62dead8b1a09bd1f3c and verified review again on the destination. It retained the unregistered source worktree.
