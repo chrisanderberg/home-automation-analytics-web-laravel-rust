@@ -143,24 +143,40 @@ struct ProtectedDefinitions {
 }
 
 async fn protected_definitions(control_id: Uuid) -> laravel::Result<ProtectedDefinitions> {
-    #[derive(db::FromRow)]
-    struct Combination {
-        model_id: Uuid,
-        condition_id: Uuid,
-        variant_id: Uuid,
+    #[derive(Clone, Copy, Debug, Serialize, serde::Deserialize, Enum)]
+    #[serde(rename_all = "snake_case")]
+    enum Group {
+        Model,
+        Condition,
+        Variant,
     }
 
-    let combinations = db::query!(
-        "SELECT model_id, condition_id, variant_id FROM combination_totals
+    #[derive(db::FromRow)]
+    struct ProtectedDefinition {
+        kind: Group,
+        id: Uuid,
+    }
+
+    let mut protected = ProtectedDefinitions::default();
+    let rows = db::query!(
+        "SELECT 'model' AS kind, model_id AS id FROM combination_totals
+         WHERE control_id = {control_id} AND has_evidence
+         UNION
+         SELECT 'condition', condition_id FROM combination_totals
+         WHERE control_id = {control_id} AND has_evidence
+         UNION
+         SELECT 'variant', variant_id FROM combination_totals
          WHERE control_id = {control_id} AND has_evidence"
     )
-    .select_as::<Combination>()
+    .select_as::<ProtectedDefinition>()
     .await?;
-    let mut protected = ProtectedDefinitions::default();
-    for combination in combinations {
-        protected.models.insert(combination.model_id);
-        protected.conditions.insert(combination.condition_id);
-        protected.variants.insert(combination.variant_id);
+    for row in rows {
+        let ids = match row.kind {
+            Group::Model => &mut protected.models,
+            Group::Condition => &mut protected.conditions,
+            Group::Variant => &mut protected.variants,
+        };
+        ids.insert(row.id);
     }
     Ok(protected)
 }
