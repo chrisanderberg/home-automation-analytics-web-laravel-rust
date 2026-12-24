@@ -139,6 +139,7 @@ async fn discovery_rejects_malformed_lookup_without_echoing_input(app: Applicati
         "{}",
         "null",
         "[]",
+        r#"["Test"]"#,
         r#"{"name":42}"#,
         r#"{"name":"  "}"#,
         r#"{"name":"Test","name":"Other"}"#,
@@ -163,4 +164,23 @@ async fn discovery_rejects_malformed_lookup_without_echoing_input(app: Applicati
         .json(json!({"name":"灯".repeat(100)}))
         .await
         .assert_status(404);
+}
+
+#[laravel::test(app = configured)]
+async fn discovery_uses_only_the_normalized_body_name(app: Application) {
+    let name = format!("{} B", "灯".repeat(98));
+    let id = create_control(&app, &name).await;
+    let url = format!("{LOOKUP}?name=Other");
+    app.post(&url)
+        .token(token())
+        .json(json!({}))
+        .await
+        .assert_status(400)
+        .assert_exact_json(json!({"error":"invalid_lookup"}));
+    app.post(&url)
+        .token(token())
+        .json(json!({"name":name.replace(' ', "  \u{2003} ")}))
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"id":id,"name":name,"archived":false}));
 }
