@@ -8,11 +8,25 @@ Status: claimed
 
 User stories: 30, 31, 34, 35, 36
 
-- [ ] List only identifiers, display names and archive states, including archived controls. Use the same normalized name matching as management. Keep names out of URLs and distinguish missing from archived matches.
-- [ ] Use one installation-wide ANALYTICS_API_TOKEN without a default. Missing or shorter than 32 characters permits startup but disables discovery with 503. Reject missing, invalid or ambiguous credentials with 401 and a bearer challenge before lookup when configured.
-- [ ] Keep browser management independent and the framework version endpoint separate. Document generation and restart-based rotation. Keep credentials out of URLs, browser code, logs, stored application data and version control.
-- [ ] Test actual HTTP responses for empty and populated collections, archived fixtures, malformed input, unknown names, authentication precedence and rotation. Old credentials stop working and identifiers survive.
+- [x] List only identifiers, display names and archive states, including archived controls. Use the same normalized name matching as management. Keep names out of URLs and distinguish missing from archived matches.
+- [x] Use one installation-wide ANALYTICS_API_TOKEN without a default. Missing or shorter than 32 characters permits startup but disables discovery with 503. Reject missing, invalid or ambiguous credentials with 401 and a bearer challenge before lookup when configured.
+- [x] Keep browser management independent and the framework version endpoint separate. Document generation and restart-based rotation. Keep credentials out of URLs, browser code, logs, stored application data and version control.
+- [x] Test actual HTTP responses for empty and populated collections, archived fixtures, malformed input, unknown names, authentication precedence and rotation. Old credentials stop working and identifiers survive.
 
 ## Comments
 
 Claimed on t3/control-discovery at feature/experiment-definitions base 07c3e7642958d046ec667c60b2046c3a56a77857. Approved boundaries include HTTP/JSON for discovery, Inertia for browser independence and trial/Docker for operational compatibility with private synthetic fixtures.
+
+### Implementation and focused verification
+
+- Disabled configuration tests first received 404. Both routes now return 503 for absent or short configuration. Configured requests initially returned 200 without credentials. Shared v1 middleware now challenges before reading the body, rejects multiple authorization fields and combined credentials, and uses constant-time comparison. Browser management and the framework version route remain independent.
+- The populated collection initially returned an empty array. GET /api/v1/controls now projects only id, name and archived. Migration 2026_12_24_000006_add_control_archive_state adds a false default for existing and new controls. Ticket 04 owns lifecycle changes. The earlier-schema recovery fixture omits this migration along with the controls table.
+- Archived lookup first returned the collection. POST /api/v1/controls/lookup now returns the individual identity, including archived matches, or 404 for an unknown name. Shared whitespace normalization and ICU folding resolve the current holder after a private synthetic rename and reuse. No writes or definition discovery routes were added.
+- Malformed JSON initially returned framework parser details. Invalid lookup requests now receive a generic 400. The handler reads the original JSON object to reject duplicate names, extra fields and non-string input. Tests include blank, 100- and 101-character names.
+- The production-mode restart test first returned 503 because Compose omitted the variable. Compose now passes the optional token through. The test runs the production entrypoint locally with Compose settings and private file-backed SQLite, verifying duplicate header rejection, old credential rejection, retained identity and private diagnostics across restart. README covers secure generation and rotation. Complete contract verification belongs to 08.
+
+### Verification and handoff
+
+- ./setup --parallel passed. All six focused discovery HTTP tests and the focused deployment rotation test passed. Merging feature/experiment-definitions before verification reported already up to date at the original base.
+- Verified implementation f092f8bb514f4e1515d73b3edacb3bc2dbbe4e42. ./verify full passed in 300622 ms with 12 Rust tests, formatting, Clippy, frontend checks and build, desktop and mobile Chromium and 155 tooling tests.
+- ./verify docker passed in 503489 ms with 5 lifecycle, 7 deployment and 10 recovery tests. Verification ran concurrently with full. Ticket remains claimed for coordinator CI and independent reviews.
