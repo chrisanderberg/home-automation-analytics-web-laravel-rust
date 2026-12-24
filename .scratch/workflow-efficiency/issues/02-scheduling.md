@@ -54,3 +54,12 @@ At `f19f16d`, CodeRabbit identified a gap in revocation coverage. Every
 uncertain usage case now starts with verified approval and checks rejection,
 no submission and lost approval independently. A disposable change retaining
 approval on unknown status or state failed both corresponding cases.
+
+At `7b309c8`, Standards, Spec, full, Docker and isolated CI passed.
+CodeRabbit flagged a partial usage report with available included reviews
+and an unavailable credit lookup. A synthetic CLI test first received a
+generic diagnostic. Included capacity is now validated independently.
+A partial report still blocks submission and reports incomplete usage.
+Advisory scheduling preserves the receipt. Starting a new attempt revokes
+it before the usage check. Focused usage tests, full verification and all
+Docker suites passed. Fresh reviews and isolated CI pending.

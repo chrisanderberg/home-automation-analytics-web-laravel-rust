@@ -73,11 +73,17 @@ Remove the reservation if assembly slips. Refresh the queue after each
 attempt, removing completed or stale entries. Omit queue flags on `run`
 only for a single candidate without a reservation.
 
-`schedule` reads included capacity and recommends a branch. Usage must
-match the checkout's single GitHub origin (HTTPS or SSH). It grants
-no approval and books no remote slot. Supply the same queue to `run`,
-which checks usage again and serializes submissions across linked
-worktrees. Keep other clones under the same coordinator. If busy,
+Before rerunning a review, use `./review schedule` with the queue to check
+capacity. This advisory command preserves existing approval, grants no new
+approval and books no remote slot. Usage must match the checkout's single
+GitHub origin (HTTPS or SSH). A partial report leaves submission pending
+even if included reviews appear available and only the credit lookup
+failed. Wait for a complete report before submitting.
+
+Supply the same queue to `run`. Once a new attempt starts, it revokes
+the previous receipt before checking usage again. An incomplete report
+at this point leaves approval pending. Submissions are serialized across
+linked worktrees. Keep other clones under the same coordinator. If busy,
 reserved, exhausted or uncertain, leave review pending, record the
 wait locally and continue unrelated work. Recheck with `schedule` when
 capacity or readiness changes. Resume with `run` only for unchanged

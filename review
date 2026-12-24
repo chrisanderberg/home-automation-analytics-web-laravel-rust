@@ -214,33 +214,43 @@ def matches_origin(repository):
             and isinstance(repository, str) and repository.lower() == match[1].lower())
 
 
+UNKNOWN_CAPACITY = "Included capacity unknown. Retry after checking CLI availability."
+
+
+def included_capacity(included):
+    remaining, limit = included["remaining"], included["limit"]
+    delay = included.get("nextAvailableInMs", 0)
+    require(included.keys() <= {"state", "repository", "fullCapacityInMs",
+                                "limit", "remaining", "rollingWindowMs", "nextAvailableInMs"}
+            and matches_origin(included["repository"])
+            and type(included["rollingWindowMs"]) is int and included["rollingWindowMs"] > 0
+            and type(included["fullCapacityInMs"]) is int and included["fullCapacityInMs"] >= 0
+            and type(remaining) is type(limit) is int and 0 <= remaining <= limit
+            and type(delay) is int and delay >= 0, UNKNOWN_CAPACITY)
+    if remaining:
+        require(included.get("state") == "available" and not delay, UNKNOWN_CAPACITY)
+    return remaining, delay
+
+
 def capacity():
-    unknown = "Included capacity unknown. Retry after checking CLI availability."
     try:
         result = subprocess.run(["coderabbit", "usage", "--agent"], stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=30)
         event = json.loads(result.stdout, object_pairs_hook=unique_keys)
-        included = event["includedReviews"]
-        remaining, limit = included["remaining"], included["limit"]
-        delay = included.get("nextAvailableInMs", 0)
         require(result.returncode == 0 and not result.stderr
                 and event["type"] == "status" and event["phase"] == "usage"
-                and event["status"] == "complete"
                 and event.keys() <= {"type", "phase", "status", "includedReviews",
-                                     "organization", "billingPeriod", "reviewCredits"}
-                and included.keys() <= {"state", "repository", "fullCapacityInMs",
-                                        "limit", "remaining", "rollingWindowMs", "nextAvailableInMs"}
-                and matches_origin(included["repository"])
-                and type(included["rollingWindowMs"]) is int and included["rollingWindowMs"] > 0
-                and type(included["fullCapacityInMs"]) is int and included["fullCapacityInMs"] >= 0
-                and type(remaining) is type(limit) is int and 0 <= remaining <= limit
-                and type(delay) is int and delay >= 0, unknown)
+                                     "organization", "billingPeriod", "reviewCredits"},
+                UNKNOWN_CAPACITY)
+        remaining, delay = included_capacity(event["includedReviews"])
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired, RecursionError):
-        raise ValueError(unknown) from None
+        raise ValueError(UNKNOWN_CAPACITY) from None
+    require(event.get("status") != "partial",
+            "Incomplete usage report. Recheck with ./review schedule before submitting.")
+    require(event.get("status") == "complete", UNKNOWN_CAPACITY)
     if not remaining:
         retry = f"Recheck in {(delay + 999) // 1000} seconds" if delay else "Retry after replenishment"
         raise ValueError(f"No included reviews left. {retry}.")
-    require(included.get("state") == "available" and not delay, unknown)
     print("Included reviews remaining", remaining, flush=True)
     return remaining
 

@@ -66,6 +66,33 @@ class ReviewTest(ReviewFixture):
                 self.approve()
                 self.call("./review", "check", *self.scope)
 
+    def test_partial_usage_preserves_approval_only_during_preflight(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+
+        def expect_incomplete(*command):
+            result = subprocess.run(["./review", *command, "--queue", "final:candidate"],
+                                    cwd=self.repo, env=self.env, capture_output=True,
+                                    text=True, timeout=30)
+            self.assertEqual(result.returncode, 1, result)
+            self.assertIn("Incomplete usage report", result.stderr)
+            self.assertNotIn("No included reviews left", result.stderr)
+            self.assertNotIn("private-synthetic", result.stdout + result.stderr)
+            self.assertFalse((self.home / "args").exists())
+
+        for fields in [{}, dict(reviewCredits=dict(state="unavailable"))]:
+            with self.subTest(partial=fields):
+                self.usage()
+                self.approve()
+                self.call("./review", "check", *self.scope)
+                (self.home / "args").unlink()
+                self.usage(status="partial", **fields)
+                expect_incomplete("schedule")
+                self.call("./review", "check", *self.scope)
+                expect_incomplete("run", "--standards-pass", self.head,
+                                  "--spec-pass", self.head, "--synthetic")
+                self.call("./review", "check", *self.scope, ok=False)
+
     def test_uncertain_usage_revokes_approval_without_submission(self):
         self.simulate()
         self.call("./review", "start", *self.scope)
@@ -88,7 +115,8 @@ class ReviewTest(ReviewFixture):
             self.assertFalse((self.home / "args").exists())
             rejected("Review pending", "check", *self.scope)
 
-        event_changes = [dict(status="unknown"), dict(status="partial"), dict(warning="partial")]
+        event_changes = [dict(status="unknown"), dict(warning="partial"),
+                         dict(status="partial", included=dict(remaining=True))]
         capacity_changes = [
             dict(remaining=True), dict(remaining=4), dict(remaining=1.2),
             dict(state="unknown"), dict(nextAvailableInMs=1),
