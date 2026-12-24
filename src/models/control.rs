@@ -1,4 +1,4 @@
-use super::{Condition, EvaluationVariant};
+use super::{Condition, EvaluationVariant, StrategyModel};
 use laravel::model::{HasMany, model};
 use laravel::str::Uuid;
 
@@ -9,6 +9,8 @@ pub struct Control {
     #[serde(skip)]
     pub name_key: String,
     pub description: Option<String>,
+    #[has_many]
+    pub models: HasMany<StrategyModel>,
     #[has_many]
     pub conditions: HasMany<Condition>,
     #[has_many]

@@ -76,8 +76,38 @@ async function controls(page: Page, url: URL) {
     await summary.click();
     await heading.waitFor();
     assert.equal(page.url(), detail);
+    for (const [kind, duplicate, label] of [
+        ['condition', 'ALL', 'Rainy'],
+        ['evaluation variant', 'default', 'Strict'],
+        ['model', '   ', 'Sunset'],
+    ]) {
+        step = `recover invalid ${kind} and save`;
+        await page.getByRole('button', { name: `Add ${kind}` }).click();
+        const submit = page.getByRole('button', { name: `Save ${kind}` });
+        await page.getByText(/Leave out credentials, personal observations and sensitive household details/).waitFor();
+        await name.fill(duplicate);
+        await description.fill(`Synthetic ${kind}`);
+        await submit.click();
+        await page.getByRole('alert').waitFor();
+        assert.equal(await name.inputValue(), duplicate);
+        assert.equal(await description.inputValue(), `Synthetic ${kind}`);
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+        await name.fill(label);
+        await submit.click();
+        await page.getByText(label, { exact: true }).waitFor();
+        if (kind !== 'model') await page.getByText('Incomplete', { exact: true }).waitFor();
+    }
+    step = 'confirm configuration and definitions after reload';
+    await page.reload();
+    for (const text of ['All', 'Default', 'Rainy', 'Strict', 'Sunset', 'Ready', 'Synthetic evaluation variant']) {
+        await page.getByText(text, { exact: true }).waitFor();
+    }
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.getByText(/without registration.*does not confirm that evidence is arriving/).waitFor();
     step = 'preserve a conflicting draft';
     await page.getByRole('link', { name: 'Controls' }).click();
+    await summary.waitFor();
+    assert.match(await summary.innerText(), /Ready[\s\S]*1 model[\s\S]*2 conditions[\s\S]*2 evaluation variants/i);
     await page.getByRole('button', { name: 'Create control' }).click();
     await name.fill('PORCH lighting');
     await description.fill('Alternate schedule');

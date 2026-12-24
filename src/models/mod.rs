@@ -7,3 +7,5 @@ pub use evaluation_variant::EvaluationVariant;
 mod user;
 
 pub use user::{User, UserFactory};
+mod strategy_model;
+pub use strategy_model::StrategyModel;

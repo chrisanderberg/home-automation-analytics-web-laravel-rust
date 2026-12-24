@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from lifecycle import check_private
 from recovery import InterruptibleTest, defer_interrupts, run_suite
@@ -105,22 +106,29 @@ class Deployment(InterruptibleTest):
         probe = [arg.replace("$$", "$") for arg in self.health[1:]]
         subprocess.run(probe, env=self.env, check=True, timeout=5)
         # Independent clients exercise the real SQLite writer lock outside test transactions.
-        def create(name):
+        def create(path, name):
             client = HTTPConnection("127.0.0.1", int(self.port), timeout=5)
             try:
-                client.request("POST", "/controls", json.dumps({
+                client.request("POST", path, json.dumps({
                     "name": name, "description": "synthetic_description_marker",
                 }), {"Content-Type": "application/json", "Accept": "application/json",
                      "Sec-Fetch-Site": "same-origin"})
                 result = client.getresponse()
                 self.check_server_output(result.read())
-                return result.status
+                return result.status, result.getheader("Location")
             finally:
                 client.close()
 
         with ThreadPoolExecutor(max_workers=2) as clients:
-            statuses = clients.map(create, ["synthetic_control_marker", "SYNTHETIC_CONTROL_MARKER"])
-            self.assertEqual(sorted(statuses), [302, 422])
+            def compete(path, marker):
+                responses = sorted(clients.map(create, [path, path], [marker, marker.upper()]))
+                self.assertEqual([status for status, _ in responses], [302, 422])
+                return responses[0][1]
+
+            control = urlsplit(compete("/controls", "synthetic_control_marker")).path
+            for group in ("models", "conditions", "variants"):
+                compete(f"{control}/{group}", "synthetic_definition_marker")
+        self.check_missing_definitions(control)
         output = self.stop(server)
         self.check_server_output(output)
         self.assertNotIn(b"fonts.bunny.net", page)
@@ -132,9 +140,28 @@ class Deployment(InterruptibleTest):
         self.assertEqual(self.env["RUST_LOG"], "off")
         self.assertEqual(self.env["OTEL_SDK_DISABLED"], "true")
 
+    def check_missing_definitions(self, control):
+        # Simulate a control whose defaults were both removed, without a public fixture route.
+        with sqlite3.connect(self.database) as db:
+            db.execute("DELETE FROM conditions")
+            db.execute("DELETE FROM evaluation_variants")
+        for path in ("/", control):
+            client = HTTPConnection("127.0.0.1", int(self.port), timeout=5)
+            try:
+                client.request("GET", path)
+                result = client.getresponse()
+                self.assertEqual(result.status, 200)
+                payload = result.read().split(b'type="application/json">', 1)[1].split(b"</script>", 1)[0]
+                props = json.loads(payload)["props"]
+                state = props["controls"][0] if path == "/" else props
+                self.assertEqual(state["status"], "Incomplete")
+                self.assertEqual(state["missing"], ["condition", "evaluation variant"])
+            finally:
+                client.close()
+
     def check_server_output(self, output):
         check_private(output.lower(), [b"synthetic_privacy_marker", b"synthetic_control_marker",
-                                       b"synthetic_description_marker"])
+                                       b"synthetic_description_marker", b"synthetic_definition_marker"])
 
     def test_disclosure_does_not_print_server_output(self):
         with self.assertRaises(AssertionError) as failure:

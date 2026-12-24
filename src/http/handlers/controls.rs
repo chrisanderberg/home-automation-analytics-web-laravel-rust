@@ -6,11 +6,12 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::models::{Condition, Control, EvaluationVariant};
+use crate::models::{Condition, Control, EvaluationVariant, StrategyModel};
 
 pub async fn index() -> laravel::Result<Page> {
     head::merge(Head::new().exact_title("Controls · Home Automation Analytics"));
     let controls = Control::query()
+        .with_count(Control::models)
         .with_count(Control::conditions)
         .with_count(Control::variants)
         .order_by(Control::name.asc())
@@ -19,9 +20,13 @@ pub async fn index() -> laravel::Result<Page> {
     let controls: Vec<_> = controls
         .iter()
         .map(|control| {
+            let models = control.models.count();
+            let conditions = control.conditions.count();
+            let variants = control.variants.count();
+            let (status, missing) = readiness(models, conditions, variants);
             json!({
-                "id": control.id, "name": control.name, "status": "Incomplete",
-                "models": 0, "conditions": control.conditions.count(), "variants": control.variants.count()
+                "id": control.id, "name": control.name, "status": status, "missing": missing,
+                "models": models, "conditions": conditions, "variants": variants
             })
         })
         .collect();
@@ -38,11 +43,8 @@ pub struct NewControl {
 }
 
 pub async fn store(Valid(mut input): Valid<NewControl>) -> laravel::Result<Redirect> {
-    input.name = input.name.split_whitespace().collect::<Vec<_>>().join(" ");
-    if input.name.chars().count() > 100 {
-        invalid!(name => "Use at most 100 characters for the name.");
-    }
-    let name_key = icu_casemap::CaseMapper::new().fold_string(&input.name).into_owned();
+    input.name = super::metadata::display_name(&input.name)?;
+    let name_key = super::metadata::name_key(&input.name);
     let control = db::transaction(async |_| {
         // SQLite takes the write lock before this check, including for concurrent creates.
         if Control::query()
@@ -55,12 +57,14 @@ pub async fn store(Valid(mut input): Valid<NewControl>) -> laravel::Result<Redir
         let control = create!(Control { name_key, ..input }).await?;
         create!(Condition {
             control_id: control.id,
-            name: "All"
+            name: "All",
+            name_key: "all"
         })
         .await?;
         create!(EvaluationVariant {
             control_id: control.id,
-            name: "Default"
+            name: "Default",
+            name_key: "default"
         })
         .await?;
         Ok(control)
@@ -71,18 +75,25 @@ pub async fn store(Valid(mut input): Valid<NewControl>) -> laravel::Result<Redir
 
 pub async fn show(control: Control) -> laravel::Result<Page> {
     head::merge(Head::new().exact_title("Control · Home Automation Analytics"));
-    let conditions = control.conditions().get().await?;
-    let conditions: Vec<_> = conditions
-        .iter()
-        .map(|entry| json!({"id": entry.id, "name": entry.name}))
-        .collect();
-    let variants = control.variants().get().await?;
-    let variants: Vec<_> = variants
-        .iter()
-        .map(|entry| json!({"id": entry.id, "name": entry.name}))
-        .collect();
+    let models = control.models().order_by(StrategyModel::name.asc()).get().await?;
+    let conditions = control.conditions().order_by(Condition::name.asc()).get().await?;
+    let variants = control.variants().order_by(EvaluationVariant::name.asc()).get().await?;
+    let (status, missing) = readiness(models.len() as u64, conditions.len() as u64, variants.len() as u64);
     Ok(inertia::render(
         "Controls/Show",
-        props! { control, models => json!([]), conditions, variants },
+        props! { control, models, conditions, variants, status, missing },
     ))
+}
+
+fn readiness(models: u64, conditions: u64, variants: u64) -> (&'static str, Vec<&'static str>) {
+    let missing: Vec<_> = [
+        (models, "model"),
+        (conditions, "condition"),
+        (variants, "evaluation variant"),
+    ]
+    .into_iter()
+    .filter_map(|(count, kind)| (count == 0).then_some(kind))
+    .collect();
+    let status = if missing.is_empty() { "Ready" } else { "Incomplete" };
+    (status, missing)
 }
