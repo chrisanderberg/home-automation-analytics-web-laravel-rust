@@ -1,6 +1,6 @@
 import CopyId from '../../components/CopyId';
 import { Link, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
     action,
     EditMetadata,
@@ -163,7 +163,8 @@ function DefinitionRow({
     showArchived: boolean;
 }) {
     const { editing, editor } = useMetadataEditor({ kind, entry, url });
-    if (entry.archived && !showArchived && !editing) return null;
+    const { deleting, deletion } = useDefinitionDeletion({ entry, kind, url });
+    if (entry.archived && !showArchived && !editing && !deleting) return null;
 
     return (
         <li className="mt-3 border-t border-stone-200 pt-3">
@@ -174,6 +175,7 @@ function DefinitionRow({
             <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
             {entry.hasEvidence && <EvidenceNotice archived={entry.archived} />}
             <ArchiveButton url={url} kind={kind} name={entry.name} archived={entry.archived} />
+            {deletion}
         </li>
     );
 }
@@ -268,4 +270,76 @@ function ConfirmDeletion({
             </div>
         </form>
     );
+}
+
+function useDefinitionDeletion({ entry, kind, url }: { entry: Definition; kind: string; url: string }) {
+    const [confirming, setConfirming] = useState(false);
+    const dialog = useRef<HTMLDialogElement>(null);
+    const title = useId();
+    const warning = useId();
+    const form = useForm({ confirmed: true, id: entry.id, revision: entry.revision });
+    const label = `Delete ${kind} ${entry.name}`;
+    const error = form.errors.confirmed || form.errors.revision || form.errors.id;
+    const deletion = (
+        <>
+            <button
+                type="button"
+                className="min-h-11 cursor-pointer font-semibold text-red-800 underline disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label={label}
+                disabled={entry.hasEvidence || form.processing}
+                onClick={() => {
+                    setConfirming(true);
+                    form.clearErrors();
+                    form.setData('revision', entry.revision);
+                    dialog.current?.showModal();
+                }}
+            >
+                Delete {kind}
+            </button>
+            {error && (
+                <p role="alert" className="text-red-800">
+                    {error}
+                </p>
+            )}
+            <dialog
+                ref={dialog}
+                onClose={() => setConfirming(false)}
+                aria-labelledby={title}
+                aria-describedby={warning}
+                className="m-auto w-sm max-w-[90vw] rounded-2xl p-6 text-[#192f38] backdrop:bg-black/50"
+                onCancel={(event) => {
+                    if (form.processing) event.preventDefault();
+                }}
+            >
+                <h2 id={title} className="text-xl font-semibold">
+                    {label}?
+                </h2>
+                <p id={warning} className="my-4">
+                    This will permanently retire its identifier. Creating another {kind} with the same name will give it
+                    a new identifier.
+                </p>
+                <div className="flex flex-wrap justify-end gap-3">
+                    <button
+                        type="button"
+                        className="min-h-11 px-3 font-semibold underline"
+                        disabled={form.processing}
+                        onClick={() => dialog.current?.close()}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        className="rounded-xl bg-red-800 px-4 py-3 font-semibold text-white disabled:opacity-60"
+                        disabled={form.processing}
+                        onClick={() =>
+                            form.delete(url, { preserveScroll: true, onFinish: () => dialog.current?.close() })
+                        }
+                    >
+                        Confirm deletion
+                    </button>
+                </div>
+            </dialog>
+        </>
+    );
+    return { deleting: confirming || form.processing || Boolean(error), deletion };
 }

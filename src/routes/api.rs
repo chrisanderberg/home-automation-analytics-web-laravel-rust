@@ -8,5 +8,7 @@ pub fn routes(route: &mut Router) {
     route.prefix("/v1").middleware(authenticate_discovery).group(|route| {
         route.get("/controls", discovery::index);
         route.post("/controls/lookup", discovery::show);
+        route.post("/definitions/lookup", discovery::definitions::show);
+        route.post("/experiments/lookup", discovery::experiments::show);
     });
 }

@@ -59,3 +59,22 @@ pub async fn update(
     .await?;
     Ok(redirect!(controls::show, &control))
 }
+
+pub async fn destroy(
+    control: Control,
+    entry: Condition,
+    Valid(input): Valid<metadata::DeleteDefinition>,
+) -> laravel::Result<Redirect> {
+    let target = control
+        .conditions()
+        .filter(Condition::id.eq(entry.id) & Condition::revision.eq(input.revision));
+    definitions::delete(
+        control.id,
+        "condition_id",
+        entry.id,
+        input.is_confirmed_for(entry.id),
+        target.delete(),
+    )
+    .await?;
+    Ok(redirect!(controls::show, &control))
+}

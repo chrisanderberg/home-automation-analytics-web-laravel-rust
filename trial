@@ -2,7 +2,7 @@
 """Run a named synthetic operator trial on Linux."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import closing, ExitStack
 import fcntl
 import os
 from pathlib import Path
@@ -11,12 +11,50 @@ import runpy
 import shlex
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
+import uuid
 
 
 MODELS = {"sunset": "Sunset", "fixed": "Fixed time"}
+
+
+SCENARIOS = {"empty": "Empty collection", "populated": "Populated collection"}
+
+
+def populate(root):
+    initialized = root / "initialized"
+    if initialized.exists():
+        return
+    with closing(sqlite3.connect(root / "database.sqlite")) as db, db:
+        db.execute("PRAGMA foreign_keys = ON")
+        # A previous launch may have committed just before writing the marker.
+        if not db.execute("SELECT 1 FROM controls LIMIT 1").fetchone():
+            add_examples(db)
+    initialized.touch()
+
+
+def add_examples(db):
+    def definition(table, control, name):
+        identifier = str(uuid.uuid4())
+        db.execute(f"INSERT INTO {table}(id, control_id, name, name_key) VALUES (?, ?, ?, ?)",
+                   (identifier, control, name, name.lower()))
+        return identifier
+
+    for name in ("Garden lights", "Hall fan", "Old lamp"):
+        control = str(uuid.uuid4())
+        db.execute("INSERT INTO controls(id, name, name_key, archived) VALUES (?, ?, ?, ?)",
+                   (control, name, name.lower(), name == "Old lamp"))
+        condition = definition("conditions", control, "All")
+        variant = definition("evaluation_variants", control, "Default")
+        if name == "Garden lights":
+            model = definition("strategy_models", control, "Sunset")
+            definition("strategy_models", control, "Timer")
+            db.execute("INSERT INTO combination_totals "
+                       "(control_id, model_id, condition_id, variant_id, acceptable_ms) "
+                       "VALUES (?, ?, ?, ?, 60000)", (control, model, condition, variant))
 
 
 def protected_origin(value):
@@ -38,12 +76,13 @@ def trial_failure(root, stage, reason):
     hint = {
         "key:generate": "Check write permissions for the trial directory and .env.",
         "migrate": "Check SQLite write access, database locks and free space.",
+        "populate": "Check SQLite write access and the trial migrations.",
         "serve": "Check loopback port availability and the configured host.",
     }[stage]
     sys.exit(f"Trial {stage} failed ({reason}) in {root.relative_to(Path.cwd())}. {hint}")
 
 
-def start(root, name, model, origin, lock, checkout):
+def start(root, name, model, origin, lock, checkout, scenario):
     if not Path("public/build").is_dir():
         sys.exit("Trial assets missing from public/build. Run ./setup before starting the trial.")
     os.environ.update(CARGO_TARGET_DIR=str(Path.cwd() / "target"),
@@ -62,6 +101,9 @@ def start(root, name, model, origin, lock, checkout):
         if model not in MODELS:
             model = "sunset"
     banner = f"Synthetic trial {name} · Evening lighting · {MODELS[model]}"
+    if scenario:
+        (root / scenario).touch()
+        banner = f"Synthetic trial {name} · {SCENARIOS[scenario]}"
     with ExitStack() as leases:
         port = dev["port"](host, preferred_port(root), leases)
         url = f"http://{host}:{port}"
@@ -85,6 +127,11 @@ def start(root, name, model, origin, lock, checkout):
                     result = subprocess.run([app, stage], timeout=30, **options)
                 if result.returncode:
                     trial_failure(root, stage, f"exit status {result.returncode}")
+            if scenario == "populated":
+                try:
+                    populate(root)
+                except (sqlite3.Error, OSError):
+                    trial_failure(root, "populate", "check trial migrations and storage")
             stage = "serve"
             server = setup["launch_server"](
                 leases, [app, stage, "--host", host, "--port", str(port)], timeout=5, **options,
@@ -104,14 +151,18 @@ def start(root, name, model, origin, lock, checkout):
         (root / "port").write_text(str(port))
         selection.write_text(model)
         route = f"Use an authenticated proxy at {origin}." if origin else "Open the page."
-        alternate = "fixed" if model == "sunset" else "sunset"
         restart = shlex.join(["./trial", "start", name] + (["--protected-origin", origin] if origin else []))
-        print(f"{url} {route} Expect {banner}. "
-              "Open Synthetic lighting comparison. Sunset leads at ±5 min. Choose ±30 min and Fixed time leads. "
-              "Choose ±5 min to restore the original ranking. Stop with Ctrl+C. "
-              f"Run {restart} --model {alternate} to see {MODELS[alternate]} in the banner. "
-              f"After stopping, run ./trial reset {name} then {restart} for Sunset.",
-              flush=True)
+        if scenario:
+            instructions = f"Stop with Ctrl+C. Run ./trial reset {name} then {restart} to restore this scenario."
+        else:
+            alternate = "fixed" if model == "sunset" else "sunset"
+            instructions = (
+                "Open Synthetic lighting comparison. Sunset leads at ±5 min. Choose ±30 min and Fixed time leads. "
+                "Choose ±5 min to restore the original ranking. Stop with Ctrl+C. "
+                f"Run {restart} --model {alternate} to see {MODELS[alternate]} in the banner. "
+                f"After stopping, run ./trial reset {name} then {restart} for Sunset."
+            )
+        print(f"{url} {route} Expect {banner}. {instructions}", flush=True)
         trial_failure(root, "serve", f"exit status {server.wait()}")
 
 
@@ -127,11 +178,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["start", "reset", "retire"])
     parser.add_argument("name")
+    parser.add_argument("--scenario", choices=SCENARIOS)
     parser.add_argument("--model", choices=MODELS)
     parser.add_argument("--protected-origin", type=protected_origin,
                         help="opt in to a dedicated authenticated HTTPS reverse proxy")
     args = parser.parse_args()
-    if args.action != "start" and (args.model or args.protected_origin):
+    if args.action != "start" and (args.model or args.protected_origin or args.scenario):
         parser.error("Options apply only to start")
     if not re.fullmatch("[a-z][a-z0-9-]{0,31}", args.name):
         parser.error("Use a lowercase name starting with a letter, up to 32 letters, digits or hyphens.")
@@ -150,21 +202,38 @@ def main():
         sys.exit("Stop this trial before changing it.")
     if any(path.is_symlink() for path in root.rglob("*")):
         sys.exit("Trial files must not be symbolic links.")
-    if args.action != "start":
-        if not root.is_dir():
-            sys.exit("No such trial.")
-        port = preferred_port(root) if args.action == "reset" else 0
+    scenario = next((key for key in SCENARIOS if (root / key).is_file()), None)
+    if args.scenario and args.scenario != scenario and root.exists() and any(root.iterdir()):
+        sys.exit("Choose a new trial name for a different scenario.")
+    scenario = scenario or args.scenario
+    if scenario and args.model:
+        parser.error("--model applies only to the lighting example")
+    if args.action != "start" and not root.is_dir():
+        sys.exit("No such trial.")
+    if args.action == "retire":
         shutil.rmtree(root)
-        if args.action == "reset":
-            root.mkdir()
-            if port:
-                (root / "port").write_text(str(port))
+        return
+
+    # Finish interrupted cleanup before migrations can reopen a partial database.
+    resetting = root / "resetting"
+    if args.action == "reset" or resetting.exists():
+        resetting.touch()
+        for entry in list(root.iterdir()):
+            if entry.name in (scenario, "port", resetting.name):
+                continue
+            if entry.is_dir():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+        if not scenario:
             (root / "model").write_text("sunset")
-            print(f"Reset to Sunset. Run ./trial start {args.name}")
-        sys.exit(0)
+        resetting.unlink()
+        if args.action == "reset":
+            print(f"Reset to {scenario or 'Sunset'}. Run ./trial start {args.name}")
+            return
     for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(signum, lambda *_: sys.exit(0))
-    start(root, args.name, args.model, args.protected_origin, lock, checkout)
+    start(root, args.name, args.model, args.protected_origin, lock, checkout, scenario)
 
 
 if __name__ == "__main__":

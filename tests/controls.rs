@@ -565,14 +565,26 @@ async fn evidence_protects_only_the_combination_and_its_control(app: Application
     let model = id("models.0.id");
     let condition = id("conditions.0.id");
     let variant = id("variants.0.id");
-    for (acceptable, unacceptable, to_acceptable, to_unacceptable) in
-        [(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1), (0, 0, 0, 0)]
-    {
+    for (acceptable, unacceptable, to_acceptable, to_unacceptable) in [
+        (1200, 3400, 5, 7),
+        (1, 0, 0, 0),
+        (0, 1, 0, 0),
+        (0, 0, 1, 0),
+        (0, 0, 0, 1),
+        (0, 0, 0, 0),
+    ] {
         laravel::db::query!("INSERT OR REPLACE INTO combination_totals
             (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable)
             VALUES ({control}, {model}, {condition}, {variant}, {acceptable}, {unacceptable}, {to_acceptable}, {to_unacceptable})")
             .statement().await.unwrap();
-        if acceptable == 1 {
+        if acceptable > 0 && unacceptable > 0 {
+            app.get(&path)
+                .await
+                .assert_inertia()
+                .equals("control.hasEvidence", true)
+                .equals("models.0.hasEvidence", true)
+                .equals("conditions.0.hasEvidence", true)
+                .equals("variants.0.hasEvidence", true);
             for target in [
                 path.clone(),
                 format!("{path}/models/{model}"),
@@ -653,6 +665,22 @@ async fn shared_definitions_keep_evidence_protection_when_one_combination_is_cle
         .equals("models.0.hasEvidence", true)
         .equals("models.1.hasEvidence", true);
 
+    app.put(format!("{path}/models/{dusk}/archive")).await.assert_redirect();
+    for (group, id) in [("models", dusk), ("conditions", condition), ("variants", variant)] {
+        app.delete(format!("{path}/{group}/{id}"))
+            .with_cookies_from(&detail)
+            .json(json!({"confirmed":true,"id":id,"revision":1}))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["confirmed"]);
+    }
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("models.0.archived", true)
+        .equals("models.0.hasEvidence", true)
+        .equals("models.1.hasEvidence", true);
+
     laravel::db::query!("UPDATE combination_totals SET acceptable_ms = 0 WHERE model_id = {dusk}")
         .statement()
         .await
@@ -665,6 +693,168 @@ async fn shared_definitions_keep_evidence_protection_when_one_combination_is_cle
         .equals("models.1.hasEvidence", true)
         .equals("conditions.0.hasEvidence", true)
         .equals("variants.0.hasEvidence", true);
+    app.delete(format!("{path}/models/{dusk}"))
+        .json(json!({"confirmed":true,"id":dusk,"revision":1}))
+        .await
+        .assert_redirect_to(&path);
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("models.0.id", timer)
+        .equals("models.0.hasEvidence", true)
+        .equals("conditions.0.hasEvidence", true)
+        .equals("variants.0.hasEvidence", true);
+}
+
+#[laravel::test]
+async fn deleting_definitions_retires_ids_and_leaves_defaults_missing(app: Application) {
+    let path = create_control(&app, "Gate").await;
+    app.post(format!("{path}/models"))
+        .json(json!({"name":"Timer"}))
+        .await
+        .assert_redirect();
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    page.equals("status", "Ready");
+    for group in ["models", "conditions", "variants"] {
+        let entry = page.prop(&format!("{group}.0")).unwrap();
+        let url = format!("{path}/{group}/{}", entry["id"].as_str().unwrap());
+        if group == "conditions" {
+            app.put(format!("{url}/archive")).await.assert_redirect();
+        }
+        app.delete(&url)
+            .json(json!({"confirmed":true,"id":entry["id"],"revision":entry["revision"]}))
+            .await
+            .assert_redirect_to(&path);
+    }
+    app.get("/")
+        .await
+        .assert_inertia()
+        .equals("controls.0.status", "Incomplete")
+        .equals("controls.0.models", 0)
+        .equals("controls.0.conditions", 0)
+        .equals("controls.0.variants", 0);
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("missing", json!(["model", "condition", "evaluation variant"]))
+        .equals("models", json!([]))
+        .equals("conditions", json!([]))
+        .equals("variants", json!([]));
+    app.post(format!("{path}/variants"))
+        .json(json!({"name":"Default"}))
+        .await
+        .assert_redirect();
+    let old = page.prop("variants.0.id").unwrap();
+    app.delete(format!("{path}/variants/{}", old.as_str().unwrap()))
+        .json(json!({"confirmed":true,"id":old,"revision":1}))
+        .await
+        .assert_not_found();
+    let refreshed = app.get(&path).await;
+    let current = refreshed.assert_inertia();
+    current.equals("variants.0.name", "Default");
+    assert_ne!(current.prop("variants.0.id"), Some(old));
+}
+
+#[laravel::test]
+async fn deleting_definitions_rejects_entries_owned_by_another_control(app: Application) {
+    let path = create_control(&app, "Gate").await;
+    let other = create_control(&app, "Porch").await;
+    app.post(format!("{path}/models"))
+        .json(json!({"name":"Timer"}))
+        .await
+        .assert_redirect();
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    for group in ["models", "conditions", "variants"] {
+        let entry = page.prop(&format!("{group}.0")).unwrap();
+        app.delete(format!("{other}/{group}/{}", entry["id"].as_str().unwrap()))
+            .json(json!({"confirmed":true,"id":entry["id"],"revision":entry["revision"]}))
+            .await
+            .assert_not_found();
+        app.get(&path)
+            .await
+            .assert_inertia()
+            .equals(group, page.prop(group).unwrap());
+    }
+}
+
+#[laravel::test]
+async fn deleting_definitions_requires_confirmation_for_the_current_revision(app: Application) {
+    let path = create_control(&app, "Gate").await;
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    let id = page.prop("conditions.0.id").unwrap().as_str().unwrap();
+    let url = format!("{path}/conditions/{id}");
+    let confirmation = json!({"confirmed":true,"id":id,"revision":1});
+    for (invalid, field) in [
+        (json!({"id":id,"revision":1}), "confirmed"),
+        (json!({"confirmed":false,"id":id,"revision":1}), "confirmed"),
+        (
+            json!({"confirmed":true,"id":page.prop("variants.0.id"),"revision":1}),
+            "confirmed",
+        ),
+        (json!({"confirmed":true,"revision":1}), "id"),
+        (json!({"confirmed":true,"id":id}), "revision"),
+    ] {
+        app.delete(&url)
+            .json(invalid)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&[field]);
+    }
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("conditions", page.prop("conditions").unwrap());
+    app.put(&url)
+        .json(json!({"name":"Weekday","revision":1}))
+        .await
+        .assert_redirect();
+    app.delete(&url)
+        .with_cookies_from(&detail)
+        .json(&confirmation)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["revision"]);
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("conditions.0.name", "Weekday");
+    app.delete(&url)
+        .json(json!({"confirmed":true,"id":id,"revision":2}))
+        .await
+        .assert_redirect_to(&path);
+}
+
+#[laravel::test]
+async fn concurrent_rename_and_deletion_cannot_both_succeed(app: Application) {
+    let path = create_control(&app, "Gate").await;
+    let first = app.get(&path).await;
+    let second = app.get(&path).await;
+    let page = first.assert_inertia();
+    let id = page.prop("variants.0.id").unwrap().as_str().unwrap();
+    let url = format!("{path}/variants/{id}");
+    let (rename, delete) = tokio::join!(
+        app.put(&url)
+            .with_cookies_from(&first)
+            .json(json!({"name":"Strict","revision":1})),
+        app.delete(&url)
+            .with_cookies_from(&second)
+            .json(json!({"confirmed":true,"id":id,"revision":1}))
+    );
+    if rename.header("location").is_some() {
+        rename.assert_redirect_to(&path);
+        delete.assert_unprocessable().assert_invalid(&["revision"]);
+        app.get(&path)
+            .await
+            .assert_inertia()
+            .equals("variants.0.name", "Strict");
+    } else {
+        delete.assert_redirect_to(&path);
+        assert!(matches!(rename.status().as_u16(), 404 | 422));
+        app.get(&path).await.assert_inertia().equals("variants", json!([]));
+    }
 }
 
 #[laravel::test]
@@ -739,10 +929,10 @@ async fn control_deletion_requires_fresh_review_after_rename_addition_and_replac
     let detail = app.get(&path).await;
     let page = detail.assert_inertia();
     let old = page.prop("models.0.id").unwrap().as_str().unwrap();
-    laravel::db::query!("DELETE FROM strategy_models WHERE id = {old}")
-        .delete()
+    app.delete(format!("{models}/{old}"))
+        .json(json!({"confirmed":true,"id":old,"revision":1}))
         .await
-        .unwrap();
+        .assert_redirect_to(&path);
     app.post(&models).json(json!({"name":"Dusk"})).await.assert_redirect();
     app.delete(&path)
         .json(added)

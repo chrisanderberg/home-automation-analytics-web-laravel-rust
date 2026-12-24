@@ -1,0 +1,459 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Experiment discovery",
+        "version": "1.0.0",
+        "description": "Read-only discovery. Breaking changes require a new major URL version. All examples are synthetic. Keep names in JSON bodies and credentials in the Authorization header. Store permanent IDs because a reused name resolves to its current holder. Archiving a control suspends the experiment without changing its definitions."
+    },
+    "security": [
+        {
+            "bearerAuth": []
+        }
+    ],
+    "paths": {
+        "/api/v1/controls": {
+            "get": {
+                "operationId": "listControls",
+                "summary": "List all controls including archived controls, or an empty array",
+                "responses": {
+                    "200": {
+                        "description": "The installation's controls",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Entries"
+                                },
+                                "example": [
+                                    {
+                                        "id": "d8134985-f6c7-4ec4-8633-7803bb5b8755",
+                                        "name": "Porch",
+                                        "archived": true
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/DiscoveryUnavailable"
+                    }
+                }
+            }
+        },
+        "/api/v1/controls/lookup": {
+            "post": {
+                "operationId": "lookupControl",
+                "summary": "Find the current control by name, including archived controls",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ControlLookup"
+                            },
+                            "example": {
+                                "name": "Porch"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Find the current control by name, including archived controls",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Entry"
+                                },
+                                "example": {
+                                    "id": "d8134985-f6c7-4ec4-8633-7803bb5b8755",
+                                    "name": "Porch",
+                                    "archived": true
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/InvalidLookup"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ControlNotFound"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/DiscoveryUnavailable"
+                    }
+                }
+            }
+        },
+        "/api/v1/definitions/lookup": {
+            "post": {
+                "operationId": "lookupDefinition",
+                "summary": "Find the current definition within one control and kind",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DefinitionLookup"
+                            },
+                            "example": {
+                                "control_id": "d8134985-f6c7-4ec4-8633-7803bb5b8755",
+                                "kind": "condition",
+                                "name": "All"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Find the current definition within one control and kind",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Definition"
+                                },
+                                "example": {
+                                    "id": "81414fce-7fb1-4eb7-91b0-bcd75535a343",
+                                    "name": "All",
+                                    "archived": false,
+                                    "control_archived": true
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/InvalidLookup"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/DefinitionNotFound"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/DiscoveryUnavailable"
+                    }
+                }
+            }
+        },
+        "/api/v1/experiments/lookup": {
+            "post": {
+                "operationId": "lookupExperiment",
+                "summary": "Find a control by name with all definitions, including archived entries and empty groups",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ControlLookup"
+                            },
+                            "example": {
+                                "name": "Porch"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Find a control by name with all definitions, including archived entries and empty groups",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Experiment"
+                                },
+                                "example": {
+                                    "control": {
+                                        "id": "d8134985-f6c7-4ec4-8633-7803bb5b8755",
+                                        "name": "Porch",
+                                        "archived": true
+                                    },
+                                    "models": [],
+                                    "conditions": [
+                                        {
+                                            "id": "81414fce-7fb1-4eb7-91b0-bcd75535a343",
+                                            "name": "All",
+                                            "archived": false
+                                        }
+                                    ],
+                                    "variants": [
+                                        {
+                                            "id": "e3fa62bf-ae98-46a6-a52b-635a0b4f5578",
+                                            "name": "Default",
+                                            "archived": true
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/InvalidLookup"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ControlNotFound"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/DiscoveryUnavailable"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "description": "Send one Authorization header with Bearer followed by the installation's ANALYTICS_API_TOKEN. Authentication precedes lookup."
+            }
+        },
+        "schemas": {
+            "Id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "description": "Permanent identifier on this installation."
+            },
+            "DisplayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Normalized spacing with original capitalization."
+            },
+            "Entry": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "name", "archived"],
+                "properties": {
+                    "id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "name": {
+                        "$ref": "#/components/schemas/DisplayName"
+                    },
+                    "archived": {
+                        "type": "boolean",
+                        "description": "This entry's own archive state."
+                    }
+                }
+            },
+            "Entries": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/Entry"
+                }
+            },
+            "InvalidLookup": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["error"],
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "const": "invalid_lookup"
+                    }
+                }
+            },
+            "ControlNotFound": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["error"],
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "const": "control_not_found"
+                    }
+                }
+            },
+            "LookupName": {
+                "type": "string",
+                "pattern": "^(?!\\p{White_Space}*\\P{White_Space}(?:\\P{White_Space}|\\p{White_Space}+(?=\\P{White_Space})){100})\\p{White_Space}*\\P{White_Space}",
+                "description": "Trim and collapse Unicode whitespace runs to one space before counting 1\u2013100 characters. Matching uses Unicode case folding."
+            },
+            "ControlLookup": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                    "name": {
+                        "$ref": "#/components/schemas/LookupName"
+                    }
+                }
+            },
+            "DefinitionLookup": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["control_id", "kind", "name"],
+                "properties": {
+                    "control_id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": ["model", "condition", "evaluation_variant"]
+                    },
+                    "name": {
+                        "$ref": "#/components/schemas/LookupName"
+                    }
+                }
+            },
+            "Definition": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "name", "archived", "control_archived"],
+                "properties": {
+                    "id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "name": {
+                        "$ref": "#/components/schemas/DisplayName"
+                    },
+                    "archived": {
+                        "type": "boolean",
+                        "description": "This entry's own archive state."
+                    },
+                    "control_archived": {
+                        "type": "boolean",
+                        "description": "Whether the owning control is suspended."
+                    }
+                }
+            },
+            "DefinitionNotFound": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["error"],
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "const": "definition_not_found"
+                    }
+                }
+            },
+            "Experiment": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["control", "models", "conditions", "variants"],
+                "properties": {
+                    "control": {
+                        "$ref": "#/components/schemas/Entry"
+                    },
+                    "models": {
+                        "$ref": "#/components/schemas/Entries"
+                    },
+                    "conditions": {
+                        "$ref": "#/components/schemas/Entries"
+                    },
+                    "variants": {
+                        "$ref": "#/components/schemas/Entries"
+                    }
+                }
+            },
+            "Unauthorized": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["error"],
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "const": "unauthorized"
+                    }
+                }
+            },
+            "DiscoveryUnavailable": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["error"],
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "const": "discovery_unavailable"
+                    }
+                }
+            }
+        },
+        "responses": {
+            "Unauthorized": {
+                "description": "Missing, invalid or ambiguous bearer credentials.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Unauthorized"
+                        },
+                        "example": {
+                            "error": "unauthorized"
+                        }
+                    }
+                },
+                "headers": {
+                    "WWW-Authenticate": {
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "const": "Bearer"
+                        }
+                    }
+                }
+            },
+            "DiscoveryUnavailable": {
+                "description": "ANALYTICS_API_TOKEN is missing or shorter than 32 characters.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/DiscoveryUnavailable"
+                        },
+                        "example": {
+                            "error": "discovery_unavailable"
+                        }
+                    }
+                }
+            },
+            "InvalidLookup": {
+                "description": "Expected application/json with each specified field exactly once. Malformed JSON, unknown fields and invalid values are rejected.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/InvalidLookup"
+                        },
+                        "example": {
+                            "error": "invalid_lookup"
+                        }
+                    }
+                }
+            },
+            "ControlNotFound": {
+                "description": "No current control with this name.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ControlNotFound"
+                        },
+                        "example": {
+                            "error": "control_not_found"
+                        }
+                    }
+                }
+            },
+            "DefinitionNotFound": {
+                "description": "Unknown control ID or no match in that control and kind.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/DefinitionNotFound"
+                        },
+                        "example": {
+                            "error": "definition_not_found"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

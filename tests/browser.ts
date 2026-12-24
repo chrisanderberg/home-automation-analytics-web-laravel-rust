@@ -1,8 +1,9 @@
+import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { chromium, type Browser, type Page } from 'playwright';
 
-let step = 'launch Chromium (run ./setup to install it)';
+let step = 'read journey arguments';
 
 async function welcome(page: Page, url: URL) {
     step = 'load synthetic comparison';
@@ -78,7 +79,7 @@ async function manualCopy(page: Page, hasTouch: boolean, expected: string, unava
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
-async function controls(page: Page, url: URL, hasTouch: boolean) {
+async function controls(page: Page, url: URL, hasTouch: boolean, database: string) {
     step = 'empty controls and separate comparison';
     await page.goto(url.href);
     const first = page.getByRole('button', { name: 'Create your first control' });
@@ -164,9 +165,14 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
         await manualCopy(page, hasTouch, copied.get('model Sunset')!, unavailable);
         await page.reload();
     }
-    step = 'protect a combination in the disposable experiment';
-    const db = new DatabaseSync(process.argv[4]);
+    step = 'reject deletion when evidence arrives during confirmation';
+    const remove = page.getByRole('button', { name: 'Delete model Sunset' });
+    await remove.click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText(/permanently retire/).waitFor();
+    const db = new DatabaseSync(database);
     try {
+        db.exec('PRAGMA busy_timeout = 3000');
         db.prepare(`INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms)
             VALUES (?, ?, ?, ?, 1)`).run(
             props.control.id,
@@ -177,6 +183,9 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
     } finally {
         db.close();
     }
+    await dialog.getByRole('button', { name: 'Confirm deletion' }).click();
+    await page.getByRole('alert').filter({ hasText: 'Evidence prevents deletion' }).waitFor();
+    assert(await remove.isDisabled());
     await page.reload();
     await page.getByText('Ready', { exact: true }).waitFor();
     assert.equal(await page.getByText(/Evidence prevents deletion/).count(), 4);
@@ -206,6 +215,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await edited.click();
     await archiveExperiment(page, detail, hasTouch, copied);
+    await deleteDefinition(page, hasTouch);
     await deleteControl(page, hasTouch);
 }
 
@@ -221,7 +231,10 @@ async function deleteControl(page: Page, hasTouch: boolean) {
     await page.getByRole('checkbox', { name: 'Show archived conditions (1)' }).waitFor();
     await button('Delete control').click();
     await page.getByText('0 models, 1 condition, 1 evaluation variant', { exact: true }).waitFor();
-    await page.getByText(/permanently retire/i).waitFor();
+    await page
+        .locator('form')
+        .getByText(/permanently retire/i)
+        .waitFor();
     const typed = page.getByLabel('Type Gate to confirm');
     const confirm = button('Permanently delete control');
     await typed.fill('gate');
@@ -257,6 +270,47 @@ async function deleteControl(page: Page, hasTouch: boolean) {
     await page.reload();
     await page.getByRole('link', { name: /Porch lighting/ }).waitFor();
     assert.equal(await page.getByRole('link', { name: /Gate/ }).count(), 0);
+}
+
+async function deleteDefinition(page: Page, hasTouch: boolean) {
+    step = 'cancel definition deletion';
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const remove = button('Delete condition Rainy');
+    await remove.click();
+    const dialog = page.getByRole('dialog', { name: 'Delete condition Rainy?' });
+    await dialog.waitFor();
+    assert(await button('Cancel').evaluate((element) => document.activeElement === element));
+    if (hasTouch) await button('Cancel').tap();
+    else await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert(await remove.evaluate((element) => document.activeElement === element));
+    await page.reload();
+    await remove.click();
+    step = 'require fresh confirmation after rename and archive';
+    const other = await isolatedPage(page.context().browser()!, new URL(page.url()), page.viewportSize(), hasTouch);
+    await other.page.goto(page.url());
+    await other.page.getByRole('button', { name: 'Edit condition Rainy' }).click();
+    await other.page.getByLabel('Name', { exact: true }).fill('Wet');
+    await other.page.getByRole('button', { name: 'Save condition' }).click();
+    await other.page.getByText('Wet', { exact: true }).waitFor();
+    await other.page.getByRole('button', { name: 'Archive condition Wet' }).click();
+    await other.page.getByRole('checkbox', { name: 'Show archived conditions (1)' }).waitFor();
+    await other.close();
+    step = 'show stale deletion rejection with archived conditions hidden';
+    await button('Confirm deletion').click();
+    await page.getByRole('alert').filter({ hasText: 'confirm deletion again' }).waitFor();
+    assert(!(await page.getByRole('checkbox', { name: 'Show archived conditions (1)' }).isChecked()));
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    await button('Delete condition Wet').click();
+    step = 'confirm deletion and reload';
+    await page.getByRole('dialog', { name: 'Delete condition Wet?' }).waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await button('Confirm deletion').click();
+    await button('Delete condition Wet').waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.getByText('All', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Wet', { exact: true }).count(), 0);
+    assert.equal(await page.getByRole('checkbox', { name: /Show archived conditions/ }).count(), 0);
 }
 
 async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, copied: Map<string, string>) {
@@ -470,21 +524,78 @@ async function isolatedPage(
     return { page, close };
 }
 
+async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean) {
+    step = 'check trial collection';
+    await page.goto(url.href);
+    if (scenario === 'empty') {
+        const first = page.getByRole('button', { name: 'Create your first control' });
+        await first.waitFor();
+        if (hasTouch) {
+            await first.click();
+            await page.getByLabel('Name', { exact: true }).fill('Test fan');
+            await page.getByRole('button', { name: 'Save control' }).click();
+            await page.getByRole('heading', { name: 'Test fan' }).waitFor();
+        }
+        return;
+    }
+    const ready = page.getByRole('link', { name: /Garden lights/ });
+    await ready.waitFor();
+    assert.match(await ready.innerText(), /Ready/i);
+    assert.match(await ready.innerText(), /Has evidence/);
+    assert.match(await page.getByRole('link', { name: /Hall fan/ }).innerText(), /Incomplete/i);
+    await page.getByRole('checkbox', { name: 'Show archived controls (1)' }).check();
+    await page.getByRole('link', { name: /Old lamp/ }).waitFor();
+    await ready.click();
+    step = 'check trial evidence and edit model';
+    if (scenario === 'saved') {
+        await page.getByText('Clock', { exact: true }).waitFor();
+        return;
+    }
+    await page.getByRole('button', { name: 'Edit model Sunset' }).click();
+    const warning = page.getByText(/Corrections only/);
+    await warning.waitFor();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Edit model Timer' }).click();
+    await page.getByRole('button', { name: 'Save model' }).waitFor();
+    const name = page.getByLabel('Name', { exact: true });
+    assert.equal(await name.inputValue(), 'Timer');
+    assert.equal(await warning.count(), 0);
+    if (hasTouch) {
+        await name.fill('Clock');
+        await page.getByRole('button', { name: 'Save model' }).click();
+        await page.getByText('Clock', { exact: true }).waitFor();
+    }
+}
+
 async function run() {
+    const [, , target, width, database, scenario] = process.argv;
+    const viewports = [
+        { viewport: { width: 1280, height: 800 }, hasTouch: false },
+        { viewport: { width: 375, height: 812 }, hasTouch: true },
+    ];
+    step = 'require a supported viewport width';
+    const selected = viewports.filter(({ viewport }) => width === undefined || viewport.width === Number(width));
+    assert(selected.length > 0);
+    if (width && !scenario) {
+        step = 'require an existing disposable SQLite file for controls';
+        assert(database && lstatSync(database).isFile());
+    }
+    step = 'launch Chromium (run ./setup to install it)';
     const browser = await chromium.launch();
     try {
         step = 'parse target URL';
-        const url = new URL(process.argv[2]);
-        for (const { viewport, hasTouch } of [
-            { viewport: { width: 1280, height: 800 }, hasTouch: false },
-            { viewport: { width: 375, height: 812 }, hasTouch: true },
-        ]) {
-            if (process.argv[3] && viewport.width !== Number(process.argv[3])) continue;
+        const url = new URL(target);
+        for (const { viewport, hasTouch } of selected) {
             console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
             const { page, close } = await isolatedPage(browser, url, viewport, hasTouch);
+            if (scenario) {
+                await trial(page, url, scenario, hasTouch);
+                await close();
+                continue;
+            }
             await welcome(page, url);
-            if (process.argv[3]) await controls(page, url, hasTouch);
+            if (width) await controls(page, url, hasTouch, database);
             await close();
         }
     } finally {

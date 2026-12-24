@@ -62,3 +62,22 @@ pub async fn update(
     .await?;
     Ok(redirect!(controls::show, &control))
 }
+
+pub async fn destroy(
+    control: Control,
+    entry: EvaluationVariant,
+    Valid(input): Valid<metadata::DeleteDefinition>,
+) -> laravel::Result<Redirect> {
+    let target = control
+        .variants()
+        .filter(EvaluationVariant::id.eq(entry.id) & EvaluationVariant::revision.eq(input.revision));
+    definitions::delete(
+        control.id,
+        "variant_id",
+        entry.id,
+        input.is_confirmed_for(entry.id),
+        target.delete(),
+    )
+    .await?;
+    Ok(redirect!(controls::show, &control))
+}
