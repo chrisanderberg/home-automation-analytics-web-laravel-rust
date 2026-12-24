@@ -259,7 +259,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
 async function retiredDrafts(page: Page, hasTouch: boolean) {
     const button = (target: Page, name: string) => target.getByRole('button', { name, exact: true });
     async function create(target: Page, kind: string, name: string) {
-        await button(target, kind === 'control' ? 'Create control' : 'Add condition').click();
+        await button(target, kind === 'control' ? 'Create control' : `Add ${kind}`).click();
         await target.getByLabel('Name', { exact: true }).fill(name);
         await button(target, `Save ${kind}`).click();
         await button(target, `Edit ${kind} ${name}`).waitFor();
@@ -272,6 +272,46 @@ async function retiredDrafts(page: Page, hasTouch: boolean) {
         page.viewportSize(),
         hasTouch,
     );
+    for (const action of ['archive', 'save', 'delete']) {
+        step = `prepare ${action} after another session removes the only model`;
+        await create(page, 'model', 'Timer');
+        await page.getByText('Ready', { exact: true }).waitFor();
+        await button(page, 'Edit model Timer').click();
+        const model = page.locator('li').filter({ hasText: 'Timer' });
+        await model.getByLabel('Name', { exact: true }).fill('Draft timer');
+        await button(page, 'Edit condition All').click();
+        const condition = page.locator('li').filter({ hasText: 'Edit condition' });
+        await condition.getByLabel('Name', { exact: true }).fill('Draft condition');
+        await button(page, 'Delete control').click();
+        const confirmation = page.getByLabel('Type Gate to confirm');
+        await confirmation.fill('Gate');
+        await page.getByText('1 model, 1 condition, 1 evaluation variant').waitFor();
+        await other.goto(page.url());
+        await button(other, 'Delete model Timer').click();
+        await button(other, 'Confirm deletion').click();
+        await other.getByText('Incomplete', { exact: true }).waitFor();
+        step = `refresh readiness and deletion impact after stale model ${action}`;
+        if (action === 'delete') {
+            await button(page, 'Delete model Timer').click();
+            await button(page, 'Confirm deletion').click();
+        } else {
+            await button(page, action === 'save' ? 'Save model' : 'Archive model Timer').click();
+        }
+        await button(page, 'Dismiss draft').waitFor();
+        assert.equal(await model.getByLabel('Name', { exact: true }).inputValue(), 'Draft timer');
+        await button(page, 'Dismiss draft').click();
+        step = `check updated readiness and impact after dismissing the ${action} draft`;
+        await page.getByText('Incomplete', { exact: true }).waitFor();
+        await page.getByText('Missing a model', { exact: true }).waitFor();
+        await page.getByRole('heading', { name: /^Models\s*0$/ }).waitFor();
+        await page.getByText('0 models, 1 condition, 1 evaluation variant').waitFor();
+        await page.getByText(/Review the updated impact/).waitFor();
+        assert.equal(await confirmation.inputValue(), '');
+        assert(await button(page, 'Permanently delete control').isDisabled());
+        assert.equal(await condition.getByLabel('Name', { exact: true }).inputValue(), 'Draft condition');
+        await condition.getByRole('button', { name: 'Cancel' }).click();
+        await button(page, 'Cancel').click();
+    }
     for (const [kind, action, removed] of [
         ['condition', 'archive', 'condition'],
         ['condition', 'delete', 'condition'],
@@ -319,7 +359,13 @@ async function retiredDrafts(page: Page, hasTouch: boolean) {
             }
             assert.equal((await response).status(), 404);
         }
+        if (removed === 'condition') {
+            await button(page, 'Edit condition All').waitFor();
+        } else {
+            await button(page, 'Add model').waitFor({ state: 'hidden' });
+        }
         await page
+            .locator('form')
             .getByRole('alert')
             .filter({ hasText: /identifier.*retired/i })
             .waitFor();
@@ -329,23 +375,22 @@ async function retiredDrafts(page: Page, hasTouch: boolean) {
         assert.equal(await button(page, `Save ${kind}`).count(), 0);
         assert(!(await name.isEditable()));
         assert(!(await description.isEditable()));
-        if (action !== 'refresh') {
-            assert.equal(await button(page, `Archive ${target}`).count(), 0);
-            assert.equal(await button(page, `Delete ${target}`).count(), 0);
-            assert.equal(await button(page, 'Permanently delete control').count(), 0);
-            assert.equal(await page.getByRole('dialog').count(), 0);
-            if (kind === 'control') {
-                assert.equal(await button(page, 'Add model').count(), 0);
-                assert.equal(await button(page, 'Edit condition All').count(), 0);
-            }
+        const draft = kind === 'control' ? page : page.locator('li').filter({ hasText: 'Dismiss draft' });
+        assert.equal(await draft.getByRole('button', { name: `Archive ${target}`, exact: true }).count(), 0);
+        assert.equal(await draft.getByRole('button', { name: `Delete ${target}`, exact: true }).count(), 0);
+        assert.equal(await button(page, 'Permanently delete control').count(), 0);
+        assert.equal(await page.getByRole('dialog').count(), 0);
+        if (removed === 'control') {
+            assert.equal(await button(page, 'Edit condition All').count(), 0);
+            assert.equal(await button(page, 'Archive control').count(), 0);
+            assert.equal(await button(page, 'Delete control').count(), 0);
         }
         await button(page, 'Dismiss draft').click();
         await name.waitFor({ state: 'hidden' });
-        if (action !== 'refresh') {
-            assert.equal(
-                await button(page, kind === 'control' ? 'Edit control Gate' : 'Edit condition All').count(),
-                0,
-            );
+        if (removed === 'control') {
+            assert.equal(await button(page, 'Edit control Gate').count(), 0);
+        } else {
+            assert.equal(await button(page, 'Edit condition All').count(), 1);
         }
         step = `verify unchanged replacement after ${scenario} deletion`;
         await page.goto(other.url());

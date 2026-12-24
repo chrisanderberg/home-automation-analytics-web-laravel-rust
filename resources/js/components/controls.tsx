@@ -8,11 +8,12 @@ export const action =
 export type MissingHandler = (response: { status: number }) => false | undefined;
 export const MissingEntry = createContext<MissingHandler | undefined>(undefined);
 
-export function useMissingEntry() {
+export function useMissingEntry(onMissing?: () => void) {
     const [missing, setMissing] = useState(false);
     const onHttpException: MissingHandler = (response) => {
         if (response.status === 404) {
             setMissing(true);
+            onMissing?.();
             return false;
         }
     };

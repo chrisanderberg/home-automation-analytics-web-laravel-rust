@@ -1,5 +1,5 @@
 import CopyId from '../../components/CopyId';
-import { Link, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { useContext, useId, useRef, useState } from 'react';
 import {
     action,
@@ -211,7 +211,10 @@ function DefinitionRow({
     edit: () => void;
     close: () => void;
 }) {
-    const { missing, onHttpException } = useMissingEntry();
+    const onMissingControl = useContext(MissingEntry);
+    const { missing, onHttpException } = useMissingEntry(() => {
+        router.reload({ onHttpException: onMissingControl });
+    });
     const retired = removed || missing;
     const { deleting, deletion } = useDefinitionDeletion({ entry, kind, url, onHttpException });
     if (retired && !editing) return null;

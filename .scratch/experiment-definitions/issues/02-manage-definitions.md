@@ -72,3 +72,11 @@ Claimed on t3/manage-experiment-definitions at feature/experiment-definitions ba
 Cargo.lock pins the crates.io package laravel-rust-database 0.4.0. There is no manifest patch or replacement, and locked Cargo metadata for x86_64-unknown-linux-gnu resolves the installed registry source without a path override. In that crate, src/db/transaction.rs:109–110 awaits begin before invoking the callback. Line 180 awaits the begin lifecycle, lines 808–816 choose BEGIN IMMEDIATE for outer writable SQLite transactions and lines 845–846 execute and await it. The same guarantee appears in src/db/connection.rs:50. Thus the writer lock precedes name_taken.await. Commit 67285fc0c3186d7cea22325717423651c525b1ce clarifies that dependency in the source comment. Transaction logic is unchanged.
 
 All three tests selected by `cargo test --locked --test controls concurrent_` passed. The duplicate creation HTTP cases for controls, models, conditions and variants produced one successful redirect and one 422 name error for equivalent names. Subsequent reads confirmed single creation.
+
+### Assembled feature correction for concurrent deletion
+
+Both independent reviews of d80d89adf9d0e72f2a85e05008c0207e1782b20d found that a missing definition left the control summary and deletion impact stale. The new two-session Chromium journey failed at the stale archive step on both 1280×800 and 375×812 after another session deleted the sole model without replacement.
+
+A definition 404 now retires the row and reloads the current control through Inertia. The page keeps open drafts by identifier. A second 404 retires the parent and disables its actions. On both viewports, archive, save and confirmed delete now preserve the retired model draft and an open condition draft. Before navigation, dismissal leaves zero models, Incomplete, Missing a model, corrected deletion counts and a cleared confirmation requiring fresh review. Same-name replacements remain separate and unchanged.
+
+Rebuilt production assets passed the focused browser journey. With TMPDIR=/var/tmp and CPUs 0–7, ./verify full passed 48 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests. ./verify docker passed 6 lifecycle, 7 deployment and 14 recovery tests.
