@@ -441,3 +441,34 @@ the synthetic browser URL override set. An uncached Compose build exited
 1 without diagnostic detail. An unchanged retry passed 4 lifecycle,
 5 deployment and 7 recovery tests. Repeat independent CI and reviews
 against original base 3e58908.
+
+Independent CI and receipt verification passed full and Docker for
+9fc3ef7. Standards and Spec each reported zero findings. Live CodeRabbit
+was incomplete with four findings and a file coverage question.
+
+The private completion listed exactly the 57 paths from the original
+base using git diff --no-renames, including package-lock.json. This
+confirms lockfile coverage for that run. Synthetic CLI tests checked
+a rename, an SVG and a lockfile. Omitting either rename path, the
+asset or the lockfile revoked approval. Kept exact matching. No
+additional live review was run to probe other path combinations.
+
+The review command accepted production.env, a mixed-case nested
+environment file and a suffixed environment file. Focused tests passed
+after broadening the sensitive basename check while preserving the
+.env.example exception. A supplied browser URL left Node running when
+the runner alone received SIGTERM or SIGHUP. Both tests passed with
+handlers installed before URL selection and cleanup registered during
+spawn for either journey.
+
+Fault injection in disposable CI and development fixtures reproduced
+two surviving listeners after checkout removal and three surviving
+process groups after a zero launcher exit. Repeated probes still
+detected the simulated shutdown regressions and left no listeners or
+groups behind after the assertions. Extended unconditional cleanup to
+the related detached listener, repeated signal and stalled launcher
+tests. All four focused shutdown tests passed.
+
+Full verification passed both Chromium sizes and 92 tooling tests.
+Docker passed 4 lifecycle, 5 deployment and 7 recovery tests with an
+uncached build. Repeat CI and fresh reviews against original base 3e58908.

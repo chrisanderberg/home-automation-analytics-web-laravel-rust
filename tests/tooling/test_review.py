@@ -295,6 +295,38 @@ exit 0
         (self.home / ".codex/skills/code-review/SKILL.md").write_text("Updated")
         self.call("./review", "check", *ticket, ok=False)
 
+    def test_sensitive_environment_paths_block_review(self):
+        (self.repo / ".env.example").touch()
+        self.commit("template")
+        self.call("./review", "start", *self.scope)
+        for name in ("production.env", "nested/Compose.ENV", "server.env.local", ".env.production"):
+            with self.subTest(name=name):
+                path = self.repo / name
+                path.parent.mkdir(exist_ok=True)
+                path.touch()
+                self.commit(name)
+                self.call("./review", "start", *self.scope, ok=False)
+                path.unlink()
+
+    def test_rename_requires_both_paths_and_complete_asset_and_lockfile_coverage(self):
+        self.git("restore", "--source", self.base, "--", "example")
+        self.git("mv", "example", "renamed")
+        (self.repo / "package-lock.json").write_text("{}")
+        (self.repo / "asset.svg").write_text("<svg/>")
+        self.git("add", ".")
+        self.git("commit", "-qm", "rename and add assets")
+        self.head = self.git("rev-parse", "HEAD")
+        self.call("./review", "start", *self.scope)
+        files = ["example", "renamed", "package-lock.json", "asset.svg"]
+        for omitted in files:
+            with self.subTest(omitted=omitted):
+                self.simulate(reviewedFiles=files)
+                self.approve()
+                self.call("./review", "check", *self.scope)
+                self.simulate(reviewedFiles=[name for name in files if name != omitted])
+                self.approve(ok=False)
+                self.call("./review", "check", *self.scope, ok=False)
+
     def test_review_covers_exact_diff_from_original_base(self):
         (self.repo / "second").touch()
         self.head = self.commit("correction")

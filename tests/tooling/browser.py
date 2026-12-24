@@ -68,10 +68,12 @@ def application():
 
 @stage("journey")
 def journey(url):
-    return subprocess.run(
-        ["node", "tests/browser.ts", url], cwd=ROOT,
-        env=dict(PATH=os.environ["PATH"], PLAYWRIGHT_BROWSERS_PATH="0"),
-    ).returncode
+    with ExitStack() as stack:
+        node = launch_server(
+            stack, ["node", "tests/browser.ts", url], timeout=3, cwd=ROOT,
+            env=dict(PATH=os.environ["PATH"], PLAYWRIGHT_BROWSERS_PATH="0"),
+        )
+        return node.wait()
 
 
 if __name__ == "__main__":
@@ -79,10 +81,10 @@ if __name__ == "__main__":
     parser.add_argument("name", choices=["welcome"], nargs="?", default="welcome")
     args = parser.parse_args()
     try:
-        if supplied := os.environ.get("BROWSER_TEST_URL"):
-            sys.exit(journey(supplied))
         for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
             signal.signal(signum, lambda number, _: sys.exit(128 + number))
+        if supplied := os.environ.get("BROWSER_TEST_URL"):
+            sys.exit(journey(supplied))
         with application() as url:
             result = journey(url)
         sys.exit(result)

@@ -174,7 +174,7 @@ with socket.create_server(("127.0.0.1", 0)) as listener:
             if process.poll() is None:
                 process.kill()
                 process.wait()
-            if pid and not cleaned.exists():
+            if pid:
                 try:
                     os.killpg(pid, signal.SIGKILL)
                 except ProcessLookupError:
@@ -216,7 +216,7 @@ wait
                     if process.poll() is None:
                         process.kill()
                         process.wait()
-                    if pid and Path(directory).exists():
+                    if pid:
                         try:
                             os.kill(int(pid), signal.SIGKILL)
                         except ProcessLookupError:

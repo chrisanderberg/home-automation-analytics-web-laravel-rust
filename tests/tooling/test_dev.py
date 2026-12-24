@@ -1,4 +1,4 @@
-from contextlib import closing, suppress
+from contextlib import closing, contextmanager, suppress
 from http.client import HTTPConnection
 import ipaddress
 import os
@@ -16,6 +16,18 @@ from unittest.mock import patch
 from urllib.parse import quote, urlsplit
 
 import test_setup
+
+
+@contextmanager
+def shutdown_groups(process):
+    groups = subprocess.check_output(["ps", "--ppid", str(process.pid), "-o", "pgid="],
+                                     text=True, timeout=5)
+    try:
+        yield
+    finally:
+        for group in groups.split():
+            with suppress(ProcessLookupError):
+                os.killpg(int(group), signal.SIGKILL)
 
 
 class Development(unittest.TestCase):
@@ -174,24 +186,17 @@ with socket.create_server(("127.0.0.1", 0)) as listener:
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(0.1)
         first_worker = self.read_number(first / "worker")
-        groups = subprocess.check_output(["ps", "--ppid", str(one.pid), "-o", "pgid="], text=True)
-        one.send_signal(signal.SIGHUP)
-        try:
+        with shutdown_groups(one):
+            one.send_signal(signal.SIGHUP)
             self.assertEqual(one.wait(timeout=10), 0)
-        finally:
-            if one.returncode != 0:
-                for group in groups.split():
-                    with suppress(ProcessLookupError):
-                        os.killpg(int(group), signal.SIGKILL)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(first_worker, 0)
-        os.kill(self.read_number(second / "worker"), 0)
-        self.assertEqual(one.returncode, 0)
-        for url in (app1, vite1):
-            with self.assertRaises(ConnectionRefusedError):
-                self.get(url)
-        self.assertIn(vite2, self.get(app2)[0])
-        self.assertIn(second.name, self.get(vite2 + "/resources/js/app.tsx")[0])
+            with self.assertRaises(ProcessLookupError):
+                os.kill(first_worker, 0)
+            os.kill(self.read_number(second / "worker"), 0)
+            for url in (app1, vite1):
+                with self.assertRaises(ConnectionRefusedError):
+                    self.get(url)
+            self.assertIn(vite2, self.get(app2)[0])
+            self.assertIn(second.name, self.get(vite2 + "/resources/js/app.tsx")[0])
 
     def test_shutdown_releases_listener_after_launcher_exits(self):
         root = self.checkout()
@@ -213,20 +218,21 @@ fi
         process = self.launch(root)
         self.ready(process)
         address = ("127.0.0.1", self.read_number(root / "listener"))
-        process.send_signal(signal.SIGINT)
-        self.read_number(root / "stopping")
-        process.send_signal(signal.SIGINT)
-        self.stop(process)
-        self.assertEqual(process.returncode, 0)
-        deadline = time.monotonic() + 1
-        while True:
-            try:
-                with socket.create_server(address):
-                    break
-            except OSError:
-                if time.monotonic() >= deadline:
-                    raise
-                time.sleep(0.05)
+        with shutdown_groups(process):
+            process.send_signal(signal.SIGINT)
+            self.read_number(root / "stopping")
+            process.send_signal(signal.SIGINT)
+            self.stop(process)
+            self.assertEqual(process.returncode, 0)
+            deadline = time.monotonic() + 1
+            while True:
+                try:
+                    with socket.create_server(address):
+                        break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.05)
 
     def test_stalled_shutdown_releases_only_its_own_servers(self):
         root = self.checkout()
@@ -234,26 +240,27 @@ fi
         urls = self.ready(stalled)
         worker = self.read_number(root / "worker")
         other = self.ready(self.launch(self.checkout()))
-        stalled.send_signal(signal.SIGSTOP)
-        try:
-            self.stop(stalled, timeout=0.2)
-        finally:
-            stalled.send_signal(signal.SIGCONT)
-        self.assertTrue(stalled.stdout.closed)
-        self.stop(stalled)
-        deadline = time.monotonic() + 5
-        while True:
+        with shutdown_groups(stalled):
+            stalled.send_signal(signal.SIGSTOP)
             try:
-                os.kill(worker, 0)
-            except ProcessLookupError:
-                break
-            self.assertLess(time.monotonic(), deadline)
-            time.sleep(0.05)
-        for url in urls:
-            with self.assertRaises(ConnectionRefusedError):
-                self.get(url)
-        self.assertIn(other[1], self.get(other[0])[0])
-        self.assertTrue(self.get(other[1] + "/resources/js/app.tsx")[0])
+                self.stop(stalled, timeout=0.2)
+            finally:
+                stalled.send_signal(signal.SIGCONT)
+            self.assertTrue(stalled.stdout.closed)
+            self.stop(stalled)
+            deadline = time.monotonic() + 5
+            while True:
+                try:
+                    os.kill(worker, 0)
+                except ProcessLookupError:
+                    break
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.05)
+            for url in urls:
+                with self.assertRaises(ConnectionRefusedError):
+                    self.get(url)
+            self.assertIn(other[1], self.get(other[0])[0])
+            self.assertTrue(self.get(other[1] + "/resources/js/app.tsx")[0])
 
     def test_restart_reuses_free_ports_and_recovers_occupied_ones(self):
         root = self.checkout()

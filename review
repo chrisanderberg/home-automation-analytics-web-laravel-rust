@@ -83,7 +83,7 @@ def snapshot(pin, target_tip=None):
     for name in files:
         file = Path(name).name.lower()
         require(file == ".env.example" or not re.search(
-            r"^\.env($|\.)|\.(sqlite3?|db)(-wal|-shm|-journal)?$|\.(key|pem|log)$", file
+            r"\.env($|\.)|\.(sqlite3?|db)(-wal|-shm|-journal)?$|\.(key|pem|log)$", file
         ), "Sensitive path in review range")
     sources = instructions(pin)
     sources.append(str(Path.home() / ".codex/skills/code-review/SKILL.md"))

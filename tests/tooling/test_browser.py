@@ -1,9 +1,11 @@
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -20,6 +22,39 @@ def run_welcome(url, **env):
 
 
 class Browser(unittest.TestCase):
+    def test_supplied_url_interruption_reaps_node(self):
+        for signum in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signum=signum), tempfile.TemporaryDirectory() as directory:
+                marker = Path(directory) / "started"
+                node = Path(directory) / "node"
+                node.write_text(f"""#!{sys.executable}
+import os, time
+from pathlib import Path
+Path({str(marker)!r}).write_text(str(os.getpid()))
+time.sleep(30)
+""")
+                node.chmod(0o755)
+                runner = subprocess.Popen(
+                    [sys.executable, "-B", "tests/tooling/browser.py"], cwd=ROOT,
+                    env=dict(PATH=directory, BROWSER_TEST_URL="http://127.0.0.1"),
+                    start_new_session=True,
+                )
+                try:
+                    deadline = time.monotonic() + 5
+                    while not marker.exists() or not marker.stat().st_size:
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.05)
+                    runner.send_signal(signum)
+                    self.assertNotEqual(runner.wait(timeout=8), 0)
+                    with self.assertRaises(ProcessLookupError):
+                        os.kill(int(marker.read_text()), 0)
+                finally:
+                    try:
+                        os.killpg(runner.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    runner.wait()
+
     def test_supplied_url_runs_both_viewports(self):
         with application() as url:
             result = run_welcome(url)
