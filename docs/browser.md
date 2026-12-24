@@ -26,9 +26,9 @@ HTTPS origin without credentials, paths, query parameters or fragments.
 ```
 
 This skips the local build and server. The caller owns the deployment and
-its cleanup. The journey loads the starter heading, checks horizontal fit
-and tabs through Documentation, Laravel Rust and Deploy now at 1280×800 and
-375×812. It leaves external links unopened.
+its cleanup. The journey checks the synthetic lighting example at 1280×800
+and 375×812. It tabs to the timing window, uses the arrow keys to reverse
+and restore the ranking, and checks both scores and horizontal fit.
 
 A failure exits nonzero. The terminal shows the viewport and failed step.
 Keep diagnostics local. The runner omits the URL, page contents, exception

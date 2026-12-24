@@ -6,18 +6,36 @@ let step = 'launch Chromium (run ./setup to install it)';
 async function welcome(page: Page, url: URL) {
     step = 'load home page';
     assert.equal((await page.goto(url.href))?.status(), 200);
-    step = 'find welcome heading';
-    await page.getByRole('heading', { name: "Let's get started" }).waitFor();
-    step = 'fit content within viewport';
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    step = 'find lighting comparison';
+    await page.getByRole('heading', { name: 'Evening lighting' }).waitFor();
+    step = 'Tab to timing window';
+    await page.keyboard.press('Tab');
+    const tight = page.getByRole('radio', { name: '±5 min', exact: true });
+    const wide = page.getByRole('radio', { name: '±30 min', exact: true });
+    assert(await tight.evaluate((element) => element.matches(':focus-visible')));
+    step = 'identify synthetic example';
+    assert.equal(await page.title(), 'Home Automation Analytics');
+    await page.getByText('Home Automation Analytics', { exact: true }).waitFor();
+    await page.getByText('Synthetic example', { exact: true }).waitFor();
 
-    for (const name of ['Documentation', 'Laravel Rust', 'Deploy now']) {
-        step = `Tab to ${name}`;
-        await page.keyboard.press('Tab');
-        const link = page.getByRole('link', { name, exact: true });
-        assert(await link.isVisible());
-        assert(await link.evaluate((element) => element.matches(':focus-visible')));
+    const ranks = page.getByRole('listitem');
+    async function checkRanks(first: RegExp, second: RegExp) {
+        await ranks.nth(0).filter({ hasText: first }).waitFor();
+        await ranks.nth(1).filter({ hasText: second }).waitFor();
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     }
+
+    step = 'check initial ranks and horizontal fit';
+    assert(await tight.isChecked());
+    await checkRanks(/Sunset.*84%/, /Fixed time.*62%/);
+    step = 'widen window and check reversed ranks';
+    await page.keyboard.press('ArrowRight');
+    assert(await wide.isChecked());
+    await checkRanks(/Fixed time.*96%/, /Sunset.*91%/);
+    step = 'restore original ranks';
+    await page.keyboard.press('ArrowLeft');
+    assert(await tight.isChecked());
+    await checkRanks(/Sunset.*84%/, /Fixed time.*62%/);
 }
 
 async function run() {

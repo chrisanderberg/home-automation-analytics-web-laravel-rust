@@ -1,6 +1,6 @@
 # Porting Home Automation Analytics
 
-The Rust application currently serves the Laravel starter. It uses a local
+The Rust application currently serves a synthetic lighting comparison. It uses a local
 SQLite file for development and an in-memory database for tests. See the
 [README](../README.md) for setup and checks.
 

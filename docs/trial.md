@@ -8,9 +8,14 @@ build and views on each start.
 
 1. Run `./trial start lamp`. Open the printed loopback URL. Expect a
    **Synthetic trial lamp** banner showing **Evening lighting** and
-   **Sunset** above the welcome page.
+   **Sunset** above the comparison.
+   At **±5 min**, Sunset ranks first (84%) and Fixed time second (62%).
+   Tap **±30 min** or press Tab then Right Arrow. Fixed time now ranks
+   first (96%) and Sunset second (91%). Both improve, but Fixed time gains
+   34 percentage points and Sunset gains only seven. Press Left Arrow
+   or choose **±5 min** to restore the original ranking.
 2. Stop with Ctrl+C. Run `./trial start lamp --model fixed` and look
-   for **Fixed time**. Stop and run `./trial start lamp` again. The
+   for **Fixed time** in the banner. Stop and run `./trial start lamp` again. The
    selection persists. The trial reuses its URL when the port is free.
    If the port is busy, it prints a new URL and remembers it for the
    next restart.
@@ -27,8 +32,9 @@ Each trial owns its key, database, saved example and assets under
 trial is retained until retirement. Reset keeps the preferred port,
 clears the trial data and restores the original example. Retirement
 removes the port preference too. Use only synthetic examples.
-This walkthrough checks isolation and recovery. Interactive lighting
-analysis belongs to the later landing-page rehearsal.
+The banner identifies the saved model. The comparison always shows both
+models across all days using illustrative scores. Changing the window
+affects only the open page. It does not save evidence or edit any trial.
 
 ## Optional LAN access
 

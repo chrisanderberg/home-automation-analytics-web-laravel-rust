@@ -5,7 +5,8 @@ change under different definitions of success. See the [project goals](PROJECT.m
 [domain glossary](GLOSSARY.md) and [port guide](docs/port.md).
 
 This repository starts from [Laravel for Rust at 8b885b9](https://github.com/laravel/rust/tree/8b885b91778d23800fe3cc73508d0e48315ad3b5).
-The starter still displays the Laravel welcome page.
+Try the [synthetic lighting comparison](docs/trial.md) to see how widening
+the acceptable timing window changes the ranking. Scores are illustrative.
 
 ## Local development
 
