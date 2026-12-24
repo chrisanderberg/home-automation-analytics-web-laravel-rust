@@ -136,6 +136,23 @@ exec sleep 3
                 with self.start("alpha") as (url, _):
                     self.assertIn(expected, self.get(url)[0])
 
+    def test_retry_scenario_after_interrupted_directory_creation(self):
+        root = self.root / "storage/app/trials/alpha"
+        root.mkdir(parents=True)
+        with self.start("alpha", "--scenario", "empty") as (url, _):
+            self.assertIn("Empty collection", self.get(url)[0])
+        self.assertIn("different scenario", self.command("start", "alpha", "--scenario", "populated").stderr)
+
+    def test_scenario_refuses_lighting_and_unmarked_data(self):
+        with self.start("lighting") as (_, guide):
+            self.assertIn("Evening lighting", guide)
+        partial = self.root / "storage/app/trials/partial"
+        partial.mkdir()
+        (partial / ".sentinel").touch()
+        for name in ("lighting", "partial"):
+            with self.subTest(name=name):
+                self.assertIn("different scenario", self.command("start", name, "--scenario", "empty").stderr)
+
     def test_empty_scenario_survives_restart_and_reset(self):
         for options in [("--scenario", "empty"), (), ()]:
             with self.start("alpha", *options) as (url, guide):

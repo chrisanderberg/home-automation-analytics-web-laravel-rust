@@ -203,7 +203,7 @@ def main():
     if any(path.is_symlink() for path in root.rglob("*")):
         sys.exit("Trial files must not be symbolic links.")
     scenario = next((key for key in SCENARIOS if (root / key).is_file()), None)
-    if args.scenario and root.exists() and args.scenario != scenario:
+    if args.scenario and args.scenario != scenario and root.exists() and any(root.iterdir()):
         sys.exit("Choose a new trial name for a different scenario.")
     scenario = scenario or args.scenario
     if scenario and args.model:

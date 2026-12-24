@@ -453,9 +453,12 @@ async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean) 
     await warning.waitFor();
     await page.getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: 'Edit model Timer' }).click();
+    await page.getByRole('button', { name: 'Save model' }).waitFor();
+    const name = page.getByLabel('Name', { exact: true });
+    assert.equal(await name.inputValue(), 'Timer');
     assert.equal(await warning.count(), 0);
     if (hasTouch) {
-        await page.getByLabel('Name', { exact: true }).fill('Clock');
+        await name.fill('Clock');
         await page.getByRole('button', { name: 'Save model' }).click();
         await page.getByText('Clock', { exact: true }).waitFor();
     }
