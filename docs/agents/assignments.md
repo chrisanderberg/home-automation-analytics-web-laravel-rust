@@ -9,7 +9,11 @@ effort is unavailable, report the limitation and record only confirmed settings.
 | Effort | Work |
 | --- | --- |
 | Medium | Coordination, planning, assembled feature and standalone main reviews, complex or high-risk work in any role |
-| Low | Routine implementation, routine independent ticket reviews and straightforward merges |
+| Low | Established CRUD patterns, simple Inertia pages, straightforward tests and docs, routine independent ticket reviews and merges |
+
+Use Medium from the start for unfamiliar framework APIs, architecture,
+complex debugging, review disputes, process concurrency, security, privacy,
+SQLite integrity, statistical or ranking logic and final reviews.
 
 Claim independent unblocked tickets in separate worktrees. Run at most three
 implementers concurrently. For each candidate start Standards and Spec in
@@ -20,7 +24,8 @@ before merging. Metrics confer no approval.
 
 ## Escalate
 
-Stop after two failed attempts at the same problem. Stop immediately for
+Stop after two unsuccessful fixes for the same problem. An expected red
+test in TDD does not count as a failed fix. Stop immediately for
 architecture or behavior questions, unexpected boundaries, contradictions
 with installed framework docs, or sensitive risks such as privacy, security,
 compatibility, data integrity or costs.
@@ -28,9 +33,10 @@ compatibility, data integrity or costs.
 Preserve the worktree and report to the coordinator. Hand over the ticket,
 branch, base, HEAD, uncommitted progress, failed approaches, focused test
 commands and outcomes, relevant decisions and open question. Use sanitized
-evidence. End the segment and release ownership before the coordinator sends
-a fresh Astra Medium agent to resume in that checkout. Refer unresolved
-decisions and scope changes to the operator. Continue independent work.
+evidence. End the segment and release ownership. On either trigger the
+coordinator automatically starts a fresh Astra Medium agent with the handoff
+to resume in that checkout. Refer unresolved decisions and scope changes to
+the operator. Continue independent work.
 
 ## Measure each assignment
 
@@ -80,3 +86,10 @@ GitHub CLI can fall back to plaintext if the store fails. If it reports file
 storage, stop, log out the affected account, revoke that authorization on
 GitHub, repair keyring access and repeat. Never use insecure storage or
 display the token. Authentication grants no publication or deployment approval.
+
+If HTTPS Git needs a credential helper, the operator can run
+[`gh auth setup-git --hostname github.com`](https://cli.github.com/manual/gh_auth_setup-git).
+Only when authorized publication changes workflow files and the OAuth scope
+is missing, the operator can add it with
+[`gh auth refresh --hostname github.com --scopes workflow`](https://cli.github.com/manual/gh_auth_refresh).
+Recheck keyring storage after refreshing.
