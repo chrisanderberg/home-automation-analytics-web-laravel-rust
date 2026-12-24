@@ -66,3 +66,11 @@ On 4dc4fb8a03ff0a2c8f4e307ea542026b564c3011, the new Chromium assertion failed o
 Implementation f56698d96675066d865caa828aa6bacd62baf8a5 exposes required names except on retired read-only drafts and marks the typed control deletion confirmation as required. Both Chromium sizes passed against rebuilt production assets. They also check that invalid drafts survive concurrent archival with validation errors visible and saving disabled pending review. All 26 controls tests passed, including archive and restore across all four entry types.
 
 With TMPDIR=/var/tmp and taskset -c 0-7, concurrent verification passed on the implementation tree. `./verify full` took about 250 seconds with 48 Rust tests, frontend checks, a production build, Chromium at 1280×800 and 375×812 and 174 tooling tests. `./verify docker` took about 445 seconds with 6 lifecycle, 7 deployment and 14 recovery tests. Only tracker comments changed afterward.
+
+### Assembled feature CodeRabbit field errors
+
+Chromium failed on the blank name's missing alert ID. A 2,001-character description also triggered HTTP 500 before the validation message could appear. Laravel for Rust 0.4.0 documents the cookie limit for flashed input in session.md and the dont_flash setting in errors.md. Inertia keeps the draft, so the app excludes name and description from flashed old input to avoid overflowing the cookie.
+
+Commit 67285fc0c3186d7cea22325717423651c525b1ce keeps each field's help ID and adds its unique alert ID only while the error is displayed. Rebuilt production assets passed Chromium at 1280×800 and 375×812, including draft retention, name error clearing, description validation and the deletion confirmation checks in ticket 11.
+
+With TMPDIR=/var/tmp and taskset -c 0-7, concurrent verification passed. `./verify full` took 250 seconds including the production build, both Chromium sizes and 174 tooling tests. `./verify docker` took 448 seconds with 6 lifecycle, 7 deployment and 14 recovery tests. Only tracker comments changed afterward.

@@ -55,3 +55,7 @@ Two sessions exercised deletion and same-name replacement of a control during a 
 ### Assembled feature CodeRabbit correction
 
 Chromium now verifies the required state of the typed name alongside the existing checks for incorrect input, cancellation and fresh confirmation. See ticket 03 for verification.
+
+### Assembled feature CodeRabbit confirmation error
+
+Chromium failed when a mismatched synthetic name reached the server and the confirmation field lacked the error association. The journey alters one outgoing deletion because the button already prevents typing a mismatch and submitting it. The server handles the rejection. Commit 67285fc0c3186d7cea22325717423651c525b1ce links the displayed name or impact alert to the typed field and exposes its invalid state. Cancelling and reopening clears both. Both Chromium sizes passed. See ticket 03 for verification.

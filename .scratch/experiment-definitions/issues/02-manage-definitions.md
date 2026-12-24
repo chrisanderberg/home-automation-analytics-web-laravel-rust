@@ -66,3 +66,9 @@ Claimed on t3/manage-experiment-definitions at feature/experiment-definitions ba
 - Independent clean full and Docker CI passed against a0ff476759f2222451f0506b3b6e2eaf018fb676. Standards reported two, two, one and zero findings across four rounds. Spec reported zero findings throughout. CodeRabbit reported zero findings.
 - Fast-forwarded feature/experiment-definitions to 078fa34cb77b93c33f2a1a342621b3eb411db779. Review passed on the source and destination. No outstanding findings.
 - The retirement guard retained the unregistered checkout.
+
+### Assembled feature CodeRabbit transaction question
+
+Cargo.lock pins the crates.io package laravel-rust-database 0.4.0. There is no manifest patch or replacement, and locked Cargo metadata for x86_64-unknown-linux-gnu resolves the installed registry source without a path override. In that crate, src/db/transaction.rs:109–110 awaits begin before invoking the callback. Line 180 awaits the begin lifecycle, lines 808–816 choose BEGIN IMMEDIATE for outer writable SQLite transactions and lines 845–846 execute and await it. The same guarantee appears in src/db/connection.rs:50. Thus the writer lock precedes name_taken.await. Commit 67285fc0c3186d7cea22325717423651c525b1ce clarifies that dependency in the source comment. Transaction logic is unchanged.
+
+All three tests selected by `cargo test --locked --test controls concurrent_` passed. The duplicate creation HTTP cases for controls, models, conditions and variants produced one successful redirect and one 422 name error for equivalent names. Subsequent reads confirmed single creation.
