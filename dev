@@ -156,6 +156,12 @@ def run_servers(app, host, web, vite, saved):
 if __name__ == "__main__":
     argparse.ArgumentParser(description=__doc__).parse_args()
     os.chdir(Path(__file__).resolve().parent)
+    # Hold the checkout until this launcher exits, even while waiting for other locks.
+    checkout = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(checkout, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Worktree retirement in progress.")
     os.environ.update(CARGO_TARGET_DIR=str(Path.cwd() / "target"),
                       CARGO_BUILD_BUILD_DIR=str(Path.cwd() / "target"))
     if not Path(".env").is_file() or not Path("storage/app/database.sqlite").is_file():

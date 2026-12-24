@@ -261,6 +261,56 @@ fi
         self.assertIn("unexpected process lock", self.call(*self.command()))
         self.assertTrue(notes.exists())
 
+    def test_retirement_checks_database_again_after_development_stops(self):
+        self.agent(migrated=True)
+        # Finish an in-flight write during the first Git check after registration lookup.
+        wrapper = self.home / "git"
+        wrapper.write_text(f"""#!/usr/bin/env python3
+import fcntl, os, sys
+if sys.argv[1:3] == ["worktree", "list"]:
+    with open("storage/app/dev.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with open("storage/app/database.sqlite", "ab") as database:
+            database.write(b"unfinished")
+os.execv({shutil.which("git")!r}, sys.argv)
+""")
+        wrapper.chmod(0o755)
+        self.assertIn("changed since registration", self.call(*self.command()))
+        self.assertTrue(self.repo.exists())
+
+    def test_retirement_preserves_checkout_of_ci_waiting_for_integration(self):
+        self.agent()
+        self.git("branch", "feature/other", "main")
+        other = ["--target", "feature/other", "--scope", "ticket"]
+        hook = self.operator / ".git/hooks/post-merge"
+        hook.write_text('#!/bin/sh\ntouch "$HOME/merged"\nwhile [ ! -f "$HOME/resume" ]; do sleep .02; done\n')
+        hook.chmod(0o755)
+        options = dict(cwd=self.repo, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        with subprocess.Popen(self.command(), **options) as integration:
+            try:
+                self.wait_for(lambda: (self.home / "merged").exists())
+                with subprocess.Popen(["./ci", "run", *other], **options) as run:
+                    try:
+                        state = self.operator / ".git/haa-ci"
+                        self.wait_for(lambda: len(list(state.glob("*.lock"))) == 2)
+                    finally:
+                        (self.home / "resume").touch()
+                    output = integration.communicate(timeout=15)[0]
+                    self.assertEqual(integration.returncode, 0, output)
+                    self.assertIn("active", output)
+                    result = run.communicate(timeout=15)[0]
+                    self.assertEqual(run.returncode, 0, result)
+            finally:
+                (self.home / "resume").touch()
+        self.call("./ci", "check", *other)
+
+    def wait_for(self, condition):
+        for _ in range(250):
+            if condition():
+                return
+            time.sleep(.02)
+        self.fail("Timed out waiting for integration race")
+
     def test_target_name_as_base_stays_pinned_across_fast_forward(self):
         self.reviewed()
         self.call("./ci", "run", *self.ci)

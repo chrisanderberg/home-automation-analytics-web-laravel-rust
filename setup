@@ -2,6 +2,7 @@
 """Prepare a local development checkout."""
 
 import argparse
+import fcntl
 from contextlib import contextmanager, ExitStack
 import json
 from http.client import HTTPConnection
@@ -134,6 +135,12 @@ if __name__ == "__main__":
     if sys.version_info < (3, 9):
         sys.exit("Install Python 3.9 or newer and make it available as python3 on PATH.")
     os.chdir(Path(__file__).resolve().parent)
+    # Hold the checkout until this launcher exits, even while waiting for other locks.
+    checkout = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(checkout, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Worktree retirement in progress.")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--parallel", nargs="?", const=6, type=int, metavar="JOBS",
                         help="limit Cargo jobs for concurrent worktrees (default 6)")

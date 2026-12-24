@@ -102,3 +102,19 @@ for local configuration. No raw data goes into evidence.
 Corrected ./verify full passed with 122 tooling tests. Nine focused
 trial, development and database checks also passed after consolidating
 fixture setup. Fresh independent CI and reviews remain pending.
+
+Independent CI, Standards and Spec passed on 38ee756. CodeRabbit found
+two retirement races. A synthetic in-flight write completed between the
+identity check and development lock. A separate real CI run waited on the
+integration lock for a different target while losing its source checkout.
+Both regressions failed before the fixes and passed after them.
+
+Setup, dev, trial, verify and CI now retain shared directory locks for
+their lifetime. The standalone scripts also run in isolation in disposable
+fixtures. Retirement acquires exclusive access without waiting under the
+clone lock, so a queued run on this checkout prevents cleanup without
+blocking unrelated worktrees. Recheck the complete registration identity
+after process locks and clean checks immediately before removal.
+
+./verify full passed with 124 tooling tests. Fresh independent CI,
+including Docker because setup and verify changed, and reviews remain pending.

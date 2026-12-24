@@ -126,6 +126,12 @@ def main():
     parser.add_argument("--scope", choices=["ticket", "feature", "standalone"], required=True)
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parent)
+    # Hold the checkout until this launcher exits, even while waiting for other locks.
+    checkout = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(checkout, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Worktree retirement in progress.")
     os.environ["PATH"] = os.pathsep.join(
         entry for entry in os.get_exec_path()
         if Path(entry).is_absolute() and not Path(entry).resolve().is_relative_to(Path.cwd())

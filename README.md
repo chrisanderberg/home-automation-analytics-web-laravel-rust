@@ -280,7 +280,9 @@ an eligible registered source with Git. It keeps the branch and shared
 receipts. It reports skipped cleanup for uncertain ownership, changed local
 setup, unexpected ignored files, unfinished work, active servers or retained
 trials. Stop owned servers through their launcher before integrating.
-Cleanup sends no signals. Keep main candidates through the authorized push.
+Setup, verification, CI, development and trial commands share a lock on
+their checkout directory. Retirement needs exclusive access and skips
+without waiting if a command holds the lock. Cleanup sends no signals. Keep main candidates through the authorized push.
 
 From the clean candidate worktree, use the same scope and original base
 as `./review start`. Set `SHA` to the full reviewed commit and `DEST` to

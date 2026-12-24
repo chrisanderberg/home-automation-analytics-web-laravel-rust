@@ -115,6 +115,12 @@ def start(root, name, model, origin, lock):
 
 def main():
     os.chdir(Path(__file__).resolve().parent)
+    # Hold the checkout until this launcher exits, even while waiting for other locks.
+    checkout = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(checkout, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Worktree retirement in progress.")
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["start", "reset", "retire"])

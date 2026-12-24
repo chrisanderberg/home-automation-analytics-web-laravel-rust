@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run local checks from the worktree root."""
 import argparse
+import fcntl
 import os
 from pathlib import Path
 import re
@@ -82,6 +83,12 @@ def browser_origin(value):
 
 
 def main():
+    # Hold the checkout until this launcher exits, even while waiting for other locks.
+    checkout = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(checkout, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Worktree retirement in progress.")
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
     focused = modes.add_parser("focused")

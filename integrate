@@ -96,6 +96,13 @@ def retire(common, destination, candidate, receipt, locks):
         return "checkout or local setup changed since registration"
     if receipt["target"] == "main":
         return "retain source through authorized main push"
+    # A queued CI run may already be waiting for our integration lock.
+    checkout = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    locks.callback(os.close, checkout)
+    try:
+        fcntl.flock(checkout, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return "active checkout command"
     worktrees = git("worktree", "list", "--porcelain", "-z").split("\0")
     if common.is_relative_to(root) or nested_repository(root) or any(
         root in Path(field.removeprefix("worktree ")).resolve().parents
@@ -149,6 +156,8 @@ def retire(common, destination, candidate, receipt, locks):
         return "CI evidence changed"
     require_clean(destination, candidate)
     require_clean(root, candidate)
+    if ownership(common) != (marker, identity) or marker.read_text() != identity:
+        return "checkout or local setup changed since registration"
     subprocess.run(["git", "worktree", "remove", str(root)], cwd=destination, check=True)
     print(f"Retired {root}")
 
