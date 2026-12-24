@@ -150,26 +150,21 @@ fi
         self.assertIn("nested", self.call(*self.command()))
         self.assertEqual(self.git("-C", nested, "rev-parse", "HEAD"), self.head)
 
-    def test_retirement_preserves_private_worktree_ref_outside_head_history(self):
+    def assert_ref_preserved(self, ref, reason):
         self.agent()
         unique = self.git("commit-tree", "HEAD^{tree}", "-m", "unfinished")
-        self.git("update-ref", "refs/worktree/save", unique)
-        self.assertIn("private", self.call(*self.command()))
-        self.assertEqual(self.git("rev-parse", "refs/worktree/save"), unique)
+        self.git("update-ref", ref, unique)
+        self.assertIn(reason, self.call(*self.command()))
+        self.assertEqual(self.git("rev-parse", ref), unique)
+
+    def test_retirement_preserves_private_worktree_ref_outside_head_history(self):
+        self.assert_ref_preserved("refs/worktree/save", "private")
 
     def test_retirement_preserves_unique_original_head(self):
-        self.agent()
-        unique = self.git("commit-tree", "HEAD^{tree}", "-m", "unfinished")
-        self.git("update-ref", "ORIG_HEAD", unique)
-        self.assertIn("unique", self.call(*self.command()))
-        self.assertEqual(self.git("rev-parse", "ORIG_HEAD"), unique)
+        self.assert_ref_preserved("ORIG_HEAD", "unique")
 
     def test_retirement_preserves_custom_root_reference(self):
-        self.agent()
-        unique = self.git("commit-tree", "HEAD^{tree}", "-m", "unfinished")
-        self.git("update-ref", "SAVE_HEAD", unique)
-        self.assertIn("metadata", self.call(*self.command()))
-        self.assertEqual(self.git("rev-parse", "SAVE_HEAD"), unique)
+        self.assert_ref_preserved("SAVE_HEAD", "metadata")
 
     def test_retirement_preserves_fetch_head(self):
         self.agent()
@@ -178,11 +173,7 @@ fi
         self.assertEqual(self.git("rev-parse", "FETCH_HEAD"), self.head)
 
     def test_retirement_preserves_root_ref_disguised_as_commit_message(self):
-        self.agent()
-        unique = self.git("commit-tree", "HEAD^{tree}", "-m", "unfinished")
-        self.git("update-ref", "COMMIT_EDITMSG", unique)
-        self.assertIn("unique", self.call(*self.command()))
-        self.assertEqual(self.git("rev-parse", "COMMIT_EDITMSG"), unique)
+        self.assert_ref_preserved("COMMIT_EDITMSG", "unique")
 
     def test_retirement_preserves_commit_only_on_old_side_of_head_reflog(self):
         self.agent()

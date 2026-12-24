@@ -77,3 +77,8 @@ commits saved only on another branch. Focused regressions passed.
 
 Corrected ./verify full passed with 116 tooling tests. Fresh committed
 CI and reviews remain pending.
+
+Independent CI and Spec passed on 6a97248. Standards flagged repeated
+private-ref examples. Extracted the common assertion while retaining each
+named test and its expected reason. ./verify full passed with 116 tooling
+tests. Fresh committed CI and reviews remain pending.
