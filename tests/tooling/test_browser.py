@@ -121,6 +121,21 @@ time.sleep(30)
         self.assertNotIn("Traceback", result.stderr)
         self.assertIn("Browser build", result.stderr)
 
+    def test_controls_require_an_existing_disposable_database_before_navigation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "synthetic-private.sqlite"
+            for args in ([], [str(missing)], [directory]):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        ["node", "tests/browser.ts", "http://127.0.0.1:1", "1280", *args],
+                        cwd=ROOT, text=True, capture_output=True, timeout=10,
+                        env=dict(PATH=os.environ["PATH"], PLAYWRIGHT_BROWSERS_PATH="0"),
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("existing disposable SQLite file", result.stderr)
+                    self.assertNotIn(directory, result.stderr)
+                    self.assertFalse(missing.exists())
+
     def test_missing_node_reports_journey_stage(self):
         result = subprocess.run(
             [sys.executable, "-B", "tests/tooling/browser.py"], cwd=ROOT,

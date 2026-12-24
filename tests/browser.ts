@@ -1,8 +1,9 @@
+import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { chromium, type Browser, type Page } from 'playwright';
 
-let step = 'launch Chromium (run ./setup to install it)';
+let step = 'read journey arguments';
 
 async function welcome(page: Page, url: URL) {
     step = 'load synthetic comparison';
@@ -78,7 +79,7 @@ async function manualCopy(page: Page, hasTouch: boolean, expected: string, unava
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
-async function controls(page: Page, url: URL, hasTouch: boolean) {
+async function controls(page: Page, url: URL, hasTouch: boolean, database: string) {
     step = 'empty controls and separate comparison';
     await page.goto(url.href);
     const first = page.getByRole('button', { name: 'Create your first control' });
@@ -165,8 +166,9 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
         await page.reload();
     }
     step = 'protect a combination in the disposable experiment';
-    const db = new DatabaseSync(process.argv[4]);
+    const db = new DatabaseSync(database);
     try {
+        db.exec('PRAGMA busy_timeout = 3000');
         db.prepare(`INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms)
             VALUES (?, ?, ?, ?, 1)`).run(
             props.control.id,
@@ -460,25 +462,31 @@ async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean) 
 }
 
 async function run() {
+    const [, , target, width, database, scenario] = process.argv;
+    if (width && !scenario) {
+        step = 'require an existing disposable SQLite file for controls';
+        assert(database && lstatSync(database).isFile());
+    }
+    step = 'launch Chromium (run ./setup to install it)';
     const browser = await chromium.launch();
     try {
         step = 'parse target URL';
-        const url = new URL(process.argv[2]);
+        const url = new URL(target);
         for (const { viewport, hasTouch } of [
             { viewport: { width: 1280, height: 800 }, hasTouch: false },
             { viewport: { width: 375, height: 812 }, hasTouch: true },
         ]) {
-            if (process.argv[3] && viewport.width !== Number(process.argv[3])) continue;
+            if (width && viewport.width !== Number(width)) continue;
             console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
             const { page, close } = await isolatedPage(browser, url, viewport, hasTouch);
-            if (process.argv[5]) {
-                await trial(page, url, process.argv[5], hasTouch);
+            if (scenario) {
+                await trial(page, url, scenario, hasTouch);
                 await close();
                 continue;
             }
             await welcome(page, url);
-            if (process.argv[3]) await controls(page, url, hasTouch);
+            if (width) await controls(page, url, hasTouch, database);
             await close();
         }
     } finally {

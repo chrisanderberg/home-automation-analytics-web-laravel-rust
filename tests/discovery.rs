@@ -263,14 +263,31 @@ async fn discovery_rejects_malformed_references_before_lookup(app: Application) 
             .assert_status(400)
             .assert_exact_json(json!({"error":"invalid_lookup"}));
     }
+    for body in [
+        "{".to_owned(),
+        "null".to_owned(),
+        format!(r#"{{"control_id":"{id}","kind":"model","kind":"condition","name":"All"}}"#),
+    ] {
+        app.post(DEFINITION)
+            .token(token())
+            .header("content-type", "application/json")
+            .body(body)
+            .await
+            .assert_status(400)
+            .assert_exact_json(json!({"error":"invalid_lookup"}));
+    }
     app.post(DEFINITION)
         .token(token())
-        .header("content-type", "application/json")
-        .body(format!(
-            r#"{{"control_id":"{id}","kind":"model","kind":"condition","name":"All"}}"#
-        ))
+        .form([("control_id", id), ("kind", "condition"), ("name", "All")])
         .await
-        .assert_status(400);
+        .assert_status(400)
+        .assert_exact_json(json!({"error":"invalid_lookup"}));
+    app.post(DEFINITION)
+        .token(token())
+        .json(json!({"control_id":id,"kind":"condition","name":"灯".repeat(100)}))
+        .await
+        .assert_status(404)
+        .assert_exact_json(json!({"error":"definition_not_found"}));
 }
 
 #[laravel::test(app = configured)]

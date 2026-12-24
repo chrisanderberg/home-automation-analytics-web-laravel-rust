@@ -143,28 +143,24 @@ struct ProtectedDefinitions {
 }
 
 async fn protected_definitions(control_id: Uuid) -> laravel::Result<ProtectedDefinitions> {
-    let mut protected = ProtectedDefinitions::default();
-    let rows = db::query!(
-        "SELECT 'model' AS kind, model_id AS id FROM combination_totals
-         WHERE control_id = {control_id} AND has_evidence
-         UNION
-         SELECT 'condition', condition_id FROM combination_totals
-         WHERE control_id = {control_id} AND has_evidence
-         UNION
-         SELECT 'variant', variant_id FROM combination_totals
+    #[derive(db::FromRow)]
+    struct Combination {
+        model_id: Uuid,
+        condition_id: Uuid,
+        variant_id: Uuid,
+    }
+
+    let combinations = db::query!(
+        "SELECT model_id, condition_id, variant_id FROM combination_totals
          WHERE control_id = {control_id} AND has_evidence"
     )
-    .select()
+    .select_as::<Combination>()
     .await?;
-    for row in rows {
-        let kind: String = row.try_get("kind")?;
-        let ids = match kind.as_str() {
-            "model" => &mut protected.models,
-            "condition" => &mut protected.conditions,
-            "variant" => &mut protected.variants,
-            _ => unreachable!("definition kinds are fixed in the query"),
-        };
-        ids.insert(row.try_get("id")?);
+    let mut protected = ProtectedDefinitions::default();
+    for combination in combinations {
+        protected.models.insert(combination.model_id);
+        protected.conditions.insert(combination.condition_id);
+        protected.variants.insert(combination.variant_id);
     }
     Ok(protected)
 }
