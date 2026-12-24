@@ -19,7 +19,7 @@ WORKDIR /app
 RUN mkdir -p storage/app && chown 10001:10001 storage/app
 COPY --from=server /build/target/release/laravel-rust-skeleton app
 COPY --from=assets /build/public public
-COPY resources/views resources/views
+COPY resources/views/app.html resources/views/app.html
 COPY docker-entrypoint ./
 USER 10001:10001
 EXPOSE 8000

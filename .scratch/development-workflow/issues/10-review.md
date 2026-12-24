@@ -472,3 +472,20 @@ tests. All four focused shutdown tests passed.
 Full verification passed both Chromium sizes and 92 tooling tests.
 Docker passed 4 lifecycle, 5 deployment and 7 recovery tests with an
 uncached build. Repeat CI and fresh reviews against original base 3e58908.
+
+Independent CI and receipt verification passed full and Docker at
+ea54ad1. Spec reported zero findings. Standards found that recursive
+resource exceptions could include ignored private files in Docker builds.
+
+A scratch image copied a synthetic context through the project ignore
+rules. The export contained 13 unintended files, including the synthetic
+resources/views/.env.production marker. Restricting resource inputs
+and excluding sensitive compound filenames still allowed a TypeScript
+file inside a nested .env directory. The repeated export now contains
+exactly the expected inputs. The runtime image copies only app.html
+from views. Documented where to register future templates and assets.
+
+Full verification passed both Chromium sizes and 92 tooling tests.
+Docker passed 5 lifecycle, 5 deployment and 7 recovery tests with an
+uncached build and runtime view inspection. Repeat CI and reviews
+against original base 3e58908.

@@ -2,13 +2,16 @@
 from contextlib import contextmanager, suppress
 from http.client import HTTPConnection
 import os
+from pathlib import Path
+import shutil
 import signal
 import socket
 import subprocess
+import tempfile
 import time
 import unittest
 
-from recovery import Installation, ROOT, defer_interrupts, run_suite
+from recovery import Installation, ROOT, defer_interrupts, docker_environment, run_suite
 
 
 def check_private(output, markers):
@@ -68,6 +71,34 @@ class BrowserTimeout(unittest.TestCase):
 
 
 class Privacy(unittest.TestCase):
+    def test_build_context_only_includes_application_inputs(self):
+        expected = {
+            "resources/views/app.html", "resources/css/app.css", "resources/js/app.tsx",
+            "resources/js/pages/Welcome.tsx", "src/app.rs", "database/migrations/create.rs",
+        }
+        private = {
+            "resources/views/.env.production", "resources/views/production.env",
+            "resources/js/nested/compose.env", "resources/css/.env", "resources/views/debug.log",
+            "resources/js/queue.sqlite-wal", "resources/css/cache.db", "resources/views/server.pem",
+            "resources/js/.env.local.ts", "src/production.env.rs", "database/migrations/.env.local.rs",
+            "resources/views/other.html", "resources/js/ignored.txt", "resources/js/production.ENV.ts",
+            "resources/js/database.sqlite3.ts", "src/backup.db.rs", "resources/css/server.log.css",
+            "resources/js/certificate.pem.ts", "resources/js/secret.key.ts", "resources/js/.env/private.ts",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            context = Path(directory) / "context"
+            exported = Path(directory) / "exported"
+            for name in expected | private:
+                path = context / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("synthetic")
+            shutil.copy(ROOT / ".dockerignore", context)
+            (context / "Dockerfile").write_text("FROM scratch\nCOPY . /\n")
+            subprocess.run(["docker", "build", "--output", f"type=local,dest={exported}", "."],
+                           cwd=context, env=docker_environment(), capture_output=True, check=True, timeout=60)
+            copied = {path.relative_to(exported).as_posix() for path in exported.rglob("*") if path.is_file()}
+            self.assertEqual(copied, expected)
+
     def test_disclosure_fails_without_echoing_marker(self):
         with self.assertRaises(AssertionError) as failure:
             check_private(b"diagnostic: synthetic_probe", [b"synthetic_probe"])
@@ -145,6 +176,7 @@ class Lifecycle(Installation):
         self.assertEqual(self.sql("SELECT EXISTS(SELECT 1 FROM migrations)"), b"[(1,)]\n")
         self.command("docker", "exec", container, "sh", "-ec", """
             test "$(id -u)" -ne 0
+            test "$(find resources/views -type f)" = resources/views/app.html
             test "$APP_ENV" = production
             test "$APP_DEBUG" = false
             test "$RUST_LOG" = off

@@ -11,9 +11,21 @@
 !package-lock.json
 !tsconfig.json
 !vite.config.ts
-!resources/js/**
-!resources/css/**
-!resources/views/**
+!resources/js/**/*.ts
+!resources/js/**/*.tsx
+!resources/css/**/*.css
+!resources/views/app.html
 !public/favicon.ico
 !public/robots.txt
 !docker-entrypoint
+
+# Apply after source exceptions, including names like .env.local.ts.
+**/*.[eE][nN][vV]
+**/*.[eE][nN][vV].*
+**/*.[eE][nN][vV]/**
+**/*.[eE][nN][vV].*/**
+**/*.sqlite*
+**/*.db.*
+**/*.log.*
+**/*.key.*
+**/*.pem.*

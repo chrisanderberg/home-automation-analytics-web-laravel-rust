@@ -90,8 +90,10 @@ docker compose -p haa --env-file .env.production ps
 ```
 
 Open http://127.0.0.1:8000 on the Docker host. Compose builds the locked
-frontend and Rust server locally. Only the native server, views and static
-files ship in the runtime image. The container runs as UID and GID 10001,
+frontend and Rust server locally. The runtime image includes the native
+server, `resources/views/app.html` and static files. Keep the build inputs
+in `.dockerignore` and the runtime copies in `Dockerfile` current when
+adding assets or templates. The container runs as UID and GID 10001,
 migrates before listening and exits on failure. The health check probes
 `/up`. Debug pages, application request logging and OpenTelemetry are disabled.
 Keep proxy access logging disabled too.
