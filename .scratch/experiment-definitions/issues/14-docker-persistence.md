@@ -4,7 +4,7 @@
 
 Blocked by: 06, 09
 
-Status: claimed
+Status: resolved
 
 Branch: t3/docker-trial-persistence
 
@@ -43,3 +43,8 @@ User stories: 23, 28, 35
 - Red. Injected a bare synthetic 64-hex marker into the trial guide in memory. The complete unittest reports for rejected credentials and both browser rename cases exposed a marker fragment in the regex match representation.
 - Green. Both assertions now check a boolean and use a static message. Repeating the injection produced one expected failure per case with the disclosure message and no two consecutive marker characters anywhere in the rendered reports, including tracebacks. The patterns and inspected output are unchanged.
 - Confirmed feature/experiment-definitions at 645a7f3d7a5c16896afcdd90b4f4fd0164651304 was already incorporated. With TMPDIR=/var/tmp and taskset -c 0-7, concurrent `./verify full` (232,469 ms, 47 Rust and 174 tooling tests) and `./verify docker` (293,855 ms, 6 lifecycle, 7 deployment and 14 recovery tests) passed in 293,856 ms overall.
+
+## Integration
+
+- Independent full and Docker CI passed on 37319cb896b51d80c49649cdb724dedc56724854. Standards, Spec and CodeRabbit reported zero remaining findings after the traceback and regex disclosure fixes.
+- Fast-forwarded feature/experiment-definitions from 645a7f3d7a5c16896afcdd90b4f4fd0164651304 to 37319cb896b51d80c49649cdb724dedc56724854. Review passed on both checkouts. The integration guard retained the unregistered source checkout.
