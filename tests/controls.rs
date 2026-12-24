@@ -622,3 +622,47 @@ async fn evidence_protects_only_the_combination_and_its_control(app: Application
         .equals("models.0.name", "New strategy")
         .equals("models.0.hasEvidence", false);
 }
+
+#[laravel::test]
+async fn shared_definitions_keep_evidence_protection_when_one_combination_is_cleared(app: Application) {
+    let path = create_control(&app, "Gate").await;
+    for name in ["Dusk", "Timer"] {
+        app.post(format!("{path}/models"))
+            .json(json!({"name":name}))
+            .await
+            .assert_redirect();
+    }
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    let id = |key: &str| page.prop(key).unwrap().as_str().unwrap();
+    let control = id("control.id");
+    let dusk = id("models.0.id");
+    let timer = id("models.1.id");
+    let condition = id("conditions.0.id");
+    let variant = id("variants.0.id");
+    laravel::db::query!(
+        "INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms)
+         VALUES ({control}, {dusk}, {condition}, {variant}, 1), ({control}, {timer}, {condition}, {variant}, 2)"
+    )
+    .statement()
+    .await
+    .unwrap();
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("models.0.hasEvidence", true)
+        .equals("models.1.hasEvidence", true);
+
+    laravel::db::query!("UPDATE combination_totals SET acceptable_ms = 0 WHERE model_id = {dusk}")
+        .statement()
+        .await
+        .unwrap();
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("control.hasEvidence", true)
+        .equals("models.0.hasEvidence", false)
+        .equals("models.1.hasEvidence", true)
+        .equals("conditions.0.hasEvidence", true)
+        .equals("variants.0.hasEvidence", true);
+}

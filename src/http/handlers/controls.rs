@@ -103,50 +103,70 @@ pub async fn show(control: Control) -> laravel::Result<Page> {
         conditions.iter().filter(|entry| !entry.archived).count() as u64,
         variants.iter().filter(|entry| !entry.archived).count() as u64,
     );
-    let id = control.id;
-    let mut protected_models = HashSet::<Uuid>::new();
-    let mut protected_conditions = HashSet::<Uuid>::new();
-    let mut protected_variants = HashSet::<Uuid>::new();
-    for row in db::query!(
-        "SELECT model_id, condition_id, variant_id FROM combination_totals
-                           WHERE control_id = {id} AND has_evidence"
-    )
-    .select()
-    .await?
-    {
-        protected_models.insert(row.try_get("model_id")?);
-        protected_conditions.insert(row.try_get("condition_id")?);
-        protected_variants.insert(row.try_get("variant_id")?);
-    }
+    let protected = protected_definitions(control.id).await?;
     let control = Managed {
         entry: control,
-        has_evidence: !protected_models.is_empty(),
+        has_evidence: !protected.models.is_empty(),
     };
     let models: Vec<_> = models
         .iter()
         .map(|entry| Managed {
             entry,
-            has_evidence: protected_models.contains(&entry.id),
+            has_evidence: protected.models.contains(&entry.id),
         })
         .collect();
     let conditions: Vec<_> = conditions
         .iter()
         .map(|entry| Managed {
             entry,
-            has_evidence: protected_conditions.contains(&entry.id),
+            has_evidence: protected.conditions.contains(&entry.id),
         })
         .collect();
     let variants: Vec<_> = variants
         .iter()
         .map(|entry| Managed {
             entry,
-            has_evidence: protected_variants.contains(&entry.id),
+            has_evidence: protected.variants.contains(&entry.id),
         })
         .collect();
     Ok(inertia::render(
         "Controls/Show",
         props! { control, models, conditions, variants, status, missing },
     ))
+}
+
+#[derive(Default)]
+struct ProtectedDefinitions {
+    models: HashSet<Uuid>,
+    conditions: HashSet<Uuid>,
+    variants: HashSet<Uuid>,
+}
+
+async fn protected_definitions(control_id: Uuid) -> laravel::Result<ProtectedDefinitions> {
+    let mut protected = ProtectedDefinitions::default();
+    let rows = db::query!(
+        "SELECT 'model' AS kind, model_id AS id FROM combination_totals
+         WHERE control_id = {control_id} AND has_evidence
+         UNION
+         SELECT 'condition', condition_id FROM combination_totals
+         WHERE control_id = {control_id} AND has_evidence
+         UNION
+         SELECT 'variant', variant_id FROM combination_totals
+         WHERE control_id = {control_id} AND has_evidence"
+    )
+    .select()
+    .await?;
+    for row in rows {
+        let kind: String = row.try_get("kind")?;
+        let ids = match kind.as_str() {
+            "model" => &mut protected.models,
+            "condition" => &mut protected.conditions,
+            "variant" => &mut protected.variants,
+            _ => unreachable!("definition kinds are fixed in the query"),
+        };
+        ids.insert(row.try_get("id")?);
+    }
+    Ok(protected)
 }
 
 #[laravel::input(fills = Control)]
