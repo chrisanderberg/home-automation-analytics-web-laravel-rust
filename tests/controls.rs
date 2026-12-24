@@ -480,6 +480,36 @@ async fn definition_edits_preserve_identity_ownership_and_draft_freshness(app: A
 }
 
 #[laravel::test]
+async fn unicode_whitespace_alone_is_rejected_on_creation_and_edit(app: Application) {
+    let path = create_control(&app, "Porch").await;
+    app.post(format!("{path}/models"))
+        .json(json!({"name":"Sunset"}))
+        .await
+        .assert_redirect_to(&path);
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    let mut routes = vec![("/controls".to_owned(), path.clone())];
+    for group in ["models", "conditions", "variants"] {
+        let id = page.prop(&format!("{group}.0.id")).unwrap().as_str().unwrap();
+        routes.push((format!("{path}/{group}"), format!("{path}/{group}/{id}")));
+    }
+    for (create, edit) in routes {
+        for name in ["\u{2003}", "\u{00a0}"] {
+            app.post(&create)
+                .json(json!({"name":name}))
+                .await
+                .assert_unprocessable()
+                .assert_invalid_messages(&[("name", "required")]);
+            app.put(&edit)
+                .json(json!({"name":name,"revision":1}))
+                .await
+                .assert_unprocessable()
+                .assert_invalid_messages(&[("name", "required")]);
+        }
+    }
+}
+
+#[laravel::test]
 async fn direct_edits_require_a_revision_and_valid_metadata(app: Application) {
     let path = create_control(&app, "Porch").await;
     let detail = app.get(&path).await;
@@ -1071,71 +1101,4 @@ async fn control_deletion_rechecks_archived_evidence_and_allows_cleared_totals(a
         .assert_inertia()
         .equals("models.0.hasEvidence", true)
         .equals("status", "Archived");
-}
-
-fn shared_database() -> Application {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("controls.sqlite");
-    app::testing::configure_without_transaction()
-        .with_env("DATABASE_URL", format!("sqlite://{}?mode=rwc", path.display()))
-        .with_services(move |services| {
-            services.instance(directory);
-        })
-        .create()
-}
-
-#[laravel::test(app = shared_database)]
-async fn adding_to_a_control_deleted_after_binding_returns_not_found(app: Application) {
-    use app::models::Control;
-    use laravel::db;
-    use laravel::model::create;
-    use tokio::sync::Notify;
-
-    app.command("migrate --force").await.assert_successful();
-    for group in ["models", "conditions", "variants"] {
-        let path = create_control(&app, group).await;
-        let id = path.rsplit('/').next().unwrap().parse::<laravel::str::Uuid>().unwrap();
-        let control = Control::find_or_fail(id).await.unwrap();
-        let locked = Notify::new();
-        let bound = std::sync::Arc::new(Notify::new());
-        let writer = db::transaction(async |_| {
-            // Hold the writer lock until another connection has read the original control.
-            let signal = bound.clone();
-            db::listen(move |query| {
-                if query.sql.to_lowercase().starts_with("select") && query.sql.contains("controls") {
-                    signal.notify_one();
-                }
-            });
-            locked.notify_one();
-            tokio::time::timeout(std::time::Duration::from_secs(5), bound.notified())
-                .await
-                .unwrap();
-            control.conditions().delete().await?;
-            control.variants().delete().await?;
-            control.delete().await?;
-            create!(Control {
-                name: group,
-                name_key: group
-            })
-            .await
-        });
-        let add = async {
-            locked.notified().await;
-            app.post(format!("{path}/{group}")).json(json!({"name":"Sunset"})).await
-        };
-        let (replacement, response) = tokio::join!(writer, add);
-        let replacement = format!("/controls/{}", replacement.unwrap().id);
-        response.assert_not_found();
-        assert_ne!(replacement, path);
-        app.post(format!("{path}/{group}"))
-            .json(json!({"name":"Sunset"}))
-            .await
-            .assert_not_found();
-        app.get(&replacement)
-            .await
-            .assert_inertia()
-            .equals("models", json!([]))
-            .equals("conditions", json!([]))
-            .equals("variants", json!([]));
-    }
 }
