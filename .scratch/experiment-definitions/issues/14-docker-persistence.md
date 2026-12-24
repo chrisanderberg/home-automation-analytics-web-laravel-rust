@@ -48,3 +48,11 @@ User stories: 23, 28, 35
 
 - Independent full and Docker CI passed on 37319cb896b51d80c49649cdb724dedc56724854. Standards, Spec and CodeRabbit reported zero remaining findings after the traceback and regex disclosure fixes.
 - Fast-forwarded feature/experiment-definitions from 645a7f3d7a5c16896afcdd90b4f4fd0164651304 to 37319cb896b51d80c49649cdb724dedc56724854. Review passed on both checkouts. The integration guard retained the unregistered source checkout.
+
+### Assembled feature correction
+
+The complete formatted unittest report exposed a private synthetic marker in traceback source even though the assertion message was sanitized. Moved marker values out of request, concurrency and diagnostic calls. Related assertions now report static reasons without printing page contents, headers, configuration output or returned metadata.
+
+The regression checks each diagnostic marker and induced request failures during discovery setup, the home page probe and competing control and definition writes. Each rendered report must contain the expected failure reason and exclude markers and extra diagnostic text. All seven deployment tests passed.
+
+On 064536aca235af85e3e837070cea4142e71b7a79 with TMPDIR=/var/tmp and taskset -c 0-7, concurrent verification passed. `./verify full` took 236,066 ms with 47 Rust tests, frontend checks, production assets, both Chromium sizes and 174 tooling tests. `./verify docker` took 296,561 ms with 6 lifecycle, 7 deployment and 14 recovery tests. Only tracker comments changed afterward.

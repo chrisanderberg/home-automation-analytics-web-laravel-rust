@@ -50,3 +50,11 @@ Claimed on t3/experiment-definition-safe-edits at feature/experiment-definitions
 
 - Independent clean full and Docker CI passed, including recovery. Standards reported three, two, one and zero findings over four rounds. Spec reported zero throughout. CodeRabbit reported zero findings.
 - Fast-forwarded feature/experiment-definitions to 07abe92fc605be4f6b97f8b16d992dacd2fc33d0. Review passed on the source and destination. No outstanding findings.
+
+### Assembled feature correction
+
+The two-session Chromium journey failed when saving an edit after another browser deleted the condition and reused its name. The editor now keeps both fields in memory for copying or dismissal, explains permanent identifier retirement and prevents another submission. Open definition editors remain keyed to the original identifier across refreshed props. No server or storage changes.
+
+The production build passed the focused welcome journey at 1280×800 and 375×812. It checks 404 responses for edits to a deleted definition, a deleted control and a definition whose parent disappeared. It also checks a refresh that removes the edited row, unchanged same-name replacements, validation and repeated stale revisions.
+
+On 064536aca235af85e3e837070cea4142e71b7a79 with TMPDIR=/var/tmp and taskset -c 0-7, concurrent verification passed. `./verify full` took 236,066 ms with 47 Rust tests, frontend checks, production assets, both Chromium sizes and 174 tooling tests. `./verify docker` took 296,561 ms with 6 lifecycle, 7 deployment and 14 recovery tests. Only tracker comments changed afterward.

@@ -59,3 +59,7 @@ User stories: 10, 11, 16, 23, 24, 25, 26, 29
 
 - Independent clean full and Docker CI passed. The trial initialization retry fix and OpenAPI predicate rename addressed the earlier findings. Final Standards, Spec and CodeRabbit reviews reported zero findings.
 - The integration guard verified CI and review evidence, fast-forwarded feature/experiment-definitions to f48636a378c10fc0e9d07f224689b191a7047a5f and verified review again on the destination. It retained the unregistered source worktree.
+
+### Assembled feature correction
+
+A second browser deleted and recreated All. The original browser retained the draft after a 404 on save and, in a separate case, after archiving the control refreshed the definitions. Both desktop and mobile journeys checked dismissal and reloaded the replacement to verify its metadata. See ticket 03 for verification.

@@ -47,3 +47,7 @@ User stories: 16, 23, 24, 25, 26, 29
 
 - Independent full and Docker CI passed. After corrections to validation fields and late evidence handling, Standards, Spec and CodeRabbit reported zero findings.
 - Fast-forwarded feature/experiment-definitions to d49c0469a90d9f73c2b6ecd1445cbd1ec5feb3a0. Ticket review passed on the source and destination before this tracker update. The retirement guard retained the unregistered checkout.
+
+### Assembled feature correction
+
+Two sessions exercised deletion and same-name replacement of a control during a control edit and during a child edit. Both saves returned 404. Both Chromium sizes retained the drafts for copying or dismissal and verified the replacement at its new address. See ticket 03 for verification.
