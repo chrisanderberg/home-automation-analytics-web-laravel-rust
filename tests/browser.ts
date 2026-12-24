@@ -183,8 +183,22 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     } finally {
         db.close();
     }
-    await dialog.getByRole('button', { name: 'Confirm deletion' }).click();
-    await page.getByRole('alert').filter({ hasText: 'Evidence prevents deletion' }).waitFor();
+    const confirm = dialog.getByRole('button', { name: 'Confirm deletion' });
+    await confirm.click();
+    step = 'show the evidence alert in the open dialog';
+    await dialog.getByRole('alert').filter({ hasText: 'Evidence prevents deletion' }).waitFor();
+    const cancel = dialog.getByRole('button', { name: 'Cancel' });
+    step = 'disable confirmation and allow cancellation';
+    await cancel.click({ trial: true });
+    assert(await confirm.isDisabled());
+    await cancel.click();
+    await dialog.waitFor({ state: 'hidden' });
+    step = 'show one evidence notice per protected entry';
+    await page
+        .locator('dialog')
+        .getByText(/Evidence prevents deletion/)
+        .waitFor({ state: 'detached' });
+    assert.equal(await page.getByText(/Evidence prevents deletion/).count(), 4);
     assert(await remove.isDisabled());
     await page.reload();
     await page.getByText('Ready', { exact: true }).waitFor();

@@ -279,7 +279,7 @@ function useDefinitionDeletion({ entry, kind, url }: { entry: Definition; kind: 
     const warning = useId();
     const form = useForm({ confirmed: true, id: entry.id, revision: entry.revision });
     const label = `Delete ${kind} ${entry.name}`;
-    const error = form.errors.confirmed || form.errors.revision || form.errors.id;
+    const error = form.errors.revision || form.errors.id;
     const deletion = (
         <>
             <button
@@ -303,7 +303,10 @@ function useDefinitionDeletion({ entry, kind, url }: { entry: Definition; kind: 
             )}
             <dialog
                 ref={dialog}
-                onClose={() => setConfirming(false)}
+                onClose={() => {
+                    setConfirming(false);
+                    form.clearErrors('confirmed');
+                }}
                 aria-labelledby={title}
                 aria-describedby={warning}
                 className="m-auto w-sm max-w-[90vw] rounded-2xl p-6 text-[#192f38] backdrop:bg-black/50"
@@ -318,6 +321,12 @@ function useDefinitionDeletion({ entry, kind, url }: { entry: Definition; kind: 
                     This will permanently retire its identifier. Creating another {kind} with the same name will give it
                     a new identifier.
                 </p>
+                {confirming && entry.hasEvidence && (
+                    <div role="alert">
+                        <EvidenceNotice archived={entry.archived} />
+                    </div>
+                )}
+                {!entry.hasEvidence && form.errors.confirmed && <p role="alert">{form.errors.confirmed}</p>}
                 <div className="flex flex-wrap justify-end gap-3">
                     <button
                         type="button"
@@ -330,9 +339,15 @@ function useDefinitionDeletion({ entry, kind, url }: { entry: Definition; kind: 
                     <button
                         type="button"
                         className="rounded-xl bg-red-800 px-4 py-3 font-semibold text-white disabled:opacity-60"
-                        disabled={form.processing}
+                        disabled={entry.hasEvidence || form.processing}
                         onClick={() =>
-                            form.delete(url, { preserveScroll: true, onFinish: () => dialog.current?.close() })
+                            form.delete(url, {
+                                preserveScroll: true,
+                                onSuccess: () => dialog.current?.close(),
+                                onError: (errors) => {
+                                    if (!errors.confirmed) dialog.current?.close();
+                                },
+                            })
                         }
                     >
                         Confirm deletion
