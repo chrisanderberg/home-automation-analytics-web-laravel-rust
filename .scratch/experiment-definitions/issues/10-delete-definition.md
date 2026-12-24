@@ -39,3 +39,8 @@ User stories: 10, 11, 16, 23, 24, 25, 26, 29
 
 - Merged feature/experiment-definitions at 48519f03d1d38da235b24ccbfb90b3032e9c7085 into the ticket branch. Resolved the browser fixture conflict by opening the confirmation before inserting synthetic evidence through the validated SQLite path with a 3-second busy timeout. Retained trial and comparison journeys, protected deletion and fresh confirmation after concurrent rename and archive. No new behavior was introduced.
 - Verified 4258512cb2d778e101ac3d1c76375541c6a3c098 with TMPDIR=/var/tmp and taskset -c 0-7. ./verify full passed in 385,596 ms with 36 Rust tests, frontend checks and build, both Chromium sizes and 162 tooling tests. ./verify docker passed in 760,493 ms with 5 lifecycle, 7 deployment and 14 recovery tests. Parallel verification spanned 760,493 ms. Only this ticket changed afterward.
+
+### CodeRabbit correction for populated trial retries
+
+- A launcher test simulated a failed initialization marker write after SQLite committed the examples. It reproduced the incorrect migration and setup guidance. The population handler now catches OSError alongside sqlite3.Error. The test passed with sanitized storage guidance and exactly one of each example on retry.
+- The feature tip 48519f03 was already merged. With TMPDIR=/var/tmp and taskset -c 0-7, ./verify full passed in 353,705 ms including 163 tooling tests. ./verify docker passed in 417,636 ms. Parallel verification spanned 417,636 ms.

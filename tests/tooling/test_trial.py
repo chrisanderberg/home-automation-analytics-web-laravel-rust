@@ -207,6 +207,32 @@ os.unlink = interrupt_cleanup(os.unlink)
         with self.start("alpha") as (_, guide):
             self.assertIn("Evening lighting", guide)
 
+    def test_populated_trial_retries_failed_marker_write_without_duplicate_examples(self):
+        (self.root / "sitecustomize.py").write_text("""
+from pathlib import Path
+
+touch = Path.touch
+
+def fail_marker(path, *args, **kwargs):
+    if path.name == "initialized":
+        raise OSError("private marker failure")
+    return touch(path, *args, **kwargs)
+
+Path.touch = fail_marker
+""")
+        self.env["PYTHONPATH"] = str(self.root)
+        result = self.command("start", "sample", "--scenario", "populated")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Trial populate failed (check trial migrations and storage)", result.stderr)
+        self.assertNotIn("private marker failure", result.stdout + result.stderr)
+        self.assertNotIn("./setup", result.stderr)
+
+        del self.env["PYTHONPATH"]
+        with self.start("sample") as (url, _):
+            html, _ = self.get(url)
+            for name in ("Garden lights", "Hall fan", "Old lamp"):
+                self.assertEqual(html.count(name), 1, name)
+
     def test_populated_scenario_is_isolated(self):
         with self.start("blank", "--scenario", "empty") as (blank, _):
             with self.start("sample", "--scenario", "populated") as (url, _):
