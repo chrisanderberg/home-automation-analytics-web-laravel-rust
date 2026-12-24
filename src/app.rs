@@ -14,6 +14,10 @@ pub fn configure() -> ApplicationBuilder {
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
+        .with_errors(|errors, _| {
+            // Inertia retains drafts. Flashing long metadata can overflow the session cookie.
+            errors.dont_flash(["name", "description"]);
+        })
         .with_routing(|routing, _| {
             routing
                 .web(routes::web::routes)

@@ -7,7 +7,8 @@ pub async fn create<T>(
     conflict: &'static str,
     insert: impl IntoFuture<Output = laravel::Result<T>>,
 ) -> laravel::Result<()> {
-    // Await both queries under the SQLite write lock so concurrent creates see the winner.
+    // laravel-rust-database 0.4.0 (src/db/transaction.rs) runs BEGIN IMMEDIATE on writable
+    // SQLite before the callback, so competing creates serialize before the name check.
     db::transaction(async |_| {
         if name_taken.await? {
             invalid!(name => conflict);

@@ -38,7 +38,9 @@ export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
     });
     const stale = entry && entry.revision !== form.data.revision;
     const nameHelp = useId();
+    const nameError = !deleted && form.errors.name ? `${nameHelp}-error` : undefined;
     const descriptionHelp = useId();
+    const descriptionError = !deleted && form.errors.description ? `${descriptionHelp}-error` : undefined;
     return (
         <form
             className="space-y-4 rounded-2xl bg-white p-6 shadow-sm"
@@ -89,15 +91,15 @@ export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
                     readOnly={deleted}
                     value={form.data.name}
                     onChange={(event) => form.setData('name', event.target.value)}
-                    aria-invalid={!deleted && !!form.errors.name}
-                    aria-describedby={nameHelp}
+                    aria-invalid={!!nameError}
+                    aria-describedby={nameError ? `${nameHelp} ${nameError}` : nameHelp}
                 />
             </label>
             <p id={nameHelp} className="text-sm">
                 Up to 100 characters. Extra spaces are collapsed.
             </p>
-            {!deleted && form.errors.name && (
-                <p role="alert" className="text-red-800">
+            {nameError && (
+                <p id={nameError} role="alert" className="text-red-800">
                     {form.errors.name}
                 </p>
             )}
@@ -109,15 +111,15 @@ export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
                     readOnly={deleted}
                     value={form.data.description}
                     onChange={(event) => form.setData('description', event.target.value)}
-                    aria-invalid={!deleted && !!form.errors.description}
-                    aria-describedby={descriptionHelp}
+                    aria-invalid={!!descriptionError}
+                    aria-describedby={descriptionError ? `${descriptionHelp} ${descriptionError}` : descriptionHelp}
                 />
             </label>
             <p id={descriptionHelp} className="text-sm">
                 Up to 2,000 characters.
             </p>
-            {!deleted && form.errors.description && (
-                <p role="alert" className="text-red-800">
+            {descriptionError && (
+                <p id={descriptionError} role="alert" className="text-red-800">
                     {form.errors.description}
                 </p>
             )}

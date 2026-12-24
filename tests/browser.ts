@@ -1,9 +1,18 @@
 import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type Locator, type Page } from 'playwright';
 
 let step = 'read journey arguments';
+
+async function assertFieldError(field: Locator, alert: Locator, help?: string | null) {
+    await alert.waitFor();
+    assert.equal(await field.getAttribute('aria-invalid'), 'true');
+    const error = await alert.getAttribute('id');
+    assert(error);
+    assert.equal(await field.getAttribute('aria-describedby'), help ? `${help} ${error}` : error);
+    assert.equal(await field.page().locator(`[id="${error}"]`).count(), 1);
+}
 
 async function welcome(page: Page, url: URL) {
     step = 'load synthetic comparison';
@@ -93,12 +102,24 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     assert.equal(await name.getAttribute('aria-required'), 'true');
     const description = page.getByLabel('Description (optional)');
     const save = page.getByRole('button', { name: 'Save control' });
+    const nameHelp = await name.getAttribute('aria-describedby');
+    const descriptionHelp = await description.getAttribute('aria-describedby');
+    assert(nameHelp && descriptionHelp);
     await description.fill('Synthetic schedule');
     await name.fill('   ');
     await save.click();
-    await page.getByRole('alert').waitFor();
+    await assertFieldError(name, page.getByRole('alert'), nameHelp);
     assert.equal(await description.inputValue(), 'Synthetic schedule');
+    step = 'associate description error and clear name error';
     await name.fill(' Porch   lighting ');
+    await description.fill('x'.repeat(2001));
+    await save.click();
+    await page.locator('textarea[aria-invalid=true]').waitFor();
+    await assertFieldError(description, page.getByRole('alert'), descriptionHelp);
+    assert.equal(await description.inputValue(), 'x'.repeat(2001));
+    assert.equal(await name.getAttribute('aria-describedby'), nameHelp);
+    assert.equal(await name.getAttribute('aria-invalid'), 'false');
+    await description.fill('Synthetic schedule');
     await save.click();
     step = 'inspect defaults after reload';
     const heading = page.getByRole('heading', { name: 'Porch lighting' });
@@ -325,6 +346,20 @@ async function deleteControl(page: Page, hasTouch: boolean) {
     await page.reload();
     await button('Delete control').click();
     assert.equal(await typed.inputValue(), '');
+    await typed.fill('Gate');
+    step = 'associate rejected deletion confirmation with the typed name';
+    // The button prevents a mismatched name, so exercise the server rejection on the wire.
+    await page.route(
+        page.url(),
+        (route) => route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), name: 'gate' }) }),
+        { times: 1 },
+    );
+    await confirm.click();
+    await assertFieldError(typed, page.getByRole('alert').filter({ hasText: 'Type the control name exactly' }));
+    await button('Cancel').click();
+    await button('Delete control').click();
+    assert.equal(await typed.getAttribute('aria-describedby'), null);
+    assert.equal(await typed.getAttribute('aria-invalid'), 'false');
     await typed.fill('Gate');
     step = 'refresh control deletion impact after a concurrent addition';
     const { page: other, close } = await isolatedPage(

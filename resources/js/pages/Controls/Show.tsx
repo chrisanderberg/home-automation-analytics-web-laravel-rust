@@ -254,6 +254,8 @@ function ConfirmDeletion({
     cancel,
 }: DeletionProps & { changed: boolean; cancel: () => void }) {
     const form = useForm({ name: '', impact });
+    const errorId = useId();
+    const error = form.errors.name || form.errors.impact;
     const ready = form.data.name === control.name && !form.processing;
     return (
         <form
@@ -279,13 +281,19 @@ function ConfirmDeletion({
                 <input
                     autoComplete="off"
                     aria-required="true"
+                    aria-invalid={!!error}
+                    aria-describedby={error ? errorId : undefined}
                     autoCapitalize="off"
                     className="mt-2 block w-full rounded-lg border p-3"
                     value={form.data.name}
                     onChange={(event) => form.setData('name', event.target.value)}
                 />
             </label>
-            {(form.errors.name || form.errors.impact) && <p role="alert">{form.errors.name || form.errors.impact}</p>}
+            {error && (
+                <p id={errorId} role="alert">
+                    {error}
+                </p>
+            )}
             <div className="flex flex-wrap gap-3">
                 <button type="button" className="px-4 py-3 underline" disabled={form.processing} onClick={cancel}>
                     Cancel
