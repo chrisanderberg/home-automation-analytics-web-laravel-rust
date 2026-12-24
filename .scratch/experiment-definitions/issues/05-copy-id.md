@@ -4,7 +4,7 @@
 
 Blocked by: 02
 
-Status: claimed
+Status: resolved
 
 User stories: 17, 29
 
@@ -28,3 +28,8 @@ Claimed on t3/experiment-copy-id at feature/experiment-definitions base 401752c6
 - [x] Each Chromium case declares hasTouch. Browser setup, Copy ID activation and fallback selection use that same flag so resizing preserves desktop keyboard and mobile tap coverage. Assertions and product code are unchanged.
 - The feature merge was already up to date at 401752c6d27f73819b947c0139f02700e97025fd. On 3803eced0cd9dffeed88ff8644b029c5a132714d, ./verify full passed in 188,348 ms including both Chromium journeys and 155 tooling tests. ./verify docker passed in 499,364 ms including 5 lifecycle, 7 deployment and 11 recovery tests. Combined verification took 687,712 ms.
 - Only this claimed ticket changed after verification.
+
+### Integration
+
+- Independent clean full and Docker CI passed. Standards found one warning and cleared the correction. Spec found no issues in either round. CodeRabbit reported no findings.
+- Integrated c3cadff997de739feebda1030b342a8c78631992 into feature/experiment-definitions. Review checks passed in both checkouts before this tracker update. No outstanding findings. The retirement guard retained the unregistered source checkout.
