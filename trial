@@ -4,6 +4,7 @@
 import argparse
 from contextlib import closing, ExitStack
 import fcntl
+import hashlib
 from http.client import HTTPConnection, HTTPException
 import json
 import os
@@ -15,6 +16,7 @@ import shlex
 import shutil
 import signal
 import sqlite3
+import stat
 import subprocess
 import sys
 import time
@@ -85,11 +87,18 @@ def trial_failure(root, stage, reason):
     sys.exit(f"Trial {stage} failed ({reason}) in {root.relative_to(Path.cwd())}. {hint}")
 
 
+def session_path(root):
+    directory = Path("/dev/shm") / f"haa-trials-{os.getuid()}"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    info = directory.lstat()
+    if info.st_uid != os.getuid() or info.st_mode != stat.S_IFDIR | 0o700:
+        sys.exit("Trial runtime directory must be private and owned by the current user.")
+    return directory / hashlib.sha256(os.fsencode(root)).hexdigest()
+
+
 def discovery_session(root, port, options, leases):
-    path = root / "discovery"
-    path.unlink(missing_ok=True)
-    pending = root / "discovery.pending"
-    pending.unlink(missing_ok=True)
+    path = session_path(root)
+    pending = path.with_suffix(".pending")
     session = leases.enter_context(pending.open("x"))
     leases.callback(pending.unlink, missing_ok=True)
     leases.callback(path.unlink, missing_ok=True)
@@ -104,7 +113,7 @@ def discovery_session(root, port, options, leases):
 
 def discover(root, name):
     hint = f"Start a local populated trial with ./trial start {name} --scenario populated (choose an unused name if needed)."
-    path = root / "discovery"
+    path = session_path(root)
     if path.is_symlink() or not path.is_file():
         sys.exit(hint)
     host, _ = runpy.run_path("dev")["loopback_identity"](root)
@@ -138,16 +147,19 @@ def walkthrough(session, host, port, token, hint):
                 sys.exit(f"Discovery unavailable (HTTP {response.status}). Restart the trial and try again.")
             if response.status == 404:
                 if endpoint == "definitions/lookup":
-                    sys.exit("Run discovery again. Save Clock in Garden lights before pressing Enter.")
+                    return None
                 sys.exit("Garden lights is missing. Reset a disposable populated trial and restart.")
             if response.status != 200:
                 sys.exit(f"Discovery failed (HTTP {response.status}). {hint}")
             return json.load(response)
 
+    def display(entry):
+        return json.dumps(entry["name"])[1:-1]
+
     def show(group, entries):
         for entry in entries:
             status = " (archived)" if entry["archived"] else ""
-            print(f'{group} {json.dumps(entry["name"])[1:-1]}{status} {uuid.UUID(entry["id"])}')
+            print(f'{group} {display(entry)}{status} {uuid.UUID(entry["id"])}')
 
     show("Control", request("controls"))
     experiment = request("experiments/lookup", {"name": "Garden lights"})
@@ -155,19 +167,25 @@ def walkthrough(session, host, port, token, hint):
     show("Model", experiment["models"])
     show("Condition", experiment["conditions"])
     show("Evaluation variant", experiment["variants"])
-    original = next((model["id"] for model in experiment["models"] if model["name"] == "Timer"), None)
-    if not original or any(model["name"] == "Clock" for model in experiment["models"]):
+
+    def model(name):
+        return request("definitions/lookup", {
+            "control_id": experiment["control"]["id"], "kind": "model", "name": name,
+        })
+
+    original = model("Timer")
+    if original is None or model("Clock") is not None:
         sys.exit("Start with Timer and no Clock. Reset a disposable populated trial and restart.")
-    print(f"Open http://{host}:{port} and edit Timer in Garden lights. Rename it Clock, save and press Enter.",
-          flush=True)
+    print(f"Open http://{host}:{port} and edit {display(original)} in Garden lights. "
+          "Rename it Clock, save and press Enter.", flush=True)
     if not sys.stdin.readline():
         sys.exit("Run discovery interactively and press Enter after saving.")
-    renamed = request("definitions/lookup", {
-        "control_id": experiment["control"]["id"], "kind": "model", "name": "Clock",
-    })
-    if renamed["id"] != original or renamed["name"] != "Clock":
+    renamed = model("Clock")
+    if renamed is None:
+        sys.exit("Run discovery again. Save Clock in Garden lights before pressing Enter.")
+    if renamed["id"] != original["id"]:
         sys.exit("Clock has a different identifier. Edit Timer in place.")
-    print(f"Clock {original} (unchanged)")
+    print(f'{display(renamed)} {uuid.UUID(renamed["id"])} (unchanged)')
 
 
 def start(root, name, model, origin, lock, checkout, scenario):
@@ -241,7 +259,8 @@ def start(root, name, model, origin, lock, checkout, scenario):
             time.sleep(0.1)
         (root / "port").write_text(str(port))
         if session:
-            (root / "discovery.pending").rename(root / "discovery")
+            path = session_path(root)
+            path.with_suffix(".pending").rename(path)
         selection.write_text(model)
         route = f"Use an authenticated proxy at {origin}." if origin else "Open the page."
         restart = shlex.join(["./trial", "start", name] + (["--protected-origin", origin] if origin else []))
@@ -300,6 +319,13 @@ def main():
     scenario = next((key for key in SCENARIOS if (root / key).is_file()), None)
     if args.scenario and args.scenario != scenario and root.exists() and any(root.iterdir()):
         sys.exit("Choose a new trial name for a different scenario.")
+    if scenario == "populated":
+        # With the trial lock held, any session left by an interrupted run is stale.
+        path = session_path(root)
+        path.unlink(missing_ok=True)
+        path.with_suffix(".pending").unlink(missing_ok=True)
+        for legacy in ("discovery", "discovery.pending"):
+            (root / legacy).unlink(missing_ok=True)
     scenario = scenario or args.scenario
     if scenario and args.model:
         parser.error("--model applies only to the lighting example")

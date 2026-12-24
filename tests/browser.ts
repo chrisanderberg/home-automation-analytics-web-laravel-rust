@@ -444,6 +444,13 @@ async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean) 
     await page.getByRole('link', { name: /Old lamp/ }).waitFor();
     await ready.click();
     step = 'check trial evidence and edit model';
+    if (scenario === 'existing-clock') {
+        await page.getByRole('button', { name: 'Add model' }).click();
+        await page.getByLabel('Name', { exact: true }).fill('clock');
+        await page.getByRole('button', { name: 'Save model' }).click();
+        await page.getByText('clock', { exact: true }).waitFor();
+        return;
+    }
     if (scenario === 'saved') {
         await page.getByText('Clock', { exact: true }).waitFor();
         return;
@@ -458,9 +465,10 @@ async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean) 
     assert.equal(await name.inputValue(), 'Timer');
     assert.equal(await warning.count(), 0);
     if (hasTouch) {
-        await name.fill('Clock');
+        const replacement = scenario === 'lowercase' ? 'clock' : 'Clock';
+        await name.fill(replacement);
         await page.getByRole('button', { name: 'Save model' }).click();
-        await page.getByText('Clock', { exact: true }).waitFor();
+        await page.getByText(replacement, { exact: true }).waitFor();
     }
 }
 

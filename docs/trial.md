@@ -77,7 +77,8 @@ Use a fresh local trial with synthetic names. Leave both terminals open.
    **Edit model Timer**, change **Name** to **Clock** and choose
    **Save model**. Once **Clock** appears, press Enter in the second
    terminal. Expect `Clock <identifier> (unchanged)` with the same
-   identifier you noted. Only the browser makes changes.
+   identifier you noted. Saving **clock** instead shows
+   `clock <identifier> (unchanged)`. Only the browser makes changes.
 4. To repeat, stop the server with Ctrl+C, run `./trial reset garden`
    and restart with `./trial start garden`. Reset discards this trial's
    edits and creates new identifiers on restart. To remove it instead,
@@ -85,11 +86,15 @@ Use a fresh local trial with synthetic names. Leave both terminals open.
 
 Discovery works only for a running local populated trial without
 `--protected-origin`. The launcher generates a private credential for
-each run and removes its session file on normal shutdown. Keep trial
-storage private. No credential entry or request logging is needed.
+each run. Its session file lives outside the checkout in Linux shared
+memory under `/dev/shm/haa-trials-<uid>` (directory mode 0700, file mode
+0600), scoped to the checkout and trial name. Normal shutdown removes it.
+After a forced stop, the next start, reset or retirement clears stale
+files. Discovery checks the server lock after connecting to guard against
+port reuse. No credential entry or request logging is needed.
 If authentication fails, restart the trial and rerun the command.
 If you pressed Enter too soon, rerun before saving. If Timer is missing
-or Clock already exists, use a fresh name for the trial or reset it.
+or Clock already exists in any capitalization, use a fresh name for the trial or reset it.
 
 ## Optional LAN access
 

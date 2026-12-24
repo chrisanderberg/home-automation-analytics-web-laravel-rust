@@ -1,13 +1,17 @@
 from contextlib import contextmanager
 from http.client import HTTPConnection
+import errno
+import hashlib
 import ipaddress
 import os
+from pathlib import Path
 import re
 import select
 import shutil
 import signal
 import socket
 import subprocess
+import time
 import unittest
 from urllib.parse import urlsplit
 
@@ -208,6 +212,56 @@ os.unlink = interrupt_cleanup(os.unlink)
         with self.start("alpha") as (_, guide):
             self.assertIn("Evening lighting", guide)
 
+    def runtime_session(self):
+        root = self.root / "storage/app/trials/sample"
+        directory = Path("/dev/shm") / f"haa-trials-{os.getuid()}"
+        return directory / hashlib.sha256(os.fsencode(root)).hexdigest()
+
+    def test_discovery_interrupted_session_does_not_send_to_reused_port(self):
+        process = self.launch("sample", "--scenario", "populated")
+        try:
+            url = urlsplit(self.read_prompt(process, timeout=30, marker=b"Expect").split()[0])
+        finally:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=5)
+            process.stdout.close()
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.settimeout(5)
+            # The server may still be releasing its socket after the launcher exits.
+            deadline = time.monotonic() + 5
+            while True:
+                try:
+                    listener.bind((url.hostname, url.port))
+                    break
+                except OSError as error:
+                    if error.errno != errno.EADDRINUSE or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.05)
+            listener.listen()
+            result = self.command("discover", "sample", input="")
+            self.assertNotEqual(result.returncode, 0)
+            with listener.accept()[0] as connection:
+                connection.settimeout(5)
+                self.assertFalse(connection.recv(1))
+        self.assertEqual(self.command("reset", "sample").returncode, 0)
+        self.assertFalse(self.runtime_session().exists())
+
+    def test_discovery_session_is_private_and_isolated(self):
+        session = self.runtime_session()
+        with self.start("sample", "--scenario", "populated"):
+            self.assertEqual(session.parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(session.stat().st_mode & 0o777, 0o600)
+            storage = self.root / "storage/app/trials/sample"
+            self.assertFalse(any(path.name.startswith("discovery") for path in storage.iterdir()))
+            self.assertIn("Start a local", self.command("discover", "other", input="").stderr)
+            other = Trial()
+            self.addCleanup(other.doCleanups)
+            other.setUp()
+            self.assertIn("Start a local", other.command("discover", "sample", input="").stderr)
+            self.assertIn("press Enter", self.command("discover", "sample", input="").stderr)
+        self.assertFalse(session.exists())
+
     def test_discovery_requires_running_populated_trial(self):
         with self.start("blank", "--scenario", "empty"):
             for name in ("missing", "blank"):
@@ -244,29 +298,59 @@ exec "{self.root}/app" "$@"
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("./trial start sample", result.stderr)
 
+    def test_discovery_prompt_timeout(self):
+        with subprocess.Popen(["sh", "-c", "echo changed; exec sleep 2"], stdout=subprocess.PIPE,
+                              text=True) as command:
+            try:
+                with self.assertRaisesRegex(AssertionError, "prompt"):
+                    self.read_prompt(command, timeout=0.1)
+            finally:
+                command.kill()
+
+    def read_prompt(self, command, timeout=10, marker=b"press Enter"):
+        deadline = time.monotonic() + timeout
+        output = bytearray()
+        while marker not in output:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([command.stdout], [], [], remaining)[0]:
+                self.fail("Timed out waiting for discovery prompt")
+            chunk = os.read(command.stdout.fileno(), 4096)
+            if not chunk:
+                self.fail("Discovery exited before prompt")
+            output.extend(chunk)
+        return output.decode()
+
+    def test_discovery_existing_clock(self):
+        with self.start("sample", "--scenario", "populated") as (url, _):
+            self.assertEqual(browser.journey(url.geturl(), "375", "", "existing-clock"), 0)
+            result = self.command("discover", "sample", input="")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue("no Clock" in result.stderr and "press Enter" not in result.stdout)
+
+    def test_discovery_lowercase_rename(self):
+        self.check_browser_rename("lowercase", "clock")
+
     def test_discovery_follows_browser_rename(self):
+        self.check_browser_rename("populated", "Clock")
+
+    def check_browser_rename(self, scenario, replacement):
         with self.start("sample", "--scenario", "populated") as (url, guide):
             with subprocess.Popen(
                 ["./trial", "discover", "sample"], cwd=self.root, env=self.env,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             ) as command:
                 try:
-                    self.assertTrue(select.select([command.stdout], [], [], 10)[0])
-                    before = ""
-                    for line in command.stdout:
-                        before += line
-                        if "press Enter" in line:
-                            break
+                    before = self.read_prompt(command)
                     self.assertTrue(all(label in before for label in (
                         "Garden lights", "Hall fan", "Old lamp (archived)", "Sunset",
                         "Timer", "All", "Default", "Clock", "press Enter",
                     )))
                     identifier = re.search(r"Timer ([0-9a-f-]{36})", before)
                     self.assertIsNotNone(identifier)
-                    self.assertEqual(browser.journey(url.geturl(), "375", "", "populated"), 0)
+                    self.assertEqual(browser.journey(url.geturl(), "375", "", scenario), 0)
                     after, errors = command.communicate("\n", timeout=10)
                     self.assertEqual(command.returncode, 0)
-                    self.assertTrue(f"Clock {identifier[1]} (unchanged)" in after)
+                    self.assertTrue(f"{replacement} {identifier[1]} (unchanged)" in after)
                     self.assertFalse(re.search(r"(?i)authorization|bearer|[0-9a-f]{64}",
                                                guide + before + after + errors))
                 finally:
