@@ -1,8 +1,10 @@
 """Rehearse an upgrade in a private, disposable deployment."""
 from contextlib import contextmanager, suppress
 from http.client import HTTPConnection
+import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import signal
 import socket
@@ -99,6 +101,15 @@ class Privacy(unittest.TestCase):
             copied = {path.relative_to(exported).as_posix() for path in exported.rglob("*") if path.is_file()}
             self.assertEqual(copied, expected)
 
+    def test_experiment_diagnostics_reject_private_fields(self):
+        installation = Lifecycle("test_experiment_replacement")
+        installation.env = {"HAA_APP_KEY": "synthetic_key"}
+        installation.tokens = [b"synthetic_old", b"synthetic_new"]
+        for marker in [*installation.tokens, b"synthetic_control_marker", b"synthetic_model_marker",
+                       b"synthetic_description_marker", b"synthetic_payload_marker"]:
+            with self.assertRaises(AssertionError):
+                installation.check_diagnostics(marker)
+
     def test_disclosure_fails_without_echoing_marker(self):
         with self.assertRaises(AssertionError) as failure:
             check_private(b"diagnostic: synthetic_probe", [b"synthetic_probe"])
@@ -106,6 +117,92 @@ class Privacy(unittest.TestCase):
 
 
 class Lifecycle(Installation):
+    tokens = ()
+
+    @property
+    def credentials(self):
+        return [*self.tokens, self.env["HAA_APP_KEY"].encode()]
+
+    def request(self, method, path, status, data=None, token=None):
+        headers = {"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        client = HTTPConnection(self.address, timeout=5)
+        try:
+            client.request(method, path, json.dumps(data) if data else None, headers)
+            response = client.getresponse()
+            body = response.read()
+            check_private(response.headers.as_bytes(), self.credentials)
+            check_private(body, self.credentials)
+            if response.status >= 400:
+                self.check_diagnostics(body)
+            self.assertEqual(response.status, status)
+            if status == 200:
+                if not token:
+                    body = body.split(b'type="application/json">', 1)[1].split(b"</script>", 1)[0]
+                return json.loads(body)
+        finally:
+            client.close()
+
+    def assert_experiment(self, path, ids):
+        page = self.request("GET", path, 200)["props"]
+        self.assertTrue(page["status"] == "Archived")
+        control = page["control"]
+        self.assertTrue(control["name"] == "synthetic_control_marker" and control["id"] == ids[0])
+        self.assertTrue(control["description"] == "synthetic_description_marker")
+        self.assertTrue(control["hasEvidence"] is True)
+        for group, identifier, name, archived in [
+            ("models", ids[1], "synthetic_model_marker", True),
+            ("conditions", ids[2], "All", False),
+            ("variants", ids[3], "Default", False),
+        ]:
+            entry, = page[group]
+            self.assertTrue(entry["id"] == identifier and entry["name"] == name)
+            self.assertTrue(entry["archived"] is archived and entry["hasEvidence"] is True)
+
+    def test_experiment_replacement(self):
+        self.use_disposable_port()
+        self.command(*self.compose, "build", "app")
+        old, new = secrets.token_hex(32), secrets.token_hex(32)
+        self.tokens = [old.encode(), new.encode()]
+        self.env["ANALYTICS_API_TOKEN"] = old
+        original = self.start()
+        name = "synthetic_control_marker"
+        self.request("POST", "/controls", 302, {"name": name, "description": "synthetic_description_marker"})
+        listing = "/api/v1/controls"
+        initial, = self.request("GET", listing, 200, token=old)
+        self.assertTrue(initial["name"] == name and initial["archived"] is False)
+        control = initial["id"]
+        path = f"/controls/{control}"
+        self.request("POST", f"{path}/models", 302, {"name": "synthetic_model_marker"})
+        page = self.request("GET", path, 200)["props"]
+        ids = [control, *(page[group][0]["id"] for group in ("models", "conditions", "variants"))]
+        self.assertTrue(all(ids) and len(set(ids)) == 4)
+        self.assertTrue(page["control"]["hasEvidence"] is False)
+        self.volume_python("""
+import sqlite3, sys
+with sqlite3.connect("/data/database.sqlite") as db:
+    db.execute("INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms) "
+               "VALUES (?, ?, ?, ?, 1)", sys.argv[1:])
+""", *ids)
+        self.request("PUT", f"{path}/models/{ids[1]}/archive", 302)
+        self.request("PUT", f"{path}/archive", 302)
+        before = self.request("GET", listing, 200, token=old)
+        self.assertTrue(before == [{"id": control, "name": name, "archived": True}])
+        self.assert_experiment(path, ids)
+        self.stop_and_check_logs(original)
+
+        self.env["ANALYTICS_API_TOKEN"] = new
+        replacement = self.start()
+        self.assertNotEqual(original, replacement)
+        self.request("GET", listing, 401, token=old)
+        self.assertTrue(self.request("GET", listing, 200, token=new) == before)
+        self.assert_experiment(path, ids)
+        self.request("DELETE", f"{path}/archive", 302)
+        self.assertTrue(self.request("GET", listing, 200, token=new) == [initial])
+        self.request("POST", f"{listing}/lookup", 400, {"unexpected": "synthetic_payload_marker"}, new)
+        self.stop_and_check_logs(replacement)
+
     def test_invalid_key_retries_without_serving_until_stopped(self):
         self.use_disposable_port()
         self.env["HAA_APP_KEY"] = "invalid-synthetic-key"
@@ -193,6 +290,7 @@ class Lifecycle(Installation):
             self.check_diagnostics(response.read())
         finally:
             connection.close()
+        self.address = address
         run_browser(address)
         return container
 
@@ -209,7 +307,8 @@ class Lifecycle(Installation):
 
     def check_diagnostics(self, output):
         check_private(output, [b"synthetic_missing", b"synthetic_query", b"synthetic_agent",
-                               b"synthetic_sunset", self.env["HAA_APP_KEY"].encode()])
+                               b"synthetic_sunset", b"synthetic_control_marker", b"synthetic_model_marker",
+                               b"synthetic_description_marker", b"synthetic_payload_marker", *self.credentials])
 
 
 if __name__ == "__main__":

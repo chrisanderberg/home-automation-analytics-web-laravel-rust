@@ -4,7 +4,11 @@
 
 Blocked by: 06, 09
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: t3/docker-trial-persistence
+
+Base: feature/experiment-definitions at b3c3fddb63e58e1d021f91b2c0f746358b4bb875
 
 User stories: 23, 28, 35
 
