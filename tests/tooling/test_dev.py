@@ -55,9 +55,9 @@ class Development(unittest.TestCase):
         with patch.object(tempfile, "tempdir", str(nested)):
             return self.checkout()
 
-    def launch(self, root):
+    def launch(self, root, stderr=None):
         process = subprocess.Popen(
-            ["./dev"], cwd=root, stdout=subprocess.PIPE, text=True, start_new_session=True,
+            ["./dev"], cwd=root, stdout=subprocess.PIPE, stderr=stderr, text=True, start_new_session=True,
             env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"),
         )
         self.addCleanup(self.stop, process)
@@ -85,6 +85,8 @@ class Development(unittest.TestCase):
                 process.wait()
         finally:
             process.stdout.close()
+            if process.stderr:
+                process.stderr.close()
 
     def read_number(self, path):
         deadline = time.monotonic() + 5
@@ -164,10 +166,10 @@ with socket.create_server(("127.0.0.1", 0)) as listener:
         vp.parent.mkdir(parents=True)
         vp.write_text("#!/bin/sh\nexit 17\n")
         vp.chmod(0o755)
-        result = subprocess.run(["./dev"], cwd=root, text=True, capture_output=True, timeout=15,
-                                env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Vite stopped with status 17", result.stderr)
+        process = self.launch(root, stderr=subprocess.PIPE)
+        _, stderr = process.communicate(timeout=15)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn("Vite stopped with status 17", stderr)
 
     def test_local_app_uses_live_assets(self):
         root = self.checkout()
@@ -184,7 +186,7 @@ with socket.create_server(("127.0.0.1", 0)) as listener:
             connection.close()
 
     def test_simultaneous_checkouts_and_independent_shutdown(self):
-        first, second = self.nested_checkout("storage"), self.nested_checkout("target")
+        first, second = self.nested_checkout("storage"), self.nested_checkout("work[1]/target")
         one, two = self.launch(first), self.launch(second)
         app1, vite1 = self.ready(one)
         app2, vite2 = self.ready(two)
@@ -311,7 +313,7 @@ fi
                 self.assertIn("synthetic", self.get(asset)[0])
 
     def test_vite_watcher_ignores_only_root_private_directories(self):
-        root = self.nested_checkout("app (copy)")
+        root = self.nested_checkout("work[1]/app (copy)")
         (root / "resources/js/storage").mkdir()
         subprocess.run(["node", "--input-type=module", "-e", """
 import {createServer} from 'vite';

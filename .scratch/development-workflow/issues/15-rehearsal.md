@@ -126,3 +126,31 @@ Both `./verify full` and `./verify docker` exited successfully with
 both Chromium widths, 135 tooling tests, 5 lifecycle tests, 6 deployment
 tests and 9 recovery tests. Fresh feature reviews and independent CI
 remain pending.
+
+Assembled feature f8ef04b passed full and Docker verification, independent
+full and Docker CI, and both Standards and Spec reviews. CodeRabbit
+reported two findings and an unverified concern about live edits.
+
+Reproduced the ticket 07 timeout under a literal work[1] ancestor while
+the ordinary path refreshed. Ticket 10's private directory exclusions
+still worked, but Laravel's refresh plugin enabled glob matching on the
+checkout path. A literal view directory check now sends reload events
+through Vite's watcher. Both concurrent checkouts served changed assets.
+A separate WebSocket probe confirmed full reload after editing the view
+under ordinary and work[1] ancestors. The private file denial and watcher
+exclusion tests passed.
+
+A synthetic cross-origin image was blocked yet the welcome journey
+passed. The journey now fails with a fixed step name, without retaining
+the URL. The regression saw no connection at the second loopback origin
+and no private marker in diagnostics. All eight browser tooling tests
+passed.
+
+A forced timeout in the Vite failure test left a synthetic service alive.
+The test now registers launcher cleanup before waiting. Repeating the
+timeout confirmed that Vite, the application and the worker all exited.
+The normal failure test still checks nonzero status and the Vite error.
+
+Both `./verify full` and `./verify docker` passed with both Chromium
+widths, 136 tooling tests, 5 lifecycle tests, 6 deployment tests and
+9 recovery tests. Fresh feature reviews and independent CI remain pending.

@@ -51,10 +51,15 @@ async function run() {
             step = 'open isolated page';
             const page = await browser.newPage({ viewport, serviceWorkers: 'block' });
             page.setDefaultTimeout(5000);
-            await page.route('**/*', (route) =>
-                new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort(),
-            );
+            let blocked = false;
+            await page.route('**/*', (route) => {
+                if (new URL(route.request().url()).origin === url.origin) return route.continue();
+                blocked = true;
+                return route.abort();
+            });
             await welcome(page, url);
+            step = 'check for cross-origin requests';
+            assert(!blocked);
             await page.close();
         }
     } finally {

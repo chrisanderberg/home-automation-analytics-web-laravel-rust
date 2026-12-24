@@ -62,14 +62,32 @@ time.sleep(30)
         self.assertIn("Chromium welcome 1280x800", result.stdout)
         self.assertIn("Chromium welcome 375x812", result.stdout)
 
+    def fixture(self, fixture):
+        (fixture / "public").mkdir()
+        (fixture / "public/build").symlink_to(ROOT / "public/build")
+        views = fixture / "resources/views"
+        views.mkdir(parents=True)
+        return views / "app.html"
+
+    def test_cross_origin_image_fails_privately(self):
+        with tempfile.TemporaryDirectory() as directory, socket.create_server(("127.0.0.1", 0)) as listener:
+            fixture = Path(directory)
+            template = (ROOT / "resources/views/app.html").read_text()
+            image = f'<img src="http://127.0.0.1:{listener.getsockname()[1]}/synthetic-private">'
+            self.fixture(fixture).write_text(template.replace("</body>", image + "</body>"))
+            with patch("browser.ROOT", fixture), application() as url:
+                result = run_welcome(url)
+            listener.setblocking(False)
+            with self.assertRaises(BlockingIOError):
+                listener.accept()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("cross-origin", result.stderr)
+            self.assertNotIn("synthetic-private", result.stdout + result.stderr)
+
     def test_keyboard_failure_is_private_and_disposable(self):
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory)
-            (fixture / "public").mkdir()
-            (fixture / "public/build").symlink_to(ROOT / "public/build")
-            views = fixture / "resources/views"
-            views.mkdir(parents=True)
-            (views / "app.html").write_text("""
+            self.fixture(fixture).write_text("""
 <h1>Evening lighting</h1>
 <a href="/">Synthetic payload marker</a>
 <label><input type="radio" checked>±5 min</label>

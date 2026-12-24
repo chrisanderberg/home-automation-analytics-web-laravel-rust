@@ -22,9 +22,21 @@ export default defineConfig(({ isSsrBuild }) => ({
     plugins: lazyPlugins(() => [
         laravel({
             input: 'resources/js/app.tsx',
-            refresh: ['resources/views/**'],
+            refresh: false,
             detectTls: false,
         }),
+        // The Laravel refresh plugin treats literal checkout paths as globs.
+        {
+            name: 'refresh-views',
+            configureServer({ watcher, ws }) {
+                const refresh = (path: string) => {
+                    if (path.startsWith(`${import.meta.dirname}/resources/views/`)) {
+                        ws.send({ type: 'full-reload', path: '*' });
+                    }
+                };
+                watcher.on('add', refresh).on('change', refresh);
+            },
+        },
         inertia(),
         react(),
         tailwindcss(),
