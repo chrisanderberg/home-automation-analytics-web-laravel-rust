@@ -165,7 +165,11 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
         await manualCopy(page, hasTouch, copied.get('model Sunset')!, unavailable);
         await page.reload();
     }
-    step = 'protect a combination in the disposable experiment';
+    step = 'reject deletion when evidence arrives during confirmation';
+    const remove = page.getByRole('button', { name: 'Delete model Sunset' });
+    await remove.click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText(/permanently retire/).waitFor();
     const db = new DatabaseSync(database);
     try {
         db.exec('PRAGMA busy_timeout = 3000');
@@ -179,6 +183,23 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     } finally {
         db.close();
     }
+    const confirm = dialog.getByRole('button', { name: 'Confirm deletion' });
+    await confirm.click();
+    step = 'show the evidence alert in the open dialog';
+    await dialog.getByRole('alert').filter({ hasText: 'Evidence prevents deletion' }).waitFor();
+    const cancel = dialog.getByRole('button', { name: 'Cancel' });
+    step = 'disable confirmation and allow cancellation';
+    await cancel.click({ trial: true });
+    assert(await confirm.isDisabled());
+    await cancel.click();
+    await dialog.waitFor({ state: 'hidden' });
+    step = 'show one evidence notice per protected entry';
+    await page
+        .locator('dialog')
+        .getByText(/Evidence prevents deletion/)
+        .waitFor({ state: 'detached' });
+    assert.equal(await page.getByText(/Evidence prevents deletion/).count(), 4);
+    assert(await remove.isDisabled());
     await page.reload();
     await page.getByText('Ready', { exact: true }).waitFor();
     assert.equal(await page.getByText(/Evidence prevents deletion/).count(), 4);
@@ -208,6 +229,102 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await edited.click();
     await archiveExperiment(page, detail, hasTouch, copied);
+    await deleteDefinition(page, hasTouch);
+    await deleteControl(page, hasTouch);
+}
+
+async function deleteControl(page: Page, hasTouch: boolean) {
+    step = 'protect the existing experiment and review a disposable control';
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    assert(await button('Delete control').isDisabled());
+    await page.getByRole('link', { name: 'Controls' }).click();
+    await button('Create control').click();
+    await page.getByLabel('Name', { exact: true }).fill('Gate');
+    await button('Save control').click();
+    await button('Archive condition All').click();
+    await page.getByRole('checkbox', { name: 'Show archived conditions (1)' }).waitFor();
+    await button('Delete control').click();
+    await page.getByText('0 models, 1 condition, 1 evaluation variant', { exact: true }).waitFor();
+    await page
+        .locator('form')
+        .getByText(/permanently retire/i)
+        .waitFor();
+    const typed = page.getByLabel('Type Gate to confirm');
+    const confirm = button('Permanently delete control');
+    await typed.fill('gate');
+    assert(await confirm.isDisabled());
+    await button('Cancel').click();
+    await page.reload();
+    await button('Delete control').click();
+    assert.equal(await typed.inputValue(), '');
+    await typed.fill('Gate');
+    step = 'refresh control deletion impact after a concurrent addition';
+    const { page: other, close } = await isolatedPage(
+        page.context().browser()!,
+        new URL(page.url()),
+        page.viewportSize(),
+        hasTouch,
+    );
+    await other.goto(page.url());
+    await other.getByRole('button', { name: 'Add model' }).click();
+    await other.getByLabel('Name', { exact: true }).fill('Timer');
+    await other.getByRole('button', { name: 'Save model' }).click();
+    await other.getByText('Timer', { exact: true }).waitFor();
+    await close();
+    step = 'reconfirm changed control deletion';
+    await confirm.click();
+    await page.getByRole('alert').filter({ hasText: 'experiment changed' }).waitFor();
+    await page.getByText('1 model, 1 condition, 1 evaluation variant', { exact: true }).waitFor();
+    assert.equal(await typed.inputValue(), '');
+    assert(await confirm.isDisabled());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await typed.fill('Gate');
+    await confirm.click();
+    await button('Create control').waitFor();
+    await page.reload();
+    await page.getByRole('link', { name: /Porch lighting/ }).waitFor();
+    assert.equal(await page.getByRole('link', { name: /Gate/ }).count(), 0);
+}
+
+async function deleteDefinition(page: Page, hasTouch: boolean) {
+    step = 'cancel definition deletion';
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const remove = button('Delete condition Rainy');
+    await remove.click();
+    const dialog = page.getByRole('dialog', { name: 'Delete condition Rainy?' });
+    await dialog.waitFor();
+    assert(await button('Cancel').evaluate((element) => document.activeElement === element));
+    if (hasTouch) await button('Cancel').tap();
+    else await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert(await remove.evaluate((element) => document.activeElement === element));
+    await page.reload();
+    await remove.click();
+    step = 'require fresh confirmation after rename and archive';
+    const other = await isolatedPage(page.context().browser()!, new URL(page.url()), page.viewportSize(), hasTouch);
+    await other.page.goto(page.url());
+    await other.page.getByRole('button', { name: 'Edit condition Rainy' }).click();
+    await other.page.getByLabel('Name', { exact: true }).fill('Wet');
+    await other.page.getByRole('button', { name: 'Save condition' }).click();
+    await other.page.getByText('Wet', { exact: true }).waitFor();
+    await other.page.getByRole('button', { name: 'Archive condition Wet' }).click();
+    await other.page.getByRole('checkbox', { name: 'Show archived conditions (1)' }).waitFor();
+    await other.close();
+    step = 'show stale deletion rejection with archived conditions hidden';
+    await button('Confirm deletion').click();
+    await page.getByRole('alert').filter({ hasText: 'confirm deletion again' }).waitFor();
+    assert(!(await page.getByRole('checkbox', { name: 'Show archived conditions (1)' }).isChecked()));
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    await button('Delete condition Wet').click();
+    step = 'confirm deletion and reload';
+    await page.getByRole('dialog', { name: 'Delete condition Wet?' }).waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await button('Confirm deletion').click();
+    await button('Delete condition Wet').waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.getByText('All', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Wet', { exact: true }).count(), 0);
+    assert.equal(await page.getByRole('checkbox', { name: /Show archived conditions/ }).count(), 0);
 }
 
 async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, copied: Map<string, string>) {

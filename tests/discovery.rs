@@ -461,3 +461,6 @@ async fn discovery_keeps_evidence_flags_and_totals_private(app: Application) {
             "variants":[{"id":variant,"name":"Default","archived":false}]
         }));
 }
+
+#[path = "discovery/openapi.rs"]
+mod openapi;

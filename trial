@@ -283,7 +283,7 @@ def start(root, name, model, origin, lock, checkout, scenario):
             if scenario == "populated":
                 try:
                     populate(root)
-                except sqlite3.Error:
+                except (sqlite3.Error, OSError):
                     trial_failure(root, "populate", "check trial migrations and storage")
             stage = "serve"
             session = discovery_session(root, port, options, leases) if scenario == "populated" and not origin else None
