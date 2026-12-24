@@ -143,6 +143,20 @@ struct ProtectedDefinitions {
 }
 
 async fn protected_definitions(control_id: Uuid) -> laravel::Result<ProtectedDefinitions> {
+    #[derive(Clone, Copy, Debug, Serialize, serde::Deserialize, Enum)]
+    #[serde(rename_all = "snake_case")]
+    enum Group {
+        Model,
+        Condition,
+        Variant,
+    }
+
+    #[derive(db::FromRow)]
+    struct ProtectedDefinition {
+        kind: Group,
+        id: Uuid,
+    }
+
     let mut protected = ProtectedDefinitions::default();
     let rows = db::query!(
         "SELECT 'model' AS kind, model_id AS id FROM combination_totals
@@ -154,17 +168,15 @@ async fn protected_definitions(control_id: Uuid) -> laravel::Result<ProtectedDef
          SELECT 'variant', variant_id FROM combination_totals
          WHERE control_id = {control_id} AND has_evidence"
     )
-    .select()
+    .select_as::<ProtectedDefinition>()
     .await?;
     for row in rows {
-        let kind: String = row.try_get("kind")?;
-        let ids = match kind.as_str() {
-            "model" => &mut protected.models,
-            "condition" => &mut protected.conditions,
-            "variant" => &mut protected.variants,
-            _ => unreachable!("definition kinds are fixed in the query"),
+        let ids = match row.kind {
+            Group::Model => &mut protected.models,
+            Group::Condition => &mut protected.conditions,
+            Group::Variant => &mut protected.variants,
         };
-        ids.insert(row.try_get("id")?);
+        ids.insert(row.id);
     }
     Ok(protected)
 }

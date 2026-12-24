@@ -78,7 +78,7 @@ a synthetic SQLite record into a fresh volume. It also runs the deployment
 and recovery suites below. Generated keys, backups and Compose resources
 are disposable. Allow several minutes for the clean release build.
 
-## Control discovery (v1)
+## Experiment discovery (v1)
 
 Browser management remains open to everyone with network access even when
 discovery is disabled. Restrict access to a trusted network. Keep bearer
@@ -117,7 +117,26 @@ and restart the process after changes.
   Unicode whitespace and case rules as management. The response is the
   current holder's object, including when archived. Invalid input returns
   400 and an unknown name returns 404.
+- `POST /api/v1/definitions/lookup` takes `control_id` (a hyphenated UUID
+  from control discovery), `kind` (`model`, `condition` or `evaluation_variant`)
+  and `name`. It returns the definition's `id`, `name` and `archived`, plus
+  `control_archived` for the parent. A suspended control can still have active
+  definitions. A missing control or no match within that control and kind
+  returns 404 with `{"error":"definition_not_found"}`.
+- `POST /api/v1/experiments/lookup` takes the same body as control lookup.
+  It returns a `control` object and three arrays named `models`, `conditions`
+  and `variants`. Each object contains only `id`, `name` and its own `archived`
+  flag. Empty arrays and archived entries are included. Both control and
+  experiment lookup return 404 with `{"error":"control_not_found"}` for
+  unknown control names.
 - `/api/version` remains separate and reports the framework version.
+
+All lookups are read-only. Put names in the JSON body and keep them out of
+URLs. Supply exactly the listed fields once each as strings. Names must
+contain 1–100 characters after trimming and collapsing Unicode whitespace.
+All lookups resolve reused names to the current holder. Unlike Go's discovery
+routes, v1 returns 400 with `{"error":"invalid_lookup"}` for malformed IDs
+or unsupported kinds, as it does for other invalid lookup bodies.
 
 ## Private installation with Docker Compose
 

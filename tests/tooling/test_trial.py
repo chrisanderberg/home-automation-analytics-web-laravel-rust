@@ -10,6 +10,7 @@ import subprocess
 import unittest
 from urllib.parse import urlsplit
 
+import browser
 import test_setup
 import test_sqlite
 
@@ -134,6 +135,100 @@ exec sleep 3
                 selection.write_bytes(value)
                 with self.start("alpha") as (url, _):
                     self.assertIn(expected, self.get(url)[0])
+
+    def test_retry_scenario_after_interrupted_directory_creation(self):
+        root = self.root / "storage/app/trials/alpha"
+        root.mkdir(parents=True)
+        with self.start("alpha", "--scenario", "empty") as (url, _):
+            self.assertIn("Empty collection", self.get(url)[0])
+        self.assertIn("different scenario", self.command("start", "alpha", "--scenario", "populated").stderr)
+
+    def test_scenario_refuses_lighting_and_unmarked_data(self):
+        with self.start("lighting") as (_, guide):
+            self.assertIn("Evening lighting", guide)
+        partial = self.root / "storage/app/trials/partial"
+        partial.mkdir()
+        (partial / ".sentinel").touch()
+        for name in ("lighting", "partial"):
+            with self.subTest(name=name):
+                self.assertIn("different scenario", self.command("start", name, "--scenario", "empty").stderr)
+
+    def test_interrupted_reset_keeps_selected_scenario(self):
+        # Interrupt destructive cleanup on either side of database removal.
+        (self.root / "sitecustomize.py").write_text("""
+import os
+from pathlib import Path
+import signal
+
+def interrupt_cleanup(remove):
+    def interrupted(path, *args, **kwargs):
+        target = Path(path).absolute()
+        if target == trial / "database.sqlite" and os.environ["INTERRUPT"] == "before":
+            os.kill(os.getpid(), signal.SIGTERM)
+        remove(path, *args, **kwargs)
+        if target in (trial, trial / "database.sqlite"):
+            os.kill(os.getpid(), signal.SIGTERM)
+    return interrupted
+
+trial = Path.cwd() / "storage/app/trials/alpha"
+os.rmdir = interrupt_cleanup(os.rmdir)
+os.unlink = interrupt_cleanup(os.unlink)
+""")
+        with self.start("other", "--model", "fixed") as (other, _):
+            for scenario in ("empty", "populated"):
+                options = ("--scenario", scenario)
+                with self.start("alpha", *options) as (original, _):
+                    self.assertEqual(browser.journey(original.geturl(), "375", "", scenario), 0)
+                for timing, retry in (("after", ()), ("before", options)):
+                    result = subprocess.run(
+                        ["./trial", "reset", "alpha"], cwd=self.root, timeout=10,
+                        env=dict(self.env, PYTHONPATH=str(self.root), INTERRUPT=timing),
+                    )
+                    self.assertEqual(result.returncode, -signal.SIGTERM)
+                    with self.start("alpha", *retry) as (url, guide):
+                        self.assertIn(f"{scenario.title()} collection", guide)
+                        self.assertEqual(url, original)
+                        html = self.get(url)[0]
+                        self.assertNotIn("Test fan", html)
+                        self.assertEqual("Garden lights" in html, scenario == "populated")
+                        self.assertIn("Fixed time", self.get(other)[0])
+                        width = "1280" if retry else "375"
+                        self.assertEqual(browser.journey(url.geturl(), width, "", scenario), 0)
+                self.assertEqual(self.command("retire", "alpha").returncode, 0)
+
+    def test_empty_scenario_survives_restart_and_reset(self):
+        for options in [("--scenario", "empty"), (), ()]:
+            with self.start("alpha", *options) as (url, guide):
+                self.assertIn("Empty collection", self.get(url)[0])
+                self.assertIn("Empty collection", guide)
+            if not options:
+                self.assertEqual(self.command("reset", "alpha").returncode, 0)
+        self.assertEqual(self.command("retire", "alpha").returncode, 0)
+        with self.start("alpha") as (_, guide):
+            self.assertIn("Evening lighting", guide)
+
+    def test_populated_scenario_is_isolated(self):
+        with self.start("blank", "--scenario", "empty") as (blank, _):
+            with self.start("sample", "--scenario", "populated") as (url, _):
+                self.assertIn("Garden lights", self.get(url)[0])
+                self.assertNotIn("Garden lights", self.get(blank)[0])
+                for width in ("1280", "375"):
+                    for target, scenario in [(blank, "empty"), (url, "populated")]:
+                        self.assertEqual(browser.journey(target.geturl(), width, "", scenario), 0)
+            with self.start("sample") as (url, _):
+                self.assertEqual(browser.journey(url.geturl(), "375", "", "saved"), 0)
+            self.assertNotEqual(self.command("start", "sample", "--scenario", "empty").returncode, 0)
+            self.assertEqual(self.command("reset", "sample").returncode, 0)
+            with self.start("sample") as (url, _):
+                self.assertEqual(browser.journey(url.geturl(), "1280", "", "populated"), 0)
+            self.assertEqual(self.command("retire", "sample").returncode, 0)
+            self.assertIn("Test fan", self.get(blank)[0])
+        with self.start("blank") as (url, _):
+            self.assertIn("Test fan", self.get(url)[0])
+        self.assertEqual(self.command("reset", "blank").returncode, 0)
+        with self.start("blank") as (url, _):
+            self.assertEqual(browser.journey(url.geturl(), "1280", "", "empty"), 0)
+        self.assertEqual(self.command("retire", "blank").returncode, 0)
 
     def test_identifiable_trial(self):
         with self.start("alpha") as (url, guide):

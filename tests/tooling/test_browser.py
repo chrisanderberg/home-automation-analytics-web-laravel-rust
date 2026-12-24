@@ -22,6 +22,19 @@ def run_welcome(url, **env):
 
 
 class Browser(unittest.TestCase):
+    def test_unsupported_width(self):
+        with tempfile.NamedTemporaryFile() as database:
+            for scenario in ([], ["empty"]):
+                with self.subTest(scenario=scenario):
+                    result = subprocess.run(
+                        ["node", "tests/browser.ts", "http://127.0.0.1", "1024", database.name, *scenario],
+                        env=dict(PATH=os.environ["PATH"], PLAYWRIGHT_BROWSERS_PATH="0"),
+                        cwd=ROOT, text=True, capture_output=True, timeout=30,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("require a supported viewport width", result.stderr)
+                    self.assertNotIn("1024", result.stderr)
+
     def test_supplied_url_interruption_reaps_node(self):
         for signum in (signal.SIGTERM, signal.SIGHUP):
             with self.subTest(signum=signum), tempfile.TemporaryDirectory() as directory:
@@ -120,6 +133,21 @@ time.sleep(30)
         self.assertNotIn("Synthetic", result.stdout + result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         self.assertIn("Browser build", result.stderr)
+
+    def test_controls_require_an_existing_disposable_database_before_navigation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "synthetic-private.sqlite"
+            for args in ([], [str(missing)], [directory]):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        ["node", "tests/browser.ts", "http://127.0.0.1:1", "1280", *args],
+                        cwd=ROOT, text=True, capture_output=True, timeout=10,
+                        env=dict(PATH=os.environ["PATH"], PLAYWRIGHT_BROWSERS_PATH="0"),
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("existing disposable SQLite file", result.stderr)
+                    self.assertNotIn(directory, result.stderr)
+                    self.assertFalse(missing.exists())
 
     def test_missing_node_reports_journey_stage(self):
         result = subprocess.run(
