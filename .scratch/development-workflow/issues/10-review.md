@@ -4,10 +4,10 @@
 
 Blocked by: 01
 
-Status: claimed
+Status: resolved
 
 - [x] Compose a local skill with the upstream review skill. Run separate fresh Standards and Spec reviewers concurrently before CodeRabbit.
-- [ ] Pin the original base and context. Run fresh committed reviews with the assertive project policy and record local receipts.
+- [x] Pin the original base and context. Run fresh committed reviews with the assertive project policy and record local receipts.
 - [x] Test clean, disputed, incomplete, warning, quota, malformed, stale and tampered results. Require zero findings and never buy credits automatically.
 - [x] Exercise the real CLI on a suitable synthetic change. Install a pre-push guard safely and reject unreviewed revisions without overwriting existing hooks.
 
@@ -489,3 +489,18 @@ Full verification passed both Chromium sizes and 92 tooling tests.
 Docker passed 5 lifecycle, 5 deployment and 7 recovery tests with an
 uncached build and runtime view inspection. Repeat CI and reviews
 against original base 3e58908.
+
+Integrated fffa08a5a53f735285af0c8754ac1e25b5d5f736 into
+feature/development-workflow by fast-forward from 98f7590. Full verification
+and disposable ticket CI passed with 92 tooling tests, both Chromium sizes
+and 17 Docker tests. Independent Standards and Spec reviews each reported
+zero findings. Live CodeRabbit reported zero findings against original
+base 3e58908. Under the integration lock, the CI and review receipts
+matched the candidate and target before integration. The review receipt
+also passed in the destination before this tracker update.
+
+Verified the local review skill, concurrent independent reviews, pinned
+context and committed review policy. Synthetic tests covered disputed,
+incomplete, warning, quota, malformed, stale and tampered results, hook
+preservation and rejection of unreviewed revisions. The live CLI passed
+on the synthetic project change. No automatic credit purchase is enabled.
