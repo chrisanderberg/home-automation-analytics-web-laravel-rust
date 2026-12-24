@@ -11,42 +11,34 @@ pub fn routes(route: &mut Router) {
     route.post("/controls/{control}/models", models::store);
     route.post("/controls/{control}/conditions", conditions::store);
     route.post("/controls/{control}/variants", variants::store);
-    route
-        .put(
+
+    route.scope_bindings().group(|route| {
+        route.put(
             "/controls/{control}/models/{strategy_model}/archive",
             archives::models::update,
-        )
-        .scope_bindings();
-    route
-        .delete(
+        );
+        route.delete(
             "/controls/{control}/models/{strategy_model}/archive",
             archives::models::destroy,
-        )
-        .scope_bindings();
-    route
-        .put(
+        );
+        route.put(
             "/controls/{control}/conditions/{condition}/archive",
             archives::conditions::update,
-        )
-        .scope_bindings();
-    route
-        .delete(
+        );
+        route.delete(
             "/controls/{control}/conditions/{condition}/archive",
             archives::conditions::destroy,
-        )
-        .scope_bindings();
-    route
-        .put(
+        );
+        route.put(
             "/controls/{control}/variants/{evaluation_variant}/archive",
             archives::variants::update,
-        )
-        .scope_bindings();
-    route
-        .delete(
+        );
+        route.delete(
             "/controls/{control}/variants/{evaluation_variant}/archive",
             archives::variants::destroy,
-        )
-        .scope_bindings();
+        );
+    });
+
     route.get("/comparison", welcome::show);
 
     route.fallback(async || laravel::abort(404));
