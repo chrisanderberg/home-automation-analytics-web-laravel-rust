@@ -4,7 +4,7 @@
 
 Blocked by: 09
 
-Status: claimed
+Status: resolved
 
 Base: feature/experiment-definitions b3c3fddb63e58e1d021f91b2c0f746358b4bb875
 
@@ -54,3 +54,8 @@ User stories: 10, 11, 16, 23, 24, 25, 26, 29
 
 - Spec review was clean. Standards found that the OpenAPI test predicate lacked the prefix required by writing-laravel-rust-apps line 40. Renamed `matches_schema` to `is_valid_against_schema` at its definition and three calls without changing behavior.
 - Confirmed feature tip b6af418a2bb7fd39838c8377066528dbff6a075e was already incorporated. With TMPDIR=/var/tmp and taskset -c 0-7, `cargo test --test discovery openapi` passed all 8 focused tests. `./verify full` passed in 194 seconds and `./verify docker` passed in 267 seconds. Sequential verification spanned 461 seconds, or 463 seconds including focused tests.
+
+### Integration
+
+- Independent clean full and Docker CI passed. The trial initialization retry fix and OpenAPI predicate rename addressed the earlier findings. Final Standards, Spec and CodeRabbit reviews reported zero findings.
+- The integration guard verified CI and review evidence, fast-forwarded feature/experiment-definitions to f48636a378c10fc0e9d07f224689b191a7047a5f and verified review again on the destination. It retained the unregistered source worktree.
