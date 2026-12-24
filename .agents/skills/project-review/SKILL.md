@@ -8,7 +8,15 @@ description: Review a committed ticket, standalone change or assembled feature b
 Work locally from a clean worktree root on a dedicated branch. Run full
 verification first. Identify the original starting SHA from the tracker,
 the destination branch and the approved spec and ticket. Use one branch
-per scope. Keep the original base even after merging an advancing target.
+per active scope. Start and run reviews from a source branch other than
+main. Keep the original base even after merging an advancing target.
+
+Reuse a branch name for new work only after its latest reviewed commit
+has reached the original target. On a change of scope or base, start
+checks that target's ancestry and the latest session's saved start,
+receipt and CLI log. A clean review alone leaves the pin active. A newer
+unfinished review blocks reuse even if an older one was integrated.
+Keep the shared evidence for subsequent checks and publication.
 
 1. Run `./review start` with the scope below. Save the printed base,
    candidate SHA and instruction list. Inspect the entire committed range

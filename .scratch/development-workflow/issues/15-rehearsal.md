@@ -154,3 +154,21 @@ The normal failure test still checks nonzero status and the Vite error.
 Both `./verify full` and `./verify docker` passed with both Chromium
 widths, 136 tooling tests, 5 lifecycle tests, 6 deployment tests and
 9 recovery tests. Fresh feature reviews and independent CI remain pending.
+
+Assembled feature 32219e4 passed full and Docker verification, independent
+full and Docker CI, and both Standards and Spec reviews. CodeRabbit found
+that a branch retained its previous review pin indefinitely.
+
+In a disposable repository, a new scope failed to start even after the
+previous reviewed commit reached main. The regression now passes. A
+changed pin requires matching start, receipt and log evidence for the
+latest branch session and proof that the original target contains that
+commit. CLI success alone, altered evidence and a newer unfinished review
+each blocked reuse. The integrated receipt still passed review check and
+the local pre-push guard. A separate test reproduced main acting as a
+ticket source. Start and run now require a dedicated source branch other
+than main. The project-review skill documents when reuse is possible.
+
+Both `./verify full` and `./verify docker` passed with both Chromium
+widths, 138 tooling tests, 5 lifecycle tests, 6 deployment tests and
+9 recovery tests. Fresh feature reviews and independent CI remain pending.

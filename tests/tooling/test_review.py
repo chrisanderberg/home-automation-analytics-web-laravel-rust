@@ -103,6 +103,34 @@ class ReviewTest(ReviewFixture):
         (self.repo / "untracked").touch()
         self.call("./review", "start", *self.scope, ok=False)
 
+    def test_main_cannot_be_a_ticket_source(self):
+        self.git("branch", "feature/example", self.base)
+        self.git("switch", "main")
+        self.git("merge", "--ff-only", "candidate")
+        self.call("./review", "start", *self.scope, "--target", "feature/example",
+                  "--scope", "ticket", "--ticket", self.ticket, ok=False)
+
+    def test_branch_reuse_requires_integration_of_latest_verified_candidate(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.approve()
+        next_scope = [*self.scope, "--scope", "standalone", "--ticket", self.ticket]
+        self.commit("next change")
+        self.call("./review", "start", *next_scope, ok=False)
+        self.git("branch", "-f", "main", self.head)
+        next_scope.extend(["--base", self.head])
+        receipt = next((self.repo / ".git/haa-reviews").glob("*.json"))
+        original = receipt.read_bytes()
+        receipt.write_text("{}")
+        self.call("./review", "start", *next_scope, ok=False)
+        receipt.write_bytes(original)
+        self.call("./review", "start", *next_scope)
+        self.call("./review", "start", *self.scope, ok=False)
+        self.git("switch", "main")
+        self.call("./review", "check", *self.scope)
+        push = f"{self.head} {self.head} refs/heads/main {self.base}\n"
+        self.call("./review", "pre-push", stdin=push)
+
     def test_review_requires_current_passes_and_preserves_evidence_after_fast_forward(self):
         self.simulate()
         self.call("./review", "start", *self.scope)

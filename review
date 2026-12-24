@@ -95,8 +95,9 @@ def snapshot(pin, target_tip=None):
                 instructions={name: digest(Path(name).read_bytes()) for name in sources})
 
 
-def receipt_path(state, pin):
-    return state / (revision("HEAD") + "-" + digest(json.dumps(pin, sort_keys=True).encode()) + ".json")
+def receipt_path(state, pin, commit=None):
+    key = digest(json.dumps(pin, sort_keys=True).encode())
+    return state / f"{commit or revision('HEAD')}-{key}.json"
 
 
 def unique_keys(pairs):
@@ -162,15 +163,37 @@ def evidence(candidate, output):
                 findings=0, output_sha256=digest(output))
 
 
+def verify_evidence(path, candidate, recorded):
+    output = path.with_suffix(".log").read_bytes()
+    require(same_json(candidate, recorded)
+            and same_json(load(path), evidence(candidate, output)),
+            "Stale or modified evidence")
+
+
 def check(path, pin):
-    receipt = load(path)
     recorded = load(path.with_suffix(".start"))
     candidate = snapshot(pin, recorded["target_tip"])
     candidate.update(branch=recorded["branch"], directory=recorded["directory"])
-    output = path.with_suffix(".log").read_bytes()
-    require(same_json(candidate, recorded) and same_json(receipt, evidence(candidate, output)),
-            "Stale or modified evidence")
+    verify_evidence(path, candidate, recorded)
     print("Review passed", candidate["commit"])
+
+
+def check_session(session, pin):
+    if not session.exists():
+        return
+    previous = load(session)
+    original = previous["pin"]
+    if original == pin:
+        return
+    commit = revision(previous["commit"])
+    require(commit == previous["commit"] and previous["branch"] == git("branch", "--show-current"),
+            "Invalid prior session")
+    try:
+        path = receipt_path(session.parent, original, commit)
+        verify_evidence(path, previous, load(path.with_suffix(".start")))
+        git("merge-base", "--is-ancestor", commit, revision("refs/heads/" + original["target"]))
+    except REVIEW_ERRORS as error:
+        raise ValueError("Pinned scope changed before verified integration") from error
 
 
 @contextmanager
@@ -274,6 +297,8 @@ def main():
     if args.command == "install":
         install()
         return
+    if args.command in ("start", "run"):
+        require(branch != "refs/heads/main", "Review from a dedicated source branch")
     if args.command == "run":
         run(state, session, args)
         return
@@ -282,7 +307,7 @@ def main():
             guard(state, branch)
         elif args.command == "start":
             pin = policy(args)
-            require(not session.exists() or load(session)["pin"] == pin, "Pinned scope changed")
+            check_session(session, pin)
             candidate = snapshot(pin)
             path = receipt_path(state, pin)
             path.with_suffix(".attempt").unlink(missing_ok=True)
