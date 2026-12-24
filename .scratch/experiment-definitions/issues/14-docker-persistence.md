@@ -24,3 +24,10 @@ User stories: 23, 28, 35
 - The diagnostic regression initially accepted private markers. It passed after extending the checks for both tokens, metadata and malformed input. The test checks container output, health diagnostics and HTTP errors without printing responses or credentials.
 - Parallel setup passed. Merging feature/experiment-definitions reported already up to date at the claimed base. Concurrent verification on 6a13a1bf5cbe61d989530f49182db8ebc43b1bc6 passed. `./verify full` took 533678 ms including 27 Rust tests, frontend and Chromium checks and 155 tooling tests. `./verify docker` took 616658 ms including 7 lifecycle, 7 deployment and 13 recovery tests with startup and migration failure checks and disposable cleanup.
 - Claimed pending coordinator CI, independent reviews and integration. No production changes or deployment.
+
+## Traceback privacy correction
+
+- Standards and Spec both found that unittest could print private fixture literals from failing source lines. The focused regression captured complete formatted failures in memory. Before the fix, 12 cases exposed markers across diagnostic checks, control assertions and the three POST requests.
+- Moved fixture values away from failing lines and passed request data through variables. The focused regression passed all 13 cases, including a model identity mismatch. It checks for both tokens, the application key, metadata and payload markers while requiring a useful disclosure message, identity or description failure, or HTTP status mismatch. It replaces two narrower tests.
+- The feature tip was already included at b3c3fddb63e58e1d021f91b2c0f746358b4bb875. Concurrent verification on 0a5b360e06c418d5e0724a6da8ff912b7662ae77 passed in 457770 ms overall. `./verify full` took 260885 ms with 27 Rust tests, frontend and browser checks and 155 tooling tests. `./verify docker` took 457768 ms with 6 lifecycle, 7 deployment and 13 recovery tests.
+- Test-only correction pending independent rechecks and coordinator integration.
