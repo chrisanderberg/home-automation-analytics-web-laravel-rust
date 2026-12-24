@@ -38,7 +38,7 @@ async function welcome(page: Page, url: URL) {
     await checkRanks(/Sunset.*84%/, /Fixed time.*62%/);
 }
 
-async function controls(page: Page, url: URL) {
+async function controls(page: Page, url: URL, hasTouch: boolean) {
     step = 'empty controls and separate comparison';
     await page.goto(url.href);
     const first = page.getByRole('button', { name: 'Create your first control' });
@@ -102,7 +102,7 @@ async function controls(page: Page, url: URL) {
     for (const label of ['control Porch lighting', 'model Sunset', 'condition Rainy', 'evaluation variant Strict']) {
         step = `copy ID for ${label}`;
         const button = page.getByRole('button', { name: `Copy ID for ${label}`, exact: true });
-        if (page.viewportSize()?.width === 375) await button.tap();
+        if (hasTouch) await button.tap();
         else await button.press('Enter');
         await page
             .getByRole('status')
@@ -139,12 +139,12 @@ async function controls(page: Page, url: URL) {
             });
         }, unavailable);
         const button = page.getByRole('button', { name: 'Copy ID for model Sunset' });
-        if (page.viewportSize()?.width === 375) await button.tap();
+        if (hasTouch) await button.tap();
         else await button.press('Space');
         await page.getByRole('status').filter({ hasText: 'Copy failed' }).waitFor();
         const field = page.getByRole('textbox', { name: 'ID for model Sunset' });
         assert.equal(await field.inputValue(), copied.get('model Sunset'));
-        if (page.viewportSize()?.width === 375) await field.tap();
+        if (hasTouch) await field.tap();
         else await field.focus();
         assert.equal(
             await field.evaluate((input: HTMLInputElement) =>
@@ -174,14 +174,14 @@ async function run() {
     try {
         step = 'parse target URL';
         const url = new URL(process.argv[2]);
-        for (const viewport of [
-            { width: 1280, height: 800 },
-            { width: 375, height: 812 },
+        for (const { viewport, hasTouch } of [
+            { viewport: { width: 1280, height: 800 }, hasTouch: false },
+            { viewport: { width: 375, height: 812 }, hasTouch: true },
         ]) {
             if (process.argv[3] && viewport.width !== Number(process.argv[3])) continue;
             console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
-            const page = await browser.newPage({ viewport, hasTouch: viewport.width === 375, serviceWorkers: 'block' });
+            const page = await browser.newPage({ viewport, hasTouch, serviceWorkers: 'block' });
             page.setDefaultTimeout(5000);
             let blocked = false;
             await page.route('**/*', (route) => {
@@ -190,7 +190,7 @@ async function run() {
                 return route.abort();
             });
             await welcome(page, url);
-            if (process.argv[3]) await controls(page, url);
+            if (process.argv[3]) await controls(page, url, hasTouch);
             step = 'check for cross-origin requests';
             assert(!blocked);
             await page.close();
