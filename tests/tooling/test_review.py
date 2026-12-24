@@ -64,12 +64,14 @@ class ReviewFixture(unittest.TestCase):
         self.git("commit", "-qm", value)
         return self.git("rev-parse", "HEAD")
 
-    def usage(self, remaining=2, repository="synthetic/example", **overrides):
+    def usage(self, remaining=2, repository="synthetic/example", *,
+              included=None, **overrides):
         event = dict(type="status", phase="usage", status="complete",
                      includedReviews=dict(state="available", remaining=remaining, limit=3,
                                           repository=repository, rollingWindowMs=60000,
                                           fullCapacityInMs=40000),
                      organization="private-synthetic")
+        event["includedReviews"].update(included or {})
         event.update(overrides)
         (self.home / "usage").write_text(json.dumps(event))
 
@@ -118,9 +120,7 @@ class ReviewTest(ReviewFixture):
 
     def test_schedule_recommends_a_recheck_without_disclosing_usage(self):
         self.simulate()
-        self.usage(includedReviews=dict(state="available", remaining=0, limit=3,
-                                        nextAvailableInMs=3001, repository="synthetic/example",
-                                        rollingWindowMs=60000, fullCapacityInMs=40000))
+        self.usage(0, included=dict(nextAvailableInMs=3001))
         result = subprocess.run(["./review", "schedule", "--queue", "ready:candidate"],
                                 cwd=self.repo, env=self.env, text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
@@ -153,16 +153,33 @@ class ReviewTest(ReviewFixture):
         self.call("./review", "check", *self.scope, ok=False)
         self.assertFalse((self.home / "args").exists())
 
+    def test_complete_partially_used_capacity_allows_submission(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        for timing in [{}, dict(nextAvailableInMs=0)]:
+            with self.subTest(included=timing):
+                self.usage(2, included=timing)
+                self.approve()
+                self.call("./review", "check", *self.scope)
+
     def test_uncertain_usage_revokes_approval_without_submission(self):
         self.simulate()
         self.call("./review", "start", *self.scope)
         self.approve()
-        (self.home / "args").unlink()
-        for change in [dict(remaining=True), dict(remaining=4), dict(remaining=1.2),
-                       dict(status="unknown"), dict(warning="partial"),
-                       dict(includedReviews=dict(state="unknown", remaining=1, limit=2))]:
-            self.usage(**change)
-            self.approve(ok=False)
+        event_changes = [dict(status="unknown"), dict(status="partial"), dict(warning="partial")]
+        capacity_changes = [
+            dict(remaining=True), dict(remaining=4), dict(remaining=1.2),
+            dict(state="unknown"), dict(nextAvailableInMs=1),
+            dict(nextAvailableInMs=-1), dict(nextAvailableInMs=False),
+            dict(rollingWindowMs=0), dict(rollingWindowMs=True),
+            dict(fullCapacityInMs=-1), dict(fullCapacityInMs=False),
+        ]
+        for change in event_changes + [dict(included=c) for c in capacity_changes]:
+            (self.home / "args").unlink(missing_ok=True)
+            with self.subTest(change=change):
+                self.usage(**change)
+                self.approve(ok=False)
+                self.assertFalse((self.home / "args").exists())
         self.usage()
         for env in ["SYNTHETIC_WARNING", "SYNTHETIC_USAGE_STATUS"]:
             self.env[env] = "yes" if env == "SYNTHETIC_WARNING" else "1"

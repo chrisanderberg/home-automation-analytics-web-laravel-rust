@@ -28,3 +28,13 @@ Status: claimed
   Clarified automatic Low-to-Medium handoff for reviewers and implementers.
   `./verify full` passed including desktop and mobile Chromium and 151 tooling
   tests. Independent reviews, CodeRabbit, isolated CI and integration pending.
+- Isolated CI passed on `34c974b`. CodeRabbit found an ambiguous scheduler
+  test and questioned whether the CLI reports a positive wait with usable
+  capacity. Each synthetic rejection now changes a single field. Complete
+  partially used responses pass with absent or zero delay, including the
+  observed CLI shape. CLI help and published release notes did not establish
+  positive delay as usable. Ambiguous, partial and warning responses still
+  leave review pending. No changes to submission or billing behavior.
+  Disposable mutations removing the state guard or rejecting zero delay
+  failed the new tests. Focused tests and full verification passed with
+  the original scheduler. Fresh reviews and isolated CI pending.
