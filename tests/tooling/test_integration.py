@@ -1,7 +1,9 @@
+import fcntl
 import shutil
 import subprocess
 import time
 
+import test_trial
 from test_review import ReviewFixture, ROOT
 
 
@@ -35,10 +37,101 @@ fi
     def command(self):
         return ["./integrate", "--destination", self.destination, "--candidate", self.head, *self.scope]
 
+    def agent(self):
+        self.operator = self.repo
+        self.git("worktree", "add", "-b", "agent", self.home / "agent", self.head)
+        self.repo = self.home / "agent"
+        self.call("./integrate", "--register-agent")
+        self.reviewed()
+        self.call("./ci", "run", *self.ci)
+
+    def test_retire_only_registered_source_after_checks_preserving_receipts_and_other_trial(self):
+        self.call("./integrate", "--register-agent", ok=False)
+        self.agent()
+        evidence = self.operator / ".git/haa-ci"
+        receipt = next(evidence.glob("*.json"))
+        before = receipt.read_bytes()
+        build = self.repo / "target"
+        build.mkdir()
+        (build / "artifact").touch()
+        (self.operator / ".git/info/exclude").write_text("/target/\n")
+        trial = test_trial.Trial()
+        self.addCleanup(trial.doCleanups)
+        trial.setUp()
+        with trial.start("evening") as (url, _):
+            self.call(*self.command(), "--candidate", self.base, ok=False)
+            self.assertTrue(build.exists())
+            self.assertIn("Retired", self.call(*self.command()))
+            self.assertFalse(self.repo.exists())
+            self.assertEqual(receipt.read_bytes(), before)
+            self.assertIn("Sunset", trial.get(url)[0])
+            self.repo = self.destination
+            self.call("./review", "check", *self.scope)
+            self.assertEqual(self.git("-C", self.operator, "rev-parse", "HEAD"), self.head)
+            self.assertEqual(self.git("rev-parse", "agent"), self.head)
+
+    def test_retirement_protects_unexpected_ignored_work(self):
+        self.agent()
+        (self.operator / ".git/info/exclude").write_text("*.log\n")
+        notes = self.repo / "notes.log"
+        notes.touch()
+        self.assertIn("ignored", self.call(*self.command()))
+        self.assertTrue(notes.exists())
+
+    def test_retirement_protects_running_dev(self):
+        self.agent()
+        (self.operator / ".git/info/exclude").write_text("dev.lock\n")
+        app = self.repo / "storage/app"
+        app.mkdir(parents=True)
+        with (app / "dev.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertIn("active", self.call(*self.command()))
+            self.assertTrue(app.exists())
+
+    def test_retirement_protects_retained_trial(self):
+        self.agent()
+        (self.operator / ".git/info/exclude").write_text("trials/\n")
+        trial = self.repo / "storage/app/trials/sunset"
+        trial.mkdir(parents=True)
+        self.assertIn("trial", self.call(*self.command()))
+        self.assertTrue(trial.exists())
+
+    def test_retirement_protects_unique_detached_history(self):
+        self.agent()
+        self.git("switch", "--detach")
+        unique = self.commit("unfinished")
+        self.git("switch", "agent")
+        self.assertIn("unique", self.call(*self.command()))
+        self.assertIn(unique, self.git("reflog", "--format=%H", "HEAD"))
+
+    def test_retirement_requires_retained_ci_evidence(self):
+        self.agent()
+        hook = self.operator / ".git/hooks/post-merge"
+        hook.write_text('#!/bin/sh\nrm "$(git rev-parse --git-common-dir)"/haa-ci/*.json\n')
+        hook.chmod(0o755)
+        self.assertIn("Skipped retirement", self.call(*self.command()))
+        self.assertTrue(self.repo.exists())
+
+    def test_retirement_preserves_nested_operator_checkout_even_inside_build_output(self):
+        self.agent()
+        (self.operator / ".git/info/exclude").write_text("/target/\n")
+        other = self.repo / "target/operator"
+        self.git("worktree", "add", other, "main")
+        self.assertIn("nested", self.call(*self.command()))
+        self.assertEqual(self.git("-C", other, "rev-parse", "HEAD"), self.base)
+
+    def test_retirement_keeps_new_local_configuration(self):
+        self.agent()
+        (self.operator / ".git/info/exclude").write_text("/.env\n")
+        config = self.repo / ".env"
+        config.touch()
+        self.assertIn("changed since registration", self.call(*self.command()))
+        self.assertTrue(config.exists())
+
     def test_target_name_as_base_stays_pinned_across_fast_forward(self):
         self.reviewed()
         self.call("./ci", "run", *self.ci)
-        self.call(*self.command(), "--base", "feature/example")
+        self.assertIn("unregistered", self.call(*self.command(), "--base", "feature/example"))
         self.assertEqual(self.git("rev-parse", "feature/example"), self.head)
 
     def test_ticket_needs_both_checks_and_updates_the_destination_checkout(self):

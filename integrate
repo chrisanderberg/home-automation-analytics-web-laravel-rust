@@ -1,7 +1,9 @@
 #!/usr/bin/env -S python3 -I
 """Fast-forward a linked destination checkout to a verified candidate."""
 import argparse
+from contextlib import ExitStack
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,8 +25,94 @@ def require_clean(root, commit):
         sys.exit(f"Changed or dirty checkout at {root}")
 
 
+def ownership(common):
+    root = Path.cwd()
+    admin = Path(git("rev-parse", "--absolute-git-dir")).resolve()
+    if admin.parent != common / "worktrees" or not (root / ".git").is_file():
+        return None, None
+    branch = git("branch", "--show-current")
+    if not branch or branch == "main":
+        return None, None
+    identity = [str(root), branch, root.stat().st_ino]
+    for name in (".env", ".cargo/setup.toml", "storage/app/database.sqlite"):
+        path = root / name
+        if path.exists():
+            info = path.lstat()
+            identity.append([name, info.st_ino, info.st_ctime_ns])
+    return admin / "haa-agent", json.dumps(identity)
+
+
+def retire(common, destination, candidate, receipt, locks):
+    root = Path.cwd()
+    marker, identity = ownership(common)
+    if not marker or not marker.is_file():
+        return "unregistered checkout"
+    if marker.read_text() != identity:
+        return "checkout or local setup changed since registration"
+    if receipt["target"] == "main":
+        return "retain source through authorized main push"
+    worktrees = git("worktree", "list", "--porcelain", "-z").split("\0")
+    if common.is_relative_to(root) or any(
+        root in Path(field.removeprefix("worktree ")).resolve().parents
+        for field in worktrees if field.startswith("worktree ")
+    ):
+        return "nested checkout or repository"
+    if any((marker.parent / name).exists() for name in (
+        "MERGE_HEAD", "REVERT_HEAD", "CHERRY_PICK_HEAD", "BISECT_START", "rebase-apply",
+        "rebase-merge", "sequencer", "index.lock", "locked"
+    )):
+        return "Git operation or worktree lock"
+
+    storage = root / "storage/app"
+    trials = storage / "trials"
+    if trials.exists() and any(trials.iterdir()):
+        return "retained trial"
+    for path in [storage / "dev.lock", *storage.glob("trial-*.lock")]:
+        if path.exists():
+            if not path.is_file() or path.is_symlink():
+                return "unexpected process lock"
+            stream = locks.enter_context(path.open("rb"))
+            try:
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return "active development server or trial"
+    ignored = git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
+    artifacts = {"", "target/", "node_modules/", "public/build/", ".cargo/setup.toml", ".env",
+                 "storage/app/database.sqlite", "storage/app/dev.ports", "storage/app/dev.lock"}
+    if set(ignored.split("\0")) - artifacts:
+        return "unexpected ignored files"
+    if any(entry and not entry.startswith("H ") for entry in git("ls-files", "-v", "-z").split("\0")):
+        return "hidden index changes possible"
+    history = git("reflog", "--format=%H", "HEAD")
+    if subprocess.check_output(["git", "rev-list", "-1", "--stdin", "--not", "--branches", "--tags",
+                                "--remotes"], input=history, text=True):
+        return "unique commits in checkout history"
+    key = hashlib.sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest()
+    if (common / "haa-ci" / (key + ".json")).read_text() != json.dumps(receipt, indent=2) + "\n":
+        return "CI evidence changed"
+    require_clean(destination, candidate)
+    require_clean(root, candidate)
+    subprocess.run(["git", "worktree", "remove", str(root)], cwd=destination, check=True)
+    print(f"Retired {root}")
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    os.chdir(Path(__file__).resolve().parent)
+    if any(key in os.environ for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")):
+        sys.exit("Run outside Git hooks with the normal checkout and index")
+    os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"
+    common = common_directory(Path.cwd())
+    if sys.argv[1:] == ["--register-agent"]:
+        marker, identity = ownership(common)
+        if not marker:
+            sys.exit("Expected a linked agent branch")
+        with marker.open("x") as stream:
+            stream.write(identity)
+        return
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Run ./integrate --register-agent separately to opt a disposable linked checkout into retirement.",
+    )
     parser.add_argument("--candidate", required=True)
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--base", required=True)
@@ -36,11 +124,6 @@ def main():
     args = parser.parse_args()
     if args.target == "main" and args.authorize_main != args.candidate:
         sys.exit("Explicit operator authorization for this exact main candidate required")
-    os.chdir(Path(__file__).resolve().parent)
-    if any(key in os.environ for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")):
-        sys.exit("Run outside Git hooks with the normal checkout and index")
-    os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"
-    common = common_directory(Path.cwd())
     destination = args.destination.resolve()
     ci = ["--scope", args.scope, "--target", args.target]
 
@@ -71,6 +154,13 @@ def main():
                        cwd=destination, check=True)
         require_clean(destination, args.candidate)
         subprocess.run(review, cwd=destination, check=True)
+        try:
+            with ExitStack() as locks:
+                reason = retire(common, destination, args.candidate, receipt, locks)
+        except (OSError, ValueError, subprocess.CalledProcessError, SystemExit) as error:
+            reason = str(error)
+        if reason:
+            print(f"Skipped retirement: {reason}")
 
 
 if __name__ == "__main__":

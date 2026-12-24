@@ -264,6 +264,21 @@ Review and integration separately require a clean working tree.
 
 ## Integrate locally
 
+For disposable linked agent checkouts only, the coordinator runs
+`./integrate --register-agent` in the source after setup. Registration
+attests the checkout and its generated artifacts are disposable, including
+`target/`, `node_modules/`, `public/build/`, local setup files and synthetic
+development storage. Keep personal files outside these directories.
+Never register an operator checkout. Registration follows neither a change
+of branch nor a move to another path.
+
+After a verified ticket fast-forward, `./integrate` automatically removes
+an eligible registered source with Git. It keeps the branch and shared
+receipts. It reports skipped cleanup for uncertain ownership, changed local
+setup, unexpected ignored files, unfinished work, active servers or retained
+trials. Stop owned servers through their launcher before integrating.
+Cleanup sends no signals. Keep main candidates through the authorized push.
+
 From the clean candidate worktree, use the same scope and original base
 as `./review start`. Set `SHA` to the full reviewed commit and `DEST` to
 the root of the linked worktree with the target branch checked out.
