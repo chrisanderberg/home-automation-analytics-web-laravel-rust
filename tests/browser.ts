@@ -90,6 +90,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     await first.click();
     step = 'recover invalid draft';
     const name = page.getByLabel('Name', { exact: true });
+    assert.equal(await name.getAttribute('aria-required'), 'true');
     const description = page.getByLabel('Description (optional)');
     const save = page.getByRole('button', { name: 'Save control' });
     await description.fill('Synthetic schedule');
@@ -257,6 +258,7 @@ async function retiredDrafts(page: Page, hasTouch: boolean) {
         await button(page, kind === 'control' ? 'Edit control Gate' : 'Edit condition All').click();
         const name = page.getByLabel('Name', { exact: true });
         const description = page.getByLabel('Description (optional)');
+        assert.equal(await name.getAttribute('aria-required'), 'true');
         await name.fill('Unsaved name');
         await description.fill('Unsaved description');
         if (scenario === 'definition' || scenario === 'refresh') {
@@ -284,6 +286,7 @@ async function retiredDrafts(page: Page, hasTouch: boolean) {
             .filter({ hasText: /identifier.*retired/i })
             .waitFor();
         assert.equal(await name.inputValue(), 'Unsaved name');
+        assert.equal(await name.getAttribute('aria-required'), null);
         assert.equal(await description.inputValue(), 'Unsaved description');
         assert.equal(await button(page, `Save ${kind}`).count(), 0);
         await button(page, 'Dismiss draft').click();
@@ -314,6 +317,7 @@ async function deleteControl(page: Page, hasTouch: boolean) {
         .getByText(/permanently retire/i)
         .waitFor();
     const typed = page.getByLabel('Type Gate to confirm');
+    assert.equal(await typed.getAttribute('aria-required'), 'true');
     const confirm = button('Permanently delete control');
     await typed.fill('gate');
     assert(await confirm.isDisabled());
@@ -500,7 +504,9 @@ async function invalidArchivedDraft(page: Page, other: Page, kind: string, label
         await archive.waitFor({ state: 'hidden' });
     }
     await button(page, `Save ${kind}`).click();
-    await page.getByRole('alert').waitFor();
+    await button(page, 'I reviewed the latest values').waitFor();
+    assert(await button(page, `Save ${kind}`).isDisabled());
+    assert.equal(await name.getAttribute('aria-invalid'), 'true');
     const show = page.getByRole('checkbox', { name: `Show archived ${kind}s (2)` });
     assert(!(await show.isChecked()));
     const unrelated = button(page, `Reactivate ${kind} ${sibling}`);

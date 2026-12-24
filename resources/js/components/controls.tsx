@@ -84,6 +84,7 @@ export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
                 Name
                 <input
                     name="name"
+                    aria-required={deleted ? undefined : true}
                     className="mt-2 block w-full rounded-lg border p-3 font-normal"
                     readOnly={deleted}
                     value={form.data.name}

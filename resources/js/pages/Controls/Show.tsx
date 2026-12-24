@@ -278,6 +278,7 @@ function ConfirmDeletion({
                 Type {control.name} to confirm
                 <input
                     autoComplete="off"
+                    aria-required="true"
                     autoCapitalize="off"
                     className="mt-2 block w-full rounded-lg border p-3"
                     value={form.data.name}

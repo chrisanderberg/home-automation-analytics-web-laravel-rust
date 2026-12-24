@@ -510,6 +510,60 @@ async fn direct_edits_require_a_revision_and_valid_metadata(app: Application) {
 }
 
 #[laravel::test]
+async fn archive_transitions_invalidate_edits_and_definition_confirmations_once(app: Application) {
+    let path = create_control(&app, "Gate").await;
+    app.post(format!("{path}/models"))
+        .json(json!({"name":"Timer"}))
+        .await
+        .assert_redirect();
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    for (key, group) in [
+        ("control", None),
+        ("models.0", Some("models")),
+        ("conditions.0", Some("conditions")),
+        ("variants.0", Some("variants")),
+    ] {
+        let id = page.prop(&format!("{key}.id")).unwrap().as_str().unwrap();
+        let url = group.map_or_else(|| path.clone(), |group| format!("{path}/{group}/{id}"));
+        let archive = format!("{url}/archive");
+        for revision in [1, 2] {
+            let (first, repeat) = if revision == 1 {
+                tokio::join!(app.put(&archive), app.put(&archive))
+            } else {
+                tokio::join!(app.delete(&archive), app.delete(&archive))
+            };
+            first.assert_redirect_to(&path);
+            repeat.assert_redirect_to(&path);
+            app.put(&url)
+                .json(json!({"name":"Stale", "revision":revision}))
+                .await
+                .assert_unprocessable()
+                .assert_invalid(&["revision"]);
+            if group.is_some() {
+                app.delete(&url)
+                    .json(json!({"confirmed":true,"id":id,"revision":revision}))
+                    .await
+                    .assert_unprocessable()
+                    .assert_invalid(&["revision"]);
+            }
+            app.get(&path)
+                .await
+                .assert_inertia()
+                .equals(&format!("{key}.revision"), revision + 1)
+                .equals(
+                    "status",
+                    match (revision, group) {
+                        (1, None) => "Archived",
+                        (1, Some(_)) => "Incomplete",
+                        _ => "Ready",
+                    },
+                );
+        }
+    }
+}
+
+#[laravel::test]
 async fn archived_metadata_edits_reject_stale_drafts_without_reactivating_entries(app: Application) {
     let path = create_control(&app, "Gate").await;
     let detail = app.get(&path).await;
@@ -520,11 +574,11 @@ async fn archived_metadata_edits_reject_stale_drafts_without_reactivating_entrie
     app.put(format!("{condition}/archive")).await.assert_redirect();
     for url in [&path, &condition] {
         app.put(url)
-            .json(json!({"name":"Revised", "revision":1}))
+            .json(json!({"name":"Revised", "revision":2}))
             .await
             .assert_redirect_to(&path);
         app.put(url)
-            .json(json!({"name":"Stale", "revision":1}))
+            .json(json!({"name":"Stale", "revision":2}))
             .await
             .assert_unprocessable()
             .assert_invalid(&["revision"]);
@@ -593,7 +647,7 @@ async fn evidence_protects_only_the_combination_and_its_control(app: Application
             ] {
                 app.put(format!("{target}/archive")).await.assert_redirect();
                 app.put(&target)
-                    .json(json!({"name":"Corrected","revision":1}))
+                    .json(json!({"name":"Corrected","revision":2}))
                     .await
                     .assert_redirect();
             }
@@ -625,7 +679,7 @@ async fn evidence_protects_only_the_combination_and_its_control(app: Application
         }
     }
     app.put(format!("{path}/models/{model}"))
-        .json(json!({"name":"New strategy","revision":2}))
+        .json(json!({"name":"New strategy","revision":3}))
         .await
         .assert_redirect_to(&path);
     app.get(&path)
@@ -666,10 +720,14 @@ async fn shared_definitions_keep_evidence_protection_when_one_combination_is_cle
         .equals("models.1.hasEvidence", true);
 
     app.put(format!("{path}/models/{dusk}/archive")).await.assert_redirect();
-    for (group, id) in [("models", dusk), ("conditions", condition), ("variants", variant)] {
+    for (group, id, revision) in [
+        ("models", dusk, 2),
+        ("conditions", condition, 1),
+        ("variants", variant, 1),
+    ] {
         app.delete(format!("{path}/{group}/{id}"))
             .with_cookies_from(&detail)
-            .json(json!({"confirmed":true,"id":id,"revision":1}))
+            .json(json!({"confirmed":true,"id":id,"revision":revision}))
             .await
             .assert_unprocessable()
             .assert_invalid(&["confirmed"]);
@@ -694,7 +752,7 @@ async fn shared_definitions_keep_evidence_protection_when_one_combination_is_cle
         .equals("conditions.0.hasEvidence", true)
         .equals("variants.0.hasEvidence", true);
     app.delete(format!("{path}/models/{dusk}"))
-        .json(json!({"confirmed":true,"id":dusk,"revision":1}))
+        .json(json!({"confirmed":true,"id":dusk,"revision":2}))
         .await
         .assert_redirect_to(&path);
     app.get(&path)
@@ -719,11 +777,14 @@ async fn deleting_definitions_retires_ids_and_leaves_defaults_missing(app: Appli
     for group in ["models", "conditions", "variants"] {
         let entry = page.prop(&format!("{group}.0")).unwrap();
         let url = format!("{path}/{group}/{}", entry["id"].as_str().unwrap());
-        if group == "conditions" {
+        let revision = if group == "conditions" {
             app.put(format!("{url}/archive")).await.assert_redirect();
-        }
+            2
+        } else {
+            1
+        };
         app.delete(&url)
-            .json(json!({"confirmed":true,"id":entry["id"],"revision":entry["revision"]}))
+            .json(json!({"confirmed":true,"id":entry["id"],"revision":revision}))
             .await
             .assert_redirect_to(&path);
     }

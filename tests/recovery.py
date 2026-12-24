@@ -245,7 +245,7 @@ class Recovery(Installation):
         port = int(self.command("docker", "port", container, "8000/tcp").split(b":")[-1])
         path = f"/controls/{control}"
         for target in (path, f"{path}/models/{model}", f"{path}/conditions/{condition}", f"{path}/variants/{variant}"):
-            for suffix, body in (("/archive", {}), ("", {"name": "Corrected", "revision": 1})):
+            for suffix, body in (("/archive", {}), ("", {"name": "Corrected", "revision": 2})):
                 client = HTTPConnection("127.0.0.1", port, timeout=5)
                 try:
                     client.request("PUT", target + suffix, json.dumps(body),
