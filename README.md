@@ -80,6 +80,18 @@ are disposable. Allow several minutes for the clean release build.
 
 ## Experiment discovery (v1)
 
+The [OpenAPI 3.1 contract](docs/openapi.json) includes synthetic request,
+response and error examples. Breaking changes require a new major version
+in the URL. Rust replaces Go’s unversioned `POST /api/discovery/controls`
+and `POST /api/discovery/definitions` with the v1 lookup routes below and
+adds control listing and whole-experiment lookup. Discover identifiers on
+each installation before storing them.
+
+Run `./verify focused rust openapi` to compare the examples and actual HTTP
+exchanges with the schemas. Local and hosted `./verify full` include these
+tests. They use an isolated database and synthetic credentials and run
+independently of Go.
+
 Browser management remains open to everyone with network access even when
 discovery is disabled. Restrict access to a trusted network. Keep bearer
 credentials private and use a protected connection such as a TLS proxy
