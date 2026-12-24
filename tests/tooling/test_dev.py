@@ -123,6 +123,15 @@ class Development(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_development_ignores_inherited_trial_banner(self):
+        root = self.checkout()
+        banner = "Synthetic trial inherited"
+        with patch.dict(os.environ, HAA_TRIAL=banner):
+            app, _ = self.ready(self.launch(root))
+        html, _ = self.get(app)
+        self.assertFalse(banner in html, "Development shared the inherited trial banner")
+        self.assertFalse("<aside" in html, "Development rendered a trial banner")
+
     def test_interruption_during_launch_reaps_detached_child(self):
         root = self.checkout()
         (root / "node_modules").unlink()

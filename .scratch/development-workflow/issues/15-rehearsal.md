@@ -112,3 +112,17 @@ Both `./verify full` and `./verify docker` exited successfully with
 both Chromium widths, 134 tooling tests, 5 lifecycle tests, 6 deployment
 tests and 9 recovery tests. Fresh feature reviews and independent CI
 remain pending.
+
+Assembled feature 116bea1 passed independent full and Docker CI and
+the Spec review. Standards found that Inertia read `HAA_TRIAL` directly
+and shared an inherited banner during normal development.
+
+The new development launch test failed when the HTTP response included
+a synthetic inherited banner. A typed Laravel configuration section now
+supplies the banner only in the trial environment. Both the development
+regression and `test_identifiable_trial` passed against real local servers.
+
+Both `./verify full` and `./verify docker` exited successfully with
+both Chromium widths, 135 tooling tests, 5 lifecycle tests, 6 deployment
+tests and 9 recovery tests. Fresh feature reviews and independent CI
+remain pending.
