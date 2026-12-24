@@ -34,3 +34,10 @@ User stories: 5, 10, 11, 12, 13, 15, 19, 20, 21, 29
 
 - Replaced six separate binding declarations with one scoped route group following Laravel for Rust 0.4.0 models.md lines 847–854. The existing HTTP test exercises PUT and DELETE for models, conditions and variants, verifying 404 for the wrong control and successful transitions for the owner. No behavior gap required a new test.
 - The feature merge was already up to date at 401752c6d27f73819b947c0139f02700e97025fd. Migration 000008 is unchanged. On 1ef476c6c8dfc36ea5a9f66df15768dbc6e852e7, ./verify full passed in 340,280 ms including both Chromium widths and 155 tooling tests. Concurrent ./verify docker passed in 698,722 ms including lifecycle, deployment and recovery. Only this claimed ticket changed afterward.
+
+### Feature update through ticket 05
+
+- Merged feature/experiment-definitions a1ebd79d7f49c565a4a71f01f6f51855a302b775 into 04. Preserved the shared scoped archive binding and migration 000008. Ticket 03 remains separate.
+- Focused Chromium failed at Copy ID for model Sunset before placing Copy ID in the filtered definition list (8,390 ms). Afterward, ./verify focused browser welcome passed in 10,947 ms. Desktop keyboard and mobile touch use explicit hasTouch settings. The journey checks that hidden models have no copy action, shows and copies the archived model and suspended control, selects the archived ID manually without clipboard access, and compares IDs after restoration and reload. Both original fallback cases remain covered.
+- ./verify focused rust archived passed both HTTP tests in 700 ms. On a2387ef4c4bfb40063395c4c407352ea89082aa8, ./verify full passed in 262,657 ms with 19 Rust tests, frontend checks and build, both Chromium sizes and 155 tooling tests. Concurrent ./verify docker passed in 356,728 ms with 5 lifecycle, 7 deployment and 12 recovery tests.
+- Only this claimed ticket changed after verification. Integration follows 03.
