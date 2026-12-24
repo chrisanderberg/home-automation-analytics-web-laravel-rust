@@ -10,6 +10,7 @@ import subprocess
 import unittest
 from urllib.parse import urlsplit
 
+import browser
 import test_setup
 import test_sqlite
 
@@ -134,6 +135,40 @@ exec sleep 3
                 selection.write_bytes(value)
                 with self.start("alpha") as (url, _):
                     self.assertIn(expected, self.get(url)[0])
+
+    def test_empty_scenario_survives_restart_and_reset(self):
+        for options in [("--scenario", "empty"), (), ()]:
+            with self.start("alpha", *options) as (url, guide):
+                self.assertIn("Empty collection", self.get(url)[0])
+                self.assertIn("Empty collection", guide)
+            if not options:
+                self.assertEqual(self.command("reset", "alpha").returncode, 0)
+        self.assertEqual(self.command("retire", "alpha").returncode, 0)
+        with self.start("alpha") as (_, guide):
+            self.assertIn("Evening lighting", guide)
+
+    def test_populated_scenario_is_isolated(self):
+        with self.start("blank", "--scenario", "empty") as (blank, _):
+            with self.start("sample", "--scenario", "populated") as (url, _):
+                self.assertIn("Garden lights", self.get(url)[0])
+                self.assertNotIn("Garden lights", self.get(blank)[0])
+                for width in ("1280", "375"):
+                    for target, scenario in [(blank, "empty"), (url, "populated")]:
+                        self.assertEqual(browser.journey(target.geturl(), width, "", scenario), 0)
+            with self.start("sample") as (url, _):
+                self.assertEqual(browser.journey(url.geturl(), "375", "", "saved"), 0)
+            self.assertNotEqual(self.command("start", "sample", "--scenario", "empty").returncode, 0)
+            self.assertEqual(self.command("reset", "sample").returncode, 0)
+            with self.start("sample") as (url, _):
+                self.assertEqual(browser.journey(url.geturl(), "1280", "", "populated"), 0)
+            self.assertEqual(self.command("retire", "sample").returncode, 0)
+            self.assertIn("Test fan", self.get(blank)[0])
+        with self.start("blank") as (url, _):
+            self.assertIn("Test fan", self.get(url)[0])
+        self.assertEqual(self.command("reset", "blank").returncode, 0)
+        with self.start("blank") as (url, _):
+            self.assertEqual(browser.journey(url.geturl(), "1280", "", "empty"), 0)
+        self.assertEqual(self.command("retire", "blank").returncode, 0)
 
     def test_identifiable_trial(self):
         with self.start("alpha") as (url, guide):
