@@ -4,7 +4,11 @@
 
 Blocked by: 09
 
-Status: ready-for-agent
+Status: claimed
+
+Base: feature/experiment-definitions b3c3fddb63e58e1d021f91b2c0f746358b4bb875
+
+Branch: t3/delete-experiment-definition
 
 User stories: 10, 11, 16, 23, 24, 25, 26, 29
 
