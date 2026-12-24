@@ -4,7 +4,7 @@
 
 Blocked by: 01
 
-Status: claimed
+Status: resolved
 
 User stories: 30, 31, 34, 35, 36
 
@@ -41,3 +41,8 @@ Claimed on t3/control-discovery at feature/experiment-definitions base 07c3e7642
 
 - A focused synthetic SIGINT check interrupted launch immediately after spawning the child. Cleanup skipped stop before the fix and called it once afterward. Deployment.launch now defers interrupts through cleanup registration on both initial launch and rotation restart. Only the test harness changed.
 - Merging feature/experiment-definitions reported already up to date at 07c3e7642958d046ec667c60b2046c3a56a77857. Verified 192accf83624da006434f4bf183c07f422fdff13 with concurrent runs. ./verify full passed in 189853 ms with formatting, Clippy, 13 Rust tests, frontend checks and build, browser checks and 155 tooling tests. ./verify docker passed in 251482 ms with 5 lifecycle, 7 deployment (including discovery rotation) and 10 recovery tests. Ticket remains claimed for coordinator CI and independent reviews.
+
+### Integration
+
+- Independent clean CI passed both full and Docker checks. Standards review found two issues in the first round and a restart cleanup warning in the second. All three were corrected and the final round was clean. Spec review found no issues in any round. CodeRabbit reported zero findings.
+- Integrated 722017dc61c5a5a9299a74402677a9592786c3f3 into feature/experiment-definitions by fast-forward. CI and review evidence passed before integration and review passed again on the destination. The retirement guard retained the unregistered worktree.
