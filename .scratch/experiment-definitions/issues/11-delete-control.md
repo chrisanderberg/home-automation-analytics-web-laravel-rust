@@ -4,7 +4,7 @@
 
 Blocked by: 09
 
-Status: claimed
+Status: resolved
 
 Base: feature/experiment-definitions b3c3fddb63e58e1d021f91b2c0f746358b4bb875
 
@@ -42,3 +42,8 @@ User stories: 16, 23, 24, 25, 26, 29
 
 - With the confirmation open, the synthetic late-evidence journey failed at 1280×800 and 375×812 because the dialog closed on rejection. Ran mobile first separately since the runner stops at the first failure. Both sizes passed after the dialog kept confirmation errors visible and disabled confirmation on refreshed evidence. The test waits for Cancel to become actionable before checking disabled confirmation and for the dialog notice to unmount before counting notices. Rename and archive conflicts still close the dialog and require fresh confirmation. Both deletion flows passed.
 - Confirmed feature/experiment-definitions d2043e7aeab532e24dd31d29fbf9d3073c58b87f was already incorporated. With TMPDIR=/var/tmp and taskset -c 0-7, the first ./verify full stopped at browser test formatting. Removed an unrelated duplicate test wait and formatted the test while Docker ran. ./verify full then passed in 218,633 ms with 47 Rust tests, frontend checks and build, both Chromium sizes and 163 tooling tests. ./verify docker passed in 285,177 ms with 5 lifecycle, 7 deployment and 14 recovery tests. Overlapping verification spanned 285,177 ms.
+
+### Integration
+
+- Independent full and Docker CI passed. After corrections to validation fields and late evidence handling, Standards, Spec and CodeRabbit reported zero findings.
+- Fast-forwarded feature/experiment-definitions to d49c0469a90d9f73c2b6ecd1445cbd1ec5feb3a0. Ticket review passed on the source and destination before this tracker update. The retirement guard retained the unregistered checkout.
