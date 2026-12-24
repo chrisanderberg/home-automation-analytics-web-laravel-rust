@@ -64,3 +64,7 @@ User stories: 5, 10, 11, 12, 13, 15, 19, 20, 21, 29
 ### Assembled feature CodeRabbit correction
 
 A scoped update now changes archive status and increments the stored revision together only when status changes. Concurrent duplicate requests for each transition advance the revision once. HTTP tests reject older edits and individual deletion confirmations after both transitions and exercise editing with the current revision while archived. See ticket 03 for verification.
+
+### Assembled feature CodeRabbit recheck
+
+Archive now retains an open draft when another session has deleted the condition or control. Both Chromium sizes verified that the same-name replacement stayed active. See ticket 03 for the 404 reproduction and verification.

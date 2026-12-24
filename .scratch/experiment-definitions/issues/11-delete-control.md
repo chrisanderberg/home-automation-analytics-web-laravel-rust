@@ -59,3 +59,7 @@ Chromium now verifies the required state of the typed name alongside the existin
 ### Assembled feature CodeRabbit confirmation error
 
 Chromium failed when a mismatched synthetic name reached the server and the confirmation field lacked the error association. The journey alters one outgoing deletion because the button already prevents typing a mismatch and submitting it. The server handles the rejection. Commit 67285fc0c3186d7cea22325717423651c525b1ce links the displayed name or impact alert to the typed field and exposes its invalid state. Cancelling and reopening clears both. Both Chromium sizes passed. See ticket 03 for verification.
+
+### Assembled feature CodeRabbit recheck
+
+After another session deleted and recreated Gate, typed confirmation against the original returned 404. Both Chromium sizes verified that the draft survived, stale control and child actions disappeared and the replacement remained active. See ticket 03 for verification.

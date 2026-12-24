@@ -67,3 +67,7 @@ A second browser deleted and recreated All. The original browser retained the dr
 ### Assembled feature CodeRabbit correction
 
 The HTTP regression checks that each model, condition and evaluation variant requires fresh deletion confirmation after archive and after restore, even with the same name and identifier. Confirming the latest revision still permits eligible archived deletion. See ticket 03 for verification.
+
+### Assembled feature CodeRabbit recheck
+
+After another session deleted and recreated All, confirming deletion of the original returned 404. Both Chromium sizes verified the dialog disappeared, the draft remained available for copying and dismissal, and the replacement survived. See ticket 03 for verification.

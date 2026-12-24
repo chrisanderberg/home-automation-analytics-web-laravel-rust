@@ -74,3 +74,11 @@ Chromium failed on the blank name's missing alert ID. A 2,001-character descript
 Commit 67285fc0c3186d7cea22325717423651c525b1ce keeps each field's help ID and adds its unique alert ID only while the error is displayed. Rebuilt production assets passed Chromium at 1280×800 and 375×812, including draft retention, name error clearing, description validation and the deletion confirmation checks in ticket 11.
 
 With TMPDIR=/var/tmp and taskset -c 0-7, concurrent verification passed. `./verify full` took 250 seconds including the production build, both Chromium sizes and 174 tooling tests. `./verify docker` took 448 seconds with 6 lifecycle, 7 deployment and 14 recovery tests. Only tracker comments changed afterward.
+
+### Assembled feature CodeRabbit recheck of concurrent deletion
+
+On 6c8baa2af530399ba8717dac88cb5c372c8ebc00, two independent Chromium sessions reproduced draft loss at 1280×800 and 375×812. One session replaced All or Gate under the same name. Archive and confirmed Delete in the original editor each received HTTP 404 and replaced the editor with the error page. Save retained the fields but left actions for the retired identifier. The server binds by identifier and returns an Inertia error page. The installed Inertia client skips applying that page when the visit's HTTP exception callback returns false.
+
+Implementation f328496c8c54eddbf9be400a2e342d1109c61da9 shares the 404 handler across each entry's actions. Both viewports passed with rebuilt production assets. They check read-only fields, dismissal, absence of stale actions and dialogs, and unchanged active replacements after a fresh visit. Drafts remain in component memory. Server behavior and storage are unchanged.
+
+With TMPDIR=/var/tmp and taskset -c 0-7, concurrent verification passed on the implementation tree. `./verify full` took 239 seconds with 48 Rust tests, frontend checks, production build, both Chromium sizes and 174 tooling tests. `./verify docker` took 298 seconds with 6 lifecycle, 7 deployment and 14 recovery tests. Only tracker comments changed afterward.
