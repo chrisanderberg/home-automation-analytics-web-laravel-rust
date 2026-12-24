@@ -1,6 +1,7 @@
 """Rehearse an upgrade in a private, disposable deployment."""
 from contextlib import contextmanager, suppress
 from http.client import HTTPConnection
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from recovery import Installation, ROOT, defer_interrupts, docker_environment, run_suite
 
@@ -101,19 +103,62 @@ class Privacy(unittest.TestCase):
             copied = {path.relative_to(exported).as_posix() for path in exported.rglob("*") if path.is_file()}
             self.assertEqual(copied, expected)
 
-    def test_experiment_diagnostics_reject_private_fields(self):
+    def test_experiment_failures_keep_private_fields_out_of_tracebacks(self):
         installation = Lifecycle("test_experiment_replacement")
         installation.env = {"HAA_APP_KEY": "synthetic_key"}
         installation.tokens = [b"synthetic_old", b"synthetic_new"]
-        for marker in [*installation.tokens, b"synthetic_control_marker", b"synthetic_model_marker",
-                       b"synthetic_description_marker", b"synthetic_payload_marker"]:
-            with self.assertRaises(AssertionError):
-                installation.check_diagnostics(marker)
+        installation.address = "localhost"
+        markers = [
+            *installation.tokens, b"synthetic_key", b"synthetic_control_marker",
+            b"synthetic_model_marker", b"synthetic_description_marker", b"synthetic_payload_marker",
+        ]
 
-    def test_disclosure_fails_without_echoing_marker(self):
-        with self.assertRaises(AssertionError) as failure:
-            check_private(b"diagnostic: synthetic_probe", [b"synthetic_probe"])
-        self.assertNotIn("synthetic_probe", str(failure.exception))
+        def assert_private_failure(operation, reason):
+            with self.subTest(reason=reason):
+                report = StringIO()
+                result = unittest.TextTestRunner(stream=report).run(unittest.FunctionTestCase(operation))
+                output = report.getvalue()
+                self.assertFalse(any(marker.decode() in output for marker in markers),
+                                 "Private data appeared in unittest output")
+                self.assertEqual(len(result.failures), 1)
+                self.assertEqual(len(result.errors), 0)
+                self.assertTrue(reason in output)
+
+        for marker in markers:
+            assert_private_failure(lambda: installation.check_diagnostics(marker),
+                                   "Disclosure in deployment diagnostics")
+
+        with patch.object(installation, "request", return_value={"props": {
+            "status": "Archived", "control": {"name": "", "id": "1", "description": ""},
+        }}) as request:
+            assert_private_failure(lambda: installation.assert_experiment("/controls/1", ["1"]),
+                                   "Control identity changed")
+            props = request.return_value["props"]
+            props["control"]["name"] = CONTROL_NAME
+            assert_private_failure(lambda: installation.assert_experiment("/controls/1", ["1"]),
+                                   "Control description changed")
+            props["control"].update(description=DESCRIPTION, hasEvidence=True)
+            props["models"] = [{"id": "2", "name": ""}]
+            ids = ["1", "2", "3", "4"]
+            assert_private_failure(lambda: installation.assert_experiment("/controls/1", ids),
+                                   "models identity changed")
+
+        with patch(f"{__name__}.HTTPConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.headers.as_bytes.return_value = b""
+            response.read.return_value = b""
+            response.status = 503
+            assert_private_failure(installation.create_control, "503 != 302")
+            assert_private_failure(lambda: installation.create_model("/controls/1"), "503 != 302")
+            token = installation.tokens[1].decode()
+            assert_private_failure(lambda: installation.reject_invalid_lookup("/api/v1/controls", token),
+                                   "503 != 400")
+
+
+CONTROL_NAME = "synthetic_control_marker"
+DESCRIPTION = "synthetic_description_marker"
+MODEL_NAME = "synthetic_model_marker"
+PAYLOAD = "synthetic_payload_marker"
 
 
 class Lifecycle(Installation):
@@ -148,17 +193,31 @@ class Lifecycle(Installation):
         page = self.request("GET", path, 200)["props"]
         self.assertTrue(page["status"] == "Archived")
         control = page["control"]
-        self.assertTrue(control["name"] == "synthetic_control_marker" and control["id"] == ids[0])
-        self.assertTrue(control["description"] == "synthetic_description_marker")
+        self.assertTrue(control["name"] == CONTROL_NAME and control["id"] == ids[0],
+                        "Control identity changed")
+        self.assertTrue(control["description"] == DESCRIPTION, "Control description changed")
         self.assertTrue(control["hasEvidence"] is True)
         for group, identifier, name, archived in [
-            ("models", ids[1], "synthetic_model_marker", True),
+            ("models", ids[1], MODEL_NAME, True),
             ("conditions", ids[2], "All", False),
             ("variants", ids[3], "Default", False),
         ]:
             entry, = page[group]
-            self.assertTrue(entry["id"] == identifier and entry["name"] == name)
+            self.assertTrue(entry["id"] == identifier and entry["name"] == name,
+                            f"{group} identity changed")
             self.assertTrue(entry["archived"] is archived and entry["hasEvidence"] is True)
+
+    def create_control(self):
+        data = {"name": CONTROL_NAME, "description": DESCRIPTION}
+        self.request("POST", "/controls", 302, data)
+
+    def create_model(self, path):
+        data = {"name": MODEL_NAME}
+        self.request("POST", f"{path}/models", 302, data)
+
+    def reject_invalid_lookup(self, listing, token):
+        data = {"unexpected": PAYLOAD}
+        self.request("POST", f"{listing}/lookup", 400, data, token)
 
     def test_experiment_replacement(self):
         self.use_disposable_port()
@@ -167,14 +226,13 @@ class Lifecycle(Installation):
         self.tokens = [old.encode(), new.encode()]
         self.env["ANALYTICS_API_TOKEN"] = old
         original = self.start()
-        name = "synthetic_control_marker"
-        self.request("POST", "/controls", 302, {"name": name, "description": "synthetic_description_marker"})
+        self.create_control()
         listing = "/api/v1/controls"
         initial, = self.request("GET", listing, 200, token=old)
-        self.assertTrue(initial["name"] == name and initial["archived"] is False)
+        self.assertTrue(initial["name"] == CONTROL_NAME and initial["archived"] is False)
         control = initial["id"]
         path = f"/controls/{control}"
-        self.request("POST", f"{path}/models", 302, {"name": "synthetic_model_marker"})
+        self.create_model(path)
         page = self.request("GET", path, 200)["props"]
         ids = [control, *(page[group][0]["id"] for group in ("models", "conditions", "variants"))]
         self.assertTrue(all(ids) and len(set(ids)) == 4)
@@ -188,7 +246,7 @@ with sqlite3.connect("/data/database.sqlite") as db:
         self.request("PUT", f"{path}/models/{ids[1]}/archive", 302)
         self.request("PUT", f"{path}/archive", 302)
         before = self.request("GET", listing, 200, token=old)
-        self.assertTrue(before == [{"id": control, "name": name, "archived": True}])
+        self.assertTrue(before == [{"id": control, "name": CONTROL_NAME, "archived": True}])
         self.assert_experiment(path, ids)
         self.stop_and_check_logs(original)
 
@@ -200,7 +258,7 @@ with sqlite3.connect("/data/database.sqlite") as db:
         self.assert_experiment(path, ids)
         self.request("DELETE", f"{path}/archive", 302)
         self.assertTrue(self.request("GET", listing, 200, token=new) == [initial])
-        self.request("POST", f"{listing}/lookup", 400, {"unexpected": "synthetic_payload_marker"}, new)
+        self.reject_invalid_lookup(listing, new)
         self.stop_and_check_logs(replacement)
 
     def test_invalid_key_retries_without_serving_until_stopped(self):
@@ -306,9 +364,12 @@ with sqlite3.connect("/data/database.sqlite") as db:
         return logs.stdout
 
     def check_diagnostics(self, output):
-        check_private(output, [b"synthetic_missing", b"synthetic_query", b"synthetic_agent",
-                               b"synthetic_sunset", b"synthetic_control_marker", b"synthetic_model_marker",
-                               b"synthetic_description_marker", b"synthetic_payload_marker", *self.credentials])
+        markers = [
+            b"synthetic_missing", b"synthetic_query", b"synthetic_agent", b"synthetic_sunset",
+            CONTROL_NAME.encode(), MODEL_NAME.encode(), DESCRIPTION.encode(), PAYLOAD.encode(),
+            *self.credentials,
+        ]
+        check_private(output, markers)
 
 
 if __name__ == "__main__":
