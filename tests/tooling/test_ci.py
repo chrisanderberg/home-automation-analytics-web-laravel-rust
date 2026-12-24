@@ -72,6 +72,7 @@ echo "checked $*"
                      CARGO_HOME=str(self.root), npm_config_cache=str(self.root)), timeout=15,
         )
         self.assertEqual(result.returncode == 0, success, result)
+        self.diagnostics = result.stderr
         return result.stdout
 
     def test_checkout_avoids_dirty_cargo_ancestors(self):
@@ -109,6 +110,26 @@ echo "checked $*"
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.ci("check", success=False)
         self.ci("run", success=False)
+
+    def test_ci_sets_hosted_flag_for_every_stage(self):
+        self.script("setup", 'test "$CI" = true')
+        self.script("verify", 'test "$CI" = true && echo "$1 hosted"')
+        self.commit()
+        self.env["CI"] = "false"
+        output = self.ci("run")
+        self.assertIn("full hosted", output)
+        self.assertIn("docker hosted", output)
+
+    def test_ci_times_each_attempted_stage_even_on_failure(self):
+        self.ci("run")
+        self.assertRegex(self.diagnostics, r"CI setup: [0-9]+\.[0-9]+s")
+        self.assertRegex(self.diagnostics, r"CI full: [0-9]+\.[0-9]+s")
+        self.assertNotIn("CI docker:", self.diagnostics)
+        self.script("verify", 'test "$1" != docker')
+        self.commit()
+        self.ci("run", success=False)
+        self.assertRegex(self.diagnostics, r"CI docker: [0-9]+\.[0-9]+s")
+        self.ci("check", success=False)
 
     def test_ci_uses_only_committed_content_and_disposes_checkout(self):
         self.script("verify", "exit 1")
