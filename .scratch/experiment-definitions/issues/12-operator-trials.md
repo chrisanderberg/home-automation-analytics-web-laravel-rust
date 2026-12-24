@@ -25,3 +25,8 @@ User stories: 22, 23, 28, 37
 - The first start selects the scenario explicitly. Existing lighting trials keep their names and model selections. Only the local launcher writes synthetic examples, after migration and before serving. No production seeds or public fixture routes.
 - Chromium exercises both trials at 1280×800 and 375×812. The mobile journey creates Test fan and renames Timer. Restart retains edits and reset restores the selected scenario. See docs/trial.md for the walkthrough.
 - First full run caught a missing comma in the launcher error hint. Corrected it and passed the focused scenario test (13 s), `./verify full` (247 s) and `./verify docker` (672 s). Docker, focused and full checks overlapped. Awaiting independent reviews.
+
+### Standards correction
+
+- Spec review was clean. Addressed the Standards warning by selecting scenario or lighting guidance before a single print, server wait and failure handler. Preserved the launcher wording.
+- Merging feature/experiment-definitions reported already up to date at b3c3fddb. Passed `./verify full` including the public launcher tests (312 s) and `./verify docker` (491 s) in parallel.

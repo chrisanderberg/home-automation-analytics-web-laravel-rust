@@ -151,18 +151,18 @@ def start(root, name, model, origin, lock, checkout, scenario):
         (root / "port").write_text(str(port))
         selection.write_text(model)
         route = f"Use an authenticated proxy at {origin}." if origin else "Open the page."
-        alternate = "fixed" if model == "sunset" else "sunset"
         restart = shlex.join(["./trial", "start", name] + (["--protected-origin", origin] if origin else []))
         if scenario:
-            print(f"{url} {route} Expect {banner}. Stop with Ctrl+C. "
-                  f"Run ./trial reset {name} then {restart} to restore this scenario.", flush=True)
-            trial_failure(root, "serve", f"exit status {server.wait()}")
-        print(f"{url} {route} Expect {banner}. "
-              "Open Synthetic lighting comparison. Sunset leads at ±5 min. Choose ±30 min and Fixed time leads. "
-              "Choose ±5 min to restore the original ranking. Stop with Ctrl+C. "
-              f"Run {restart} --model {alternate} to see {MODELS[alternate]} in the banner. "
-              f"After stopping, run ./trial reset {name} then {restart} for Sunset.",
-              flush=True)
+            instructions = f"Stop with Ctrl+C. Run ./trial reset {name} then {restart} to restore this scenario."
+        else:
+            alternate = "fixed" if model == "sunset" else "sunset"
+            instructions = (
+                "Open Synthetic lighting comparison. Sunset leads at ±5 min. Choose ±30 min and Fixed time leads. "
+                "Choose ±5 min to restore the original ranking. Stop with Ctrl+C. "
+                f"Run {restart} --model {alternate} to see {MODELS[alternate]} in the banner. "
+                f"After stopping, run ./trial reset {name} then {restart} for Sunset."
+            )
+        print(f"{url} {route} Expect {banner}. {instructions}", flush=True)
         trial_failure(root, "serve", f"exit status {server.wait()}")
 
 
