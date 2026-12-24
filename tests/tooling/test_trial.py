@@ -139,6 +139,7 @@ exec sleep 3
         with self.start("alpha") as (url, guide):
             html, _ = self.get(url)
             self.assertIn("Synthetic trial alpha", guide)
+            self.assertIn("Synthetic lighting comparison", guide)
             self.assertIn("±30 min", guide)
             self.assertIn("Fixed time leads", guide)
             self.assertIn("<aside", html)

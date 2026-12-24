@@ -67,10 +67,10 @@ def application():
 
 
 @stage("journey")
-def journey(url):
+def journey(url, *args):
     with ExitStack() as stack:
         node = launch_server(
-            stack, ["node", "tests/browser.ts", url], timeout=3, cwd=ROOT,
+            stack, ["node", "tests/browser.ts", url, *args], timeout=3, cwd=ROOT,
             env=dict(PATH=os.environ["PATH"], PLAYWRIGHT_BROWSERS_PATH="0"),
         )
         return node.wait()
@@ -85,8 +85,10 @@ if __name__ == "__main__":
             signal.signal(signum, lambda number, _: sys.exit(128 + number))
         if supplied := os.environ.get("BROWSER_TEST_URL"):
             sys.exit(journey(supplied))
-        with application() as url:
-            result = journey(url)
-        sys.exit(result)
+        for width in ("1280", "375"):
+            with application() as url:
+                result = journey(url, width)
+            if result:
+                sys.exit(result)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, RuntimeError):
         sys.exit("Browser runner failed to prepare or run the journey")

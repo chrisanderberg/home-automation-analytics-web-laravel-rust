@@ -4,8 +4,8 @@ import { chromium, type Page } from 'playwright';
 let step = 'launch Chromium (run ./setup to install it)';
 
 async function welcome(page: Page, url: URL) {
-    step = 'load home page';
-    assert.equal((await page.goto(url.href))?.status(), 200);
+    step = 'load synthetic comparison';
+    assert.equal((await page.goto(new URL('/comparison', url).href))?.status(), 200);
     step = 'find lighting comparison';
     await page.getByRole('heading', { name: 'Evening lighting' }).waitFor();
     step = 'Tab to timing window';
@@ -38,6 +38,56 @@ async function welcome(page: Page, url: URL) {
     await checkRanks(/Sunset.*84%/, /Fixed time.*62%/);
 }
 
+async function controls(page: Page, url: URL) {
+    step = 'empty controls and separate comparison';
+    await page.goto(url.href);
+    const first = page.getByRole('button', { name: 'Create your first control' });
+    await first.waitFor();
+    await page.getByRole('link', { name: 'Synthetic lighting comparison' }).click();
+    await page.getByRole('heading', { name: 'Evening lighting' }).waitFor();
+    await page.getByRole('link', { name: 'Controls' }).click();
+    await first.click();
+    step = 'recover invalid draft';
+    const name = page.getByLabel('Name', { exact: true });
+    const description = page.getByLabel('Description (optional)');
+    const save = page.getByRole('button', { name: 'Save control' });
+    await description.fill('Synthetic schedule');
+    await name.fill('   ');
+    await save.click();
+    await page.getByRole('alert').waitFor();
+    assert.equal(await description.inputValue(), 'Synthetic schedule');
+    await name.fill(' Porch   lighting ');
+    await save.click();
+    step = 'inspect defaults after reload';
+    const heading = page.getByRole('heading', { name: 'Porch lighting' });
+    await heading.waitFor();
+    const detail = page.url();
+    await page.reload();
+    await heading.waitFor();
+    for (const text of ['All', 'Default', 'Incomplete', 'Synthetic schedule', 'Missing a model']) {
+        await page.getByText(text, { exact: true }).waitFor();
+    }
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    step = 'reopen from summary';
+    await page.getByRole('link', { name: 'Controls' }).click();
+    const summary = page.getByRole('link', { name: /Porch lighting/ });
+    await summary.waitFor();
+    assert.match(await summary.innerText(), /Incomplete[\s\S]*0 models[\s\S]*1 condition[\s\S]*1 evaluation variant/i);
+    await summary.click();
+    await heading.waitFor();
+    assert.equal(page.url(), detail);
+    step = 'preserve a conflicting draft';
+    await page.getByRole('link', { name: 'Controls' }).click();
+    await page.getByRole('button', { name: 'Create control' }).click();
+    await name.fill('PORCH lighting');
+    await description.fill('Alternate schedule');
+    await save.click();
+    await page.getByRole('alert').filter({ hasText: 'already exists' }).waitFor();
+    assert.equal(await name.inputValue(), 'PORCH lighting');
+    assert.equal(await description.inputValue(), 'Alternate schedule');
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+}
+
 async function run() {
     const browser = await chromium.launch();
     try {
@@ -47,6 +97,7 @@ async function run() {
             { width: 1280, height: 800 },
             { width: 375, height: 812 },
         ]) {
+            if (process.argv[3] && viewport.width !== Number(process.argv[3])) continue;
             console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
             const page = await browser.newPage({ viewport, serviceWorkers: 'block' });
@@ -58,6 +109,7 @@ async function run() {
                 return route.abort();
             });
             await welcome(page, url);
+            if (process.argv[3]) await controls(page, url);
             step = 'check for cross-origin requests';
             assert(!blocked);
             await page.close();

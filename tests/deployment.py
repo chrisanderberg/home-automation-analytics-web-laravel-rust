@@ -1,5 +1,6 @@
 """Exercise production configuration with Compose v2 and the local ./setup build."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 import json
 import os
@@ -103,6 +104,23 @@ class Deployment(InterruptibleTest):
         # Compose escapes dollar signs when rendering a reusable configuration.
         probe = [arg.replace("$$", "$") for arg in self.health[1:]]
         subprocess.run(probe, env=self.env, check=True, timeout=5)
+        # Independent clients exercise the real SQLite writer lock outside test transactions.
+        def create(name):
+            client = HTTPConnection("127.0.0.1", int(self.port), timeout=5)
+            try:
+                client.request("POST", "/controls", json.dumps({
+                    "name": name, "description": "synthetic_description_marker",
+                }), {"Content-Type": "application/json", "Accept": "application/json",
+                     "Sec-Fetch-Site": "same-origin"})
+                result = client.getresponse()
+                self.check_server_output(result.read())
+                return result.status
+            finally:
+                client.close()
+
+        with ThreadPoolExecutor(max_workers=2) as clients:
+            statuses = clients.map(create, ["synthetic_control_marker", "SYNTHETIC_CONTROL_MARKER"])
+            self.assertEqual(sorted(statuses), [302, 422])
         output = self.stop(server)
         self.check_server_output(output)
         self.assertNotIn(b"fonts.bunny.net", page)
@@ -115,7 +133,8 @@ class Deployment(InterruptibleTest):
         self.assertEqual(self.env["OTEL_SDK_DISABLED"], "true")
 
     def check_server_output(self, output):
-        check_private(output, [b"synthetic_privacy_marker"])
+        check_private(output.lower(), [b"synthetic_privacy_marker", b"synthetic_control_marker",
+                                       b"synthetic_description_marker"])
 
     def test_disclosure_does_not_print_server_output(self):
         with self.assertRaises(AssertionError) as failure:

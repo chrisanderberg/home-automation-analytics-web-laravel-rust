@@ -10,6 +10,7 @@ publish = false
 name = "app"
 
 [dependencies]
+icu_casemap = "2"
 laravel-rust = { version = "0.4", features = ["database-sqlite", "redis", "sqs"] }
 mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }

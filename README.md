@@ -8,6 +8,18 @@ This repository starts from [Laravel for Rust at 8b885b9](https://github.com/lar
 Try the [synthetic lighting comparison](docs/trial.md) to see how widening
 the acceptable timing window changes the ranking. Scores are illustrative.
 
+## Shared controls
+
+Open the home page and choose **Create your first control**. Each control
+starts with the All condition and Default evaluation variant. It stays
+Incomplete until it has a model. The synthetic comparison is separate.
+
+Use this installation only on a trusted home network. Browser management
+has no sign-in. Anyone with access can view and manage the same collection.
+API credentials do not restrict browser access. Limit access at the network
+or proxy and disable request logging. Keep credentials, personal observations
+and sensitive household details out of names and descriptions.
+
 ## Local development
 
 Use Python 3.9+, Rust and Cargo 1.99+ and Node.js 24 with npm.

@@ -195,15 +195,23 @@ class Recovery(Installation):
         self.assertEqual(self.archive.read_bytes(), before)
 
 
+    def test_backup_rejects_missing_control_tables(self):
+        self.sql("DROP TABLE conditions")
+        self.command("./backup", self.project, self.archive, success=False)
+        self.assertFalse(self.archive.exists())
+
     def test_restore_earlier_migration_history(self):
-        for table in ("job_batch_jobs", "job_batches", "failed_jobs", "jobs"):
+        for table in ("evaluation_variants", "conditions", "controls",
+                      "job_batch_jobs", "job_batches", "failed_jobs", "jobs"):
             self.sql(f"DROP TABLE {table}")
+        self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000000_create_controls'")
         self.sql("DELETE FROM migrations WHERE migration='0001_01_01_000003_create_jobs_table'")
         self.command("./backup", self.project, self.archive)
         self.command(*self.compose, "down", "-v")
         self.command(*self.compose, "create", "app")
         self.command("./restore", self.project, self.archive)
         self.command(*self.compose, "run", "--rm", "--no-deps", "-T", "app", "./app", "migrate", "--force")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM controls"), b"[(0,)]\n")
         self.assertEqual(self.sql("SELECT COUNT(*) FROM jobs"), b"[(0,)]\n")
         self.assertEqual(self.sql("SELECT * FROM synthetic"), b"[('sunset',)]\n")
 

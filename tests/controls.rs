@@ -1,0 +1,99 @@
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+#[laravel::test]
+async fn comparison_leaves_the_collection_empty(app: Application) {
+    app.get("/comparison").await.assert_ok();
+    app.get("/")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Controls/Index")
+        .equals("controls", json!([]));
+}
+
+#[laravel::test]
+async fn a_second_browser_can_reopen_the_same_incomplete_experiment(app: Application) {
+    let response = app
+        .post("/controls")
+        .form([("name", "Porch"), ("description", "Synthetic lighting")])
+        .await;
+    response.assert_redirect_contains("/controls/");
+    let home = app.get("/").await;
+    let summary = home.assert_inertia();
+    summary
+        .equals("controls.0.name", "Porch")
+        .equals("controls.0.status", "Incomplete")
+        .equals("controls.0.models", 0)
+        .equals("controls.0.conditions", 1)
+        .equals("controls.0.variants", 1);
+    let id = summary.prop("controls.0.id").unwrap().as_str().unwrap();
+    let path = format!("/controls/{id}");
+    response.assert_redirect_to(&path);
+    let detail = app.get(&path).await;
+    let page = detail.assert_inertia();
+    page.component("Controls/Show")
+        .equals("control.id", id)
+        .equals("control.description", "Synthetic lighting")
+        .equals("models", json!([]))
+        .equals("conditions.0.name", "All")
+        .equals("variants.0.name", "Default");
+    let condition = page.prop("conditions.0.id").unwrap().as_str().unwrap();
+    let variant = page.prop("variants.0.id").unwrap().as_str().unwrap();
+    assert_ne!(condition, variant);
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("conditions.0.id", condition)
+        .equals("variants.0.id", variant);
+    app.get("/controls/missing").await.assert_not_found();
+}
+
+#[laravel::test]
+async fn metadata_limits_count_unicode_characters_after_name_spacing(app: Application) {
+    for (body, field) in [
+        (json!({"name":" \u{2003}\t"}), "name"),
+        (json!({"name":"🟢".repeat(101)}), "name"),
+        (json!({"name":"Porch","description":"灯".repeat(2001)}), "description"),
+    ] {
+        app.post("/controls")
+            .json(body)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&[field]);
+    }
+    app.get("/").await.assert_inertia().equals("controls", json!([]));
+    let prefix = "🟢".repeat(98);
+    let description = "灯".repeat(2000);
+    app.post("/controls")
+        .json(json!({"name":format!(" {prefix}\u{2003}  X "),"description":description}))
+        .await
+        .assert_redirect();
+    let home = app.get("/").await;
+    let summary = home.assert_inertia();
+    summary.equals("controls.0.name", format!("{prefix} X"));
+    let id = summary.prop("controls.0.id").unwrap().as_str().unwrap();
+    app.get(format!("/controls/{id}"))
+        .await
+        .assert_inertia()
+        .equals("control.description", description);
+}
+
+#[laravel::test]
+async fn concurrent_unicode_equivalents_create_one_control(app: Application) {
+    let app = &app;
+    let submit = |name: &'static str| async move { app.post("/controls").json(json!({"name":name})).await };
+    let (first, second) = tokio::join!(submit("Straße  Nord"), submit(" STRASSE\u{a0}Nord "));
+    let (winner, loser) = if first.header("location").is_some() {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    winner.assert_redirect_contains("/controls/");
+    loser.assert_unprocessable().assert_invalid(&["name"]);
+    app.get("/")
+        .await
+        .assert_inertia()
+        .has("controls.0")
+        .missing("controls.1");
+}

@@ -2,7 +2,7 @@ use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn welcome_compares_synthetic_lighting_models(app: Application) {
-    app.get("/")
+    app.get("/comparison")
         .await
         .assert_ok()
         .assert_inertia()

@@ -107,7 +107,7 @@ def start(root, name, model, origin, lock, checkout):
         alternate = "fixed" if model == "sunset" else "sunset"
         restart = shlex.join(["./trial", "start", name] + (["--protected-origin", origin] if origin else []))
         print(f"{url} {route} Expect {banner}. "
-              "Sunset leads at ±5 min. Choose ±30 min and Fixed time leads. "
+              "Open Synthetic lighting comparison. Sunset leads at ±5 min. Choose ±30 min and Fixed time leads. "
               "Choose ±5 min to restore the original ranking. Stop with Ctrl+C. "
               f"Run {restart} --model {alternate} to see {MODELS[alternate]} in the banner. "
               f"After stopping, run ./trial reset {name} then {restart} for Sunset.",

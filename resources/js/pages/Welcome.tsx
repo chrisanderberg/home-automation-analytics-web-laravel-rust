@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { Evening } from '../welcome/evening';
 
@@ -107,6 +108,9 @@ export default function Welcome({ control, sunset, fixed }: Props) {
                         acceptable.
                     </p>
                 </section>
+                <Link className="mt-6 inline-block font-semibold underline" href="/">
+                    Controls
+                </Link>
             </main>
         </div>
     );

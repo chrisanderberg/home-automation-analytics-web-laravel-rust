@@ -8,7 +8,7 @@ build and views on each start.
 
 1. Run `./trial start lamp`. Open the printed loopback URL. Expect a
    **Synthetic trial lamp** banner showing **Evening lighting** and
-   **Sunset** above the comparison.
+   **Sunset** above Controls. Open **Synthetic lighting comparison**.
    At **±5 min**, Sunset ranks first (84%) and Fixed time second (62%).
    Tap **±30 min** or press Tab then Right Arrow. Fixed time now ranks
    first (96%) and Sunset second (91%). Both improve, but Fixed time gains

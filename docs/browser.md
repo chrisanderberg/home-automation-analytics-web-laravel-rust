@@ -16,7 +16,9 @@ Run the welcome journey alone or as part of full verification.
 Both commands build production assets. The local journey starts a loopback
 server in a temporary directory with its own key, views, assets and migrated
 SQLite database. It removes that directory and stops the server on success
-or test failure. Each viewport has a fresh browser context.
+or test failure. Each viewport has a fresh browser context and database. The local
+journey also opens the comparison from Controls, returns to the empty
+collection, recovers an invalid draft and reopens a saved control after reload.
 
 To check an already running **synthetic** deployment, supply its HTTP or
 HTTPS origin without credentials, paths, query parameters or fragments.
@@ -26,7 +28,7 @@ HTTPS origin without credentials, paths, query parameters or fragments.
 ```
 
 This skips the local build and server. The caller owns the deployment and
-its cleanup. The journey checks the synthetic lighting example at 1280×800
+its cleanup. The deployed journey is read-only and checks the synthetic lighting example at 1280×800
 and 375×812. It tabs to the timing window, uses the arrow keys to reverse
 and restore the ranking, and checks both scores and horizontal fit.
 
