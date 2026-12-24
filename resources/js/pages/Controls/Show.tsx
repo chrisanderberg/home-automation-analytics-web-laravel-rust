@@ -1,3 +1,4 @@
+import CopyId from '../../components/CopyId';
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { action, EditMetadata, MetadataForm, Missing } from '../../components/controls';
@@ -45,6 +46,7 @@ export default function Show({ control, models, conditions, variants, status, mi
                 <h1 className="mt-7 font-serif text-4xl">{control.name}</h1>
                 {control.description && <p className="mt-3 whitespace-pre-wrap">{control.description}</p>}
                 <EditMetadata key={control.id} kind="control" entry={control} url={`/controls/${control.id}`} />
+                <CopyId key={control.id} id={control.id} label={`control ${control.name}`} />
                 <div
                     aria-live="polite"
                     className={`my-6 rounded-xl px-5 py-4 ${status === 'Ready' ? 'bg-teal-100 text-teal-950' : 'bg-amber-100 text-amber-950'}`}
@@ -76,6 +78,7 @@ export default function Show({ control, models, conditions, variants, status, mi
                                         entry={entry}
                                         url={`/controls/${control.id}/${path}/${entry.id}`}
                                     />
+                                    <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
                                 </li>
                             ))}
                         </ul>
