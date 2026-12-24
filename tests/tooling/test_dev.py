@@ -101,6 +101,17 @@ class Development(unittest.TestCase):
             self.assertTrue(ipaddress.ip_address(urlsplit(url).hostname).is_loopback)
         return app, vite
 
+    def assert_port_released(self, address):
+        deadline = time.monotonic() + 1
+        while True:
+            try:
+                with socket.create_server(address):
+                    break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
+
     def get(self, url):
         parsed = urlsplit(url)
         connection = HTTPConnection(parsed.netloc, timeout=10)
@@ -224,15 +235,7 @@ fi
             process.send_signal(signal.SIGINT)
             self.stop(process)
             self.assertEqual(process.returncode, 0)
-            deadline = time.monotonic() + 1
-            while True:
-                try:
-                    with socket.create_server(address):
-                        break
-                except OSError:
-                    if time.monotonic() >= deadline:
-                        raise
-                    time.sleep(0.05)
+            self.assert_port_released(address)
 
     def test_stalled_shutdown_releases_only_its_own_servers(self):
         root = self.checkout()
@@ -257,8 +260,8 @@ fi
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(0.05)
             for url in urls:
-                with self.assertRaises(ConnectionRefusedError):
-                    self.get(url)
+                endpoint = urlsplit(url)
+                self.assert_port_released((endpoint.hostname, endpoint.port))
             self.assertIn(other[1], self.get(other[0])[0])
             self.assertTrue(self.get(other[1] + "/resources/js/app.tsx")[0])
 

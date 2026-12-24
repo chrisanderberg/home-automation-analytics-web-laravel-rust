@@ -258,7 +258,8 @@ Keep `DEPLOYMENT` in `ci` current when adding build inputs. Specify
 CI skips external review. The run invalidates the matching receipt before
 setup. Only success writes a replacement under the common Git directory
 in `haa-ci`. The check command validates that receipt against HEAD, scope,
-target branch and tip, and required checks. Run it before fast-forwarding.
+target branch and tip, and required checks. It reports pending while a
+matching run is active. Retry once the run finishes, before fast-forwarding.
 Review and integration separately require a clean working tree.
 
 ## Integrate locally

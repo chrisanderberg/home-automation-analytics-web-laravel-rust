@@ -40,3 +40,16 @@ regression test reproduced a failed receipt check after fast-forward.
 Resolving the base once under the lock for both review checks fixed it.
 The focused test and ./verify full passed, including 98 tooling tests.
 Fresh CI and reviews are pending.
+
+CI and both independent reviews passed on fe78806. CodeRabbit identified
+a clone-wide wait during active CI. A new race test timed out first on
+./ci check and then on an unrelated integration with a queued CI rerun.
+Checks now take a nonblocking shared receipt lock and report pending.
+Runs take the receipt lock before sharing the clone lock for revocation.
+The race passed and both runs completed.
+
+Full verification exposed a stalled shutdown test receiving a connection
+reset while waiting for connection refusal. A reset alone cannot prove
+shutdown. Reused the adjacent bounded port rebind check to verify both
+listeners release their ports. Four focused repeats passed. ./verify full
+passed including 99 tooling tests. Fresh CI and reviews remain pending.

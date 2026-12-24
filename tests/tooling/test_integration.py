@@ -11,7 +11,12 @@ class Integration(ReviewFixture):
             shutil.copy(ROOT / name, self.repo)
         for name in ("verify", "setup"):
             path = self.repo / name
-            path.write_text("#!/bin/sh\nexit 0\n")
+            path.write_text(f"""#!/bin/sh
+if test -f "{self.home}/pause-ci"; then
+    touch "{self.home}/started"
+    while test ! -f "{self.home}/resume"; do sleep .02; done
+fi
+""")
             path.chmod(0o755)
 
     def setUp(self):
@@ -155,3 +160,35 @@ class Integration(ReviewFixture):
                 (self.home / "resume").touch()
             output = process.communicate(timeout=10)
             self.assertEqual(process.returncode, 0, output)
+
+    def test_pending_ci_and_queued_runs_leave_unrelated_integration_available(self):
+        self.git("branch", "feature/other", "main")
+        self.reviewed()
+        self.call("./ci", "run", *self.ci)
+        busy = ["--scope", "ticket", "--target", "feature/other"]
+        started = self.home / "started"
+        resume = self.home / "resume"
+        (self.home / "pause-ci").touch()
+        runs = []
+        try:
+            for _ in range(2):
+                runs.append(subprocess.Popen(["./ci", "run", *busy], cwd=self.repo, env=self.env,
+                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT))
+                for _ in range(250):
+                    if started.exists():
+                        break
+                    time.sleep(.02)
+                self.assertTrue(started.exists())
+            check = subprocess.run(["./ci", "check", *busy], cwd=self.repo, env=self.env,
+                                   capture_output=True, text=True, timeout=2)
+            self.assertNotEqual(check.returncode, 0)
+            self.assertIn("CI pending", check.stderr)
+            result = subprocess.run(self.command(), cwd=self.repo, env=self.env,
+                                    capture_output=True, timeout=3)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        finally:
+            resume.touch()
+            for process in runs:
+                output = process.communicate(timeout=10)
+                self.assertEqual(process.returncode, 0, output)
+        self.call("./ci", "check", *busy)
