@@ -204,6 +204,7 @@ class Recovery(Installation):
         for table in ("evaluation_variants", "conditions", "controls",
                       "job_batch_jobs", "job_batches", "failed_jobs", "jobs"):
             self.sql(f"DROP TABLE {table}")
+        self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000006_add_control_archive_state'")
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000000_create_controls'")
         self.sql("DELETE FROM migrations WHERE migration='0001_01_01_000003_create_jobs_table'")
         self.command("./backup", self.project, self.archive)

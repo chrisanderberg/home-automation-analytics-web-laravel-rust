@@ -5,6 +5,7 @@ from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import socket
 import sqlite3
@@ -19,9 +20,10 @@ from recovery import InterruptibleTest, defer_interrupts, run_suite
 from tooling.application import ROOT, build_artifact
 
 
-def compose(key):
+def compose(key, token=""):
     env = {name: os.environ[name] for name in ("PATH", "HOME", "DOCKER_CONFIG") if name in os.environ}
     env["HAA_APP_KEY"] = key
+    env["ANALYTICS_API_TOKEN"] = token
     return subprocess.run(
         ["docker", "compose", "--env-file", "/dev/null", "-f", "compose.yaml",
          "config", "--format", "json"],
@@ -36,9 +38,9 @@ class Deployment(InterruptibleTest):
         cls.executable = build_artifact()["executable"]
 
     @defer_interrupts()
-    def start(self, corrupt=False, key=None):
+    def start(self, corrupt=False, key=None, token=""):
         key = key or "base64:" + base64.b64encode(os.urandom(32)).decode()
-        app = json.loads(compose(key).stdout)["services"]["app"]
+        app = json.loads(compose(key, token).stdout)["services"]["app"]
         self.health = app.get("healthcheck", {}).get("test")
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -55,6 +57,9 @@ class Deployment(InterruptibleTest):
             sock.bind(("127.0.0.1", 0))
             self.port = str(sock.getsockname()[1])
         self.env = dict(app["environment"], SERVER_HOST="127.0.0.1", SERVER_PORT=self.port)
+        return self.launch(root)
+
+    def launch(self, root):
         server = subprocess.Popen(
             ["./docker-entrypoint"], cwd=root, env=self.env,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -73,6 +78,53 @@ class Deployment(InterruptibleTest):
             server.kill()
             server.communicate()
             self.fail("Server failed to stop")
+
+    def test_discovery_rotation(self):
+        old, new = secrets.token_hex(32), secrets.token_hex(32)
+        server = self.start(token=old)
+
+        def listing(*tokens, status=200):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                client = HTTPConnection("127.0.0.1", int(self.port), timeout=3)
+                try:
+                    client.putrequest("GET", "/api/v1/controls")
+                    for token in tokens:
+                        client.putheader("Authorization", f"Bearer {token}")
+                    client.endheaders()
+                    response = client.getresponse()
+                    self.assertEqual(response.status, status)
+                    if status == 401:
+                        self.assertEqual(response.getheader("WWW-Authenticate"), "Bearer")
+                    body = response.read()
+                    check_private(body, [old.encode(), new.encode()])
+                    return json.loads(body)
+                except ConnectionRefusedError:
+                    time.sleep(0.05)
+                finally:
+                    client.close()
+            self.fail("Discovery server did not start")
+
+        self.assertTrue(listing(old) == [])
+        listing(old, old, status=401)
+        listing(old, new, status=401)
+        client = HTTPConnection("127.0.0.1", int(self.port), timeout=3)
+        try:
+            client.request("POST", "/controls", json.dumps({"name": "synthetic_control_marker"}),
+                           {"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"})
+            self.assertEqual(client.getresponse().status, 302)
+        finally:
+            client.close()
+        before = listing(old)
+        self.assertEqual(len(before), 1)
+        markers = [old.encode(), new.encode(), b"synthetic_control_marker"]
+        check_private(self.stop(server), markers)
+        self.env.update(json.loads(compose(self.env["APP_KEY"], new).stdout)["services"]["app"]["environment"])
+        self.env.update(SERVER_HOST="127.0.0.1", SERVER_PORT=self.port)
+        server = self.launch(self.database.parents[2])
+        listing(old, status=401)
+        self.assertTrue(listing(new) == before)
+        check_private(self.stop(server), markers)
 
     def test_malformed_key_stops_startup(self):
         server = self.start(key="synthetic-invalid")

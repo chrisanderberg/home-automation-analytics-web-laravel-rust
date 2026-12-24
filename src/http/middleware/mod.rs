@@ -1,3 +1,5 @@
+mod discovery;
+pub use discovery::authenticate_discovery;
 mod handle_inertia_requests;
 
 use laravel::http::{Next, middleware};

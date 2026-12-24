@@ -9,6 +9,7 @@ services:
             RUST_LOG: 'off'
             OTEL_SDK_DISABLED: 'true'
             APP_KEY: ${HAA_APP_KEY:?Set HAA_APP_KEY in .env.production}
+            ANALYTICS_API_TOKEN: ${ANALYTICS_API_TOKEN:-}
             APP_URL: http://127.0.0.1:8000
             SERVER_HOST: 0.0.0.0
             SERVER_PORT: '8000'

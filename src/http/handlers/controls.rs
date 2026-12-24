@@ -38,11 +38,11 @@ pub struct NewControl {
 }
 
 pub async fn store(Valid(mut input): Valid<NewControl>) -> laravel::Result<Redirect> {
-    input.name = input.name.split_whitespace().collect::<Vec<_>>().join(" ");
+    input.name = Control::display_name(&input.name);
     if input.name.chars().count() > 100 {
         invalid!(name => "Use at most 100 characters for the name.");
     }
-    let name_key = icu_casemap::CaseMapper::new().fold_string(&input.name).into_owned();
+    let name_key = Control::matching_key(&input.name);
     let control = db::transaction(async |_| {
         // SQLite takes the write lock before this check, including for concurrent creates.
         if Control::query()
