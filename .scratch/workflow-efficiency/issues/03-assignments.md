@@ -50,3 +50,9 @@ Status: resolved
   records now survive on both sides of a damaged line, with a nonzero exit
   and skipped count. Full verification and all three Docker suites passed.
   Fresh assembled reviews and isolated CI pending.
+- Full, Docker, isolated CI and independent Standards and Spec checks
+  passed at `f19f16d`. CodeRabbit reported two findings. A synthetic
+  second clone reproduced redirected metrics. Both Git calls now use the
+  command checkout with inherited Git overrides removed. Linked worktrees
+  retain common storage. Full verification and all Docker suites passed
+  after both corrections. Fresh reviews and isolated CI pending.

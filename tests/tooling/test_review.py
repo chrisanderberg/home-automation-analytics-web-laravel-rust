@@ -69,7 +69,25 @@ class ReviewTest(ReviewFixture):
     def test_uncertain_usage_revokes_approval_without_submission(self):
         self.simulate()
         self.call("./review", "start", *self.scope)
-        self.approve()
+
+        def rejected(diagnostic, *args):
+            result = subprocess.run(["./review", *args], cwd=self.repo, env=self.env,
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 1, result)
+            self.assertIn(diagnostic, result.stderr)
+
+        def establish_approval():
+            self.usage()
+            self.approve()
+            self.call("./review", "check", *self.scope)
+            (self.home / "args").unlink()
+
+        def verify_revocation():
+            rejected("Included capacity unknown", "run", "--standards-pass", self.head,
+                     "--spec-pass", self.head, "--synthetic")
+            self.assertFalse((self.home / "args").exists())
+            rejected("Review pending", "check", *self.scope)
+
         event_changes = [dict(status="unknown"), dict(status="partial"), dict(warning="partial")]
         capacity_changes = [
             dict(remaining=True), dict(remaining=4), dict(remaining=1.2),
@@ -79,24 +97,27 @@ class ReviewTest(ReviewFixture):
             dict(fullCapacityInMs=-1), dict(fullCapacityInMs=False),
         ]
         for change in event_changes + [dict(included=c) for c in capacity_changes]:
-            (self.home / "args").unlink(missing_ok=True)
             with self.subTest(change=change):
+                establish_approval()
                 self.usage(**change)
-                self.approve(ok=False)
-                self.assertFalse((self.home / "args").exists())
-        self.usage()
-        for env in ["SYNTHETIC_WARNING", "SYNTHETIC_USAGE_STATUS"]:
-            self.env[env] = "yes" if env == "SYNTHETIC_WARNING" else "1"
-            self.approve(ok=False)
-            del self.env[env]
+                verify_revocation()
+        for env, value in [("SYNTHETIC_WARNING", "yes"), ("SYNTHETIC_USAGE_STATUS", "1")]:
+            with self.subTest(env=env):
+                establish_approval()
+                self.env[env] = value
+                try:
+                    verify_revocation()
+                finally:
+                    del self.env[env]
         usage = self.home / "usage"
+        self.usage()
         original = usage.read_text()
         for invalid in ["", original + "\n" + original, original.replace(
                 '"remaining": 2', '"remaining": 0, "remaining": 2')]:
-            usage.write_text(invalid)
-            self.approve(ok=False)
-        self.assertFalse((self.home / "args").exists())
-        self.call("./review", "check", *self.scope, ok=False)
+            with self.subTest(response=invalid):
+                establish_approval()
+                usage.write_text(invalid)
+                verify_revocation()
 
     def test_review_waits_for_included_capacity_and_rechecks_on_resume(self):
         self.simulate()

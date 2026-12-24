@@ -72,7 +72,9 @@ JSON
   overlap and token categories can overlap. Token counts cannot establish quality.
 
 Keep the owner-only `assignment-metrics.jsonl` in the common Git directory
-local to this clone and its linked worktrees. Keep records and summaries out
+local to this clone and its linked worktrees. The command uses its own
+checkout for the tracker and storage, even when invoked from elsewhere
+with Git environment overrides. Keep records and summaries out
 of commits, review submissions and external reports. After an interrupted
 write, recording separates the next segment from the unfinished line.
 If any records are invalid, summaries print totals for valid records only,

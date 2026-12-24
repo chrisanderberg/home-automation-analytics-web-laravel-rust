@@ -36,11 +36,16 @@ def parse(raw):
     return row
 
 
+def git(*args):
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    return subprocess.check_output(["git", *args], cwd=Path(__file__).resolve().parent,
+                                   env=env, text=True, stderr=subprocess.DEVNULL)
+
+
 def check_tracker(assignment):
     feature, _, ticket = assignment.partition("/")
     target = f"issues/{ticket}-*.md" if ticket else "spec.md"
-    subprocess.run(["git", "ls-files", "--error-unmatch", "--", f":(top).scratch/{feature}/{target}"],
-                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    git("ls-files", "--error-unmatch", "--", f":(top).scratch/{feature}/{target}")
 
 
 def summarize(rows, keys):
@@ -68,9 +73,7 @@ def main():
             parser.error("--by-role requires summary")
         row = parse(sys.stdin.read())
         check_tracker(row["assignment"])
-    common = subprocess.check_output(
-        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], text=True
-    ).rstrip("\n")
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir").rstrip("\n")
     path = Path(common) / "assignment-metrics.jsonl"
     fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     with os.fdopen(fd, "a+b") as data:

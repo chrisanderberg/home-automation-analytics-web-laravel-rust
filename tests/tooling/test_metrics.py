@@ -21,6 +21,25 @@ class Metrics(GitFixture):
     def summary(self):
         return json.loads(self.call("./metrics", "summary"))
 
+    def test_record_and_summary_use_the_command_checkout(self):
+        other = self.home / "other"
+        self.git("clone", "-q", self.repo, other)
+        env = dict(self.env, GIT_DIR=str(other / ".git"), GIT_WORK_TREE=str(other),
+                   GIT_INDEX_FILE=str(other / ".git/index"))
+        command = self.repo / "metrics"
+        subprocess.run([command, "record"], cwd=other, env=env, text=True,
+                       input=json.dumps(self.assignment), check=True, timeout=10)
+        self.assertEqual(len(self.summary()), 1)
+        self.assertFalse((other / ".git/assignment-metrics.jsonl").exists())
+        self.git("-C", other, "rm", self.ticket)
+        subprocess.run([command, "record"], cwd=other, env=env, text=True,
+                       input=json.dumps(self.assignment), check=True, timeout=10)
+        for environment in (self.env, env):
+            result = subprocess.check_output([command, "summary"], cwd=other, env=environment,
+                                             text=True, timeout=10)
+            self.assertEqual(json.loads(result)[0]["segments"], 2)
+        self.assertFalse((other / ".git/assignment-metrics.jsonl").exists())
+
     def test_summary_distinguishes_zero_and_missing(self):
         self.record(elapsed_ms=1200, findings=0, output_tokens=81)
         group, = self.summary()

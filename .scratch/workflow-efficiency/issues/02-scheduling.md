@@ -49,3 +49,8 @@ After assembled review at `93908b2`, the concurrent submission test
 requires the specific lock rejection. A null repository must produce the
 unknown-capacity diagnostic. Disposable changes to both guards failed the
 focused tests. The scheduler itself is unchanged.
+
+At `f19f16d`, CodeRabbit identified a gap in revocation coverage. Every
+uncertain usage case now starts with verified approval and checks rejection,
+no submission and lost approval independently. A disposable change retaining
+approval on unknown status or state failed both corresponding cases.
