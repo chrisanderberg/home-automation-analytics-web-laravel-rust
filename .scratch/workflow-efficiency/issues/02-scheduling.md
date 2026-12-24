@@ -32,3 +32,9 @@ Merged feature/workflow-efficiency at f496ccb while retaining the original
 review base. The advisory command selected this branch using the installed
 CLI. Full verification passed, including all 145 tooling tests. No usage
 response or timing data was added to version control.
+
+Standards reported zero findings. Spec flagged capacity from another
+repository. A failing synthetic test showed the mismatch permitted a
+submission. Usage now must match the checkout's GitHub origin. The test
+passes for rejection and later resumption with a matching SSH origin.
+Full verification passed again. Fresh reviews and CI pending.

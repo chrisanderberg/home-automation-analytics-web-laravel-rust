@@ -73,7 +73,8 @@ Remove the reservation if assembly slips. Refresh the queue after each
 attempt, removing completed or stale entries. Omit queue flags on `run`
 only for a single candidate without a reservation.
 
-`schedule` reads included capacity and recommends a branch. It grants
+`schedule` reads included capacity and recommends a branch. Usage must
+match the checkout's single GitHub origin (HTTPS or SSH). It grants
 no approval and books no remote slot. Supply the same queue to `run`,
 which checks usage again and serializes submissions across linked
 worktrees. Keep other clones under the same coordinator. If busy,

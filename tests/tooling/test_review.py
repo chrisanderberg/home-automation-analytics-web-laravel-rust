@@ -23,6 +23,7 @@ class ReviewFixture(unittest.TestCase):
         self.env = {**git_environment(), "HOME": str(self.home),
                     "PATH": f"{self.home}:{os.environ['PATH']}"}
         self.git("init", "-q", "-b", "main")
+        self.git("remote", "add", "origin", "https://github.com/synthetic/example.git")
         self.git("config", "user.name", "Synthetic")
         self.git("config", "user.email", "test@example.invalid")
         self.spec = ".scratch/example/spec.md"
@@ -63,10 +64,10 @@ class ReviewFixture(unittest.TestCase):
         self.git("commit", "-qm", value)
         return self.git("rev-parse", "HEAD")
 
-    def usage(self, remaining=2, **overrides):
+    def usage(self, remaining=2, repository="synthetic/example", **overrides):
         event = dict(type="status", phase="usage", status="complete",
                      includedReviews=dict(state="available", remaining=remaining, limit=3,
-                                          repository="synthetic/example", rollingWindowMs=60000,
+                                          repository=repository, rollingWindowMs=60000,
                                           fullCapacityInMs=40000),
                      organization="private-synthetic")
         event.update(overrides)
@@ -104,6 +105,17 @@ printf "%s\\n" "$@" > "$HOME/args"
 
 
 class ReviewTest(ReviewFixture):
+    def test_capacity_must_match_github_origin_before_submission(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.usage(repository="synthetic/other")
+        self.approve(ok=False)
+        self.assertFalse((self.home / "args").exists())
+        self.call("./review", "check", *self.scope, ok=False)
+        self.git("remote", "set-url", "origin", "git@github.com:synthetic/other.git")
+        self.approve()
+        self.call("./review", "check", *self.scope)
+
     def test_schedule_recommends_a_recheck_without_disclosing_usage(self):
         self.simulate()
         self.usage(includedReviews=dict(state="available", remaining=0, limit=3,

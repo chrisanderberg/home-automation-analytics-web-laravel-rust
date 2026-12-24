@@ -205,6 +205,15 @@ def locked(state, *, writing=False):
         yield
 
 
+def matches_origin(repository):
+    origin = subprocess.run(["git", "remote", "get-url", "--all", "origin"],
+                            capture_output=True, text=True)
+    match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+                         r"([\w.-]+/[\w.-]+?)(?:\.git)?/?\n?", origin.stdout, re.I | re.ASCII)
+    return (origin.returncode == 0 and not origin.stderr and match
+            and isinstance(repository, str) and repository.lower() == match[1].lower())
+
+
 def capacity():
     unknown = "Included capacity unknown. Retry after checking CLI availability."
     try:
@@ -221,7 +230,7 @@ def capacity():
                                      "organization", "billingPeriod", "reviewCredits"}
                 and included.keys() <= {"state", "repository", "fullCapacityInMs",
                                         "limit", "remaining", "rollingWindowMs", "nextAvailableInMs"}
-                and isinstance(included["repository"], str) and included["repository"].strip()
+                and matches_origin(included["repository"])
                 and type(included["rollingWindowMs"]) is int and included["rollingWindowMs"] > 0
                 and type(included["fullCapacityInMs"]) is int and included["fullCapacityInMs"] >= 0
                 and type(remaining) is type(limit) is int and 0 <= remaining <= limit
