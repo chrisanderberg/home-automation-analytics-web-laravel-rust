@@ -4,7 +4,7 @@
 
 Blocked by: 02
 
-Status: claimed
+Status: resolved
 
 Base: feature/experiment-definitions 401752c6d27f73819b947c0139f02700e97025fd
 
@@ -55,3 +55,8 @@ User stories: 5, 10, 11, 12, 13, 15, 19, 20, 21, 29
 - Ticket 03 draft retention failed when the default filter removed a concurrently archived row. Before the fix, the two-session Chromium journey failed at the stale model step on desktop (9,303 ms) and mobile (8,969 ms). The mobile run used the same disposable browser runner directly because the focused command stops at the first failure. The invalid condition draft also failed on the original UI on mobile (8,976 ms).
 - An open definition editor now keeps its own row visible until cancellation or a successful save. Counts still use archive status. The stale model journey passed in 13,351 ms. Expanded ./verify focused browser welcome passed in 15,429 ms at both sizes, including another rename during review, Copy ID, missing model readiness, invalid condition and evaluation variant drafts, unrelated archived siblings, filter toggles and hiding after close. Both sessions retain the origin guard.
 - Feature tip 8ea887d14e49728363019be52859f800854bb3a9 was already merged. On e976d6870ae5681a05d3417f91eeb4bdd0d63788, ./verify full passed in 192,167 ms including 155 tooling tests. ./verify docker passed in 261,249 ms with 5 lifecycle, 7 deployment and 12 recovery tests. Concurrent elapsed time was 261,251 ms. Only this claimed ticket changed afterward.
+
+### Integration
+
+- Independent clean full and Docker CI passed. The scoped binding warning from Standards and the draft loss during concurrent archival from Spec were corrected. Final Standards, Spec and CodeRabbit reviews reported zero findings.
+- Fast-forwarded feature/experiment-definitions to 1a021f5f978bd609353a26219ba29479cd236b7c. Review passed on both source and destination.
