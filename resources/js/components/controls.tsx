@@ -1,9 +1,23 @@
 import { useForm } from '@inertiajs/react';
-import { useId, useState } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
 import type { Entry } from '../types/controls';
 
 export const action =
     'inline-flex cursor-pointer rounded-xl bg-[#15695f] px-5 py-3 font-semibold text-white hover:bg-[#11564e] disabled:opacity-60';
+
+export type MissingHandler = (response: { status: number }) => false | undefined;
+export const MissingEntry = createContext<MissingHandler | undefined>(undefined);
+
+export function useMissingEntry() {
+    const [missing, setMissing] = useState(false);
+    const onHttpException: MissingHandler = (response) => {
+        if (response.status === 404) {
+            setMissing(true);
+            return false;
+        }
+    };
+    return { missing, onHttpException };
+}
 
 type FormProps = { kind: string; url: string; close: () => void; entry?: Entry; retired?: boolean };
 
@@ -29,8 +43,7 @@ export function EditMetadata({ kind, url, entry, editing, edit, close, retired }
 }
 
 export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
-    const [missing, setMissing] = useState(false);
-    const deleted = retired || missing;
+    const onHttpException = useContext(MissingEntry);
     const form = useForm({
         name: entry?.name ?? '',
         description: entry?.description ?? '',
@@ -38,41 +51,36 @@ export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
     });
     const stale = entry && entry.revision !== form.data.revision;
     const nameHelp = useId();
-    const nameError = !deleted && form.errors.name ? `${nameHelp}-error` : undefined;
+    const nameError = !retired && form.errors.name ? `${nameHelp}-error` : undefined;
     const descriptionHelp = useId();
-    const descriptionError = !deleted && form.errors.description ? `${descriptionHelp}-error` : undefined;
+    const descriptionError = !retired && form.errors.description ? `${descriptionHelp}-error` : undefined;
     return (
         <form
             className="space-y-4 rounded-2xl bg-white p-6 shadow-sm"
             onSubmit={(event) => {
                 event.preventDefault();
-                if (deleted || stale) return;
+                if (retired || stale) return;
                 if (entry) {
                     form.put(url, {
                         preserveScroll: true,
                         onSuccess: close,
-                        onHttpException: (response) => {
-                            if (response.status === 404) {
-                                setMissing(true);
-                                return false;
-                            }
-                        },
+                        onHttpException,
                     });
                 } else {
-                    form.post(url, { preserveScroll: kind !== 'control', onSuccess: close });
+                    form.post(url, { preserveScroll: kind !== 'control', onSuccess: close, onHttpException });
                 }
             }}
         >
             <h2 className="text-xl font-semibold">
                 {entry ? 'Edit' : 'New'} {kind}
             </h2>
-            {deleted && (
+            {retired && (
                 <p role="alert" className="rounded-lg bg-amber-100 p-3 text-amber-950">
-                    This {kind} was deleted. Its original identifier is permanently retired. Copy your draft before
-                    dismissing it. A replacement with the same name has a different identifier.
+                    This {entry ? kind : 'control'} was deleted. Its original identifier is permanently retired. Copy
+                    your draft before dismissing it. A replacement with the same name has a different identifier.
                 </p>
             )}
-            {!deleted && entry?.hasEvidence && (
+            {!retired && entry?.hasEvidence && (
                 <p className="rounded-lg bg-amber-100 p-3 text-amber-950">
                     Corrections only. Existing evidence stays with this {kind}. If the meaning changes, create a new
                     definition and coordinate the change with your external system.
@@ -86,9 +94,9 @@ export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
                 Name
                 <input
                     name="name"
-                    aria-required={deleted ? undefined : true}
+                    aria-required={retired ? undefined : true}
                     className="mt-2 block w-full rounded-lg border p-3 font-normal"
-                    readOnly={deleted}
+                    readOnly={retired}
                     value={form.data.name}
                     onChange={(event) => form.setData('name', event.target.value)}
                     aria-invalid={!!nameError}
@@ -108,7 +116,7 @@ export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
                 <textarea
                     name="description"
                     className="mt-2 block w-full rounded-lg border p-3 font-normal"
-                    readOnly={deleted}
+                    readOnly={retired}
                     value={form.data.description}
                     onChange={(event) => form.setData('description', event.target.value)}
                     aria-invalid={!!descriptionError}
@@ -123,7 +131,7 @@ export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
                     {form.errors.description}
                 </p>
             )}
-            {!deleted && stale && !form.processing && (
+            {!retired && stale && !form.processing && (
                 <div role="alert" className="space-y-2 rounded-xl bg-amber-100 p-4 text-amber-950">
                     <p>{form.errors.revision ?? 'Review the latest values before saving again.'}</p>
                     <strong>Latest name</strong>
@@ -143,7 +151,7 @@ export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
                 </div>
             )}
             <div className="flex flex-wrap gap-4">
-                {!deleted && (
+                {!retired && (
                     <button type="submit" className={action} disabled={form.processing || stale}>
                         Save {kind}
                     </button>
@@ -158,7 +166,7 @@ export function MetadataForm({ kind, url, close, entry, retired }: FormProps) {
                         close();
                     }}
                 >
-                    {deleted ? 'Dismiss draft' : 'Cancel'}
+                    {retired ? 'Dismiss draft' : 'Cancel'}
                 </button>
             </div>
         </form>
@@ -206,6 +214,7 @@ export function ArchiveButton({
     name?: string;
     archived: boolean;
 }) {
+    const onHttpException = useContext(MissingEntry);
     const form = useForm({});
     const verb = archived ? 'Reactivate' : 'Archive';
     return (
@@ -214,7 +223,9 @@ export function ArchiveButton({
             className="block min-h-11 cursor-pointer font-semibold text-teal-800 underline disabled:opacity-60"
             disabled={form.processing}
             aria-label={name ? `${verb} ${kind} ${name}` : undefined}
-            onClick={() => form.submit(archived ? 'delete' : 'put', `${url}/archive`, { preserveScroll: true })}
+            onClick={() =>
+                form.submit(archived ? 'delete' : 'put', `${url}/archive`, { preserveScroll: true, onHttpException })
+            }
         >
             {verb} {kind}
         </button>

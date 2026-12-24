@@ -1,11 +1,14 @@
 import CopyId from '../../components/CopyId';
 import { Link, useForm } from '@inertiajs/react';
-import { useId, useRef, useState } from 'react';
+import { useContext, useId, useRef, useState } from 'react';
 import {
     action,
     EditMetadata,
     MetadataForm,
     Missing,
+    MissingEntry,
+    type MissingHandler,
+    useMissingEntry,
     ArchiveButton,
     useArchiveFilter,
 } from '../../components/controls';
@@ -24,6 +27,7 @@ type Props = {
 
 export default function Show({ control, models, conditions, variants, status, missing, impact }: Props) {
     const [editingControl, setEditingControl] = useState(false);
+    const { missing: retired, onHttpException } = useMissingEntry();
     const groups = [
         {
             title: 'Models',
@@ -55,54 +59,78 @@ export default function Show({ control, models, conditions, variants, status, mi
                 </Link>
                 <h1 className="mt-7 font-serif text-4xl">{control.name}</h1>
                 {control.description && <p className="mt-3 whitespace-pre-wrap">{control.description}</p>}
-                <EditMetadata
-                    key={`edit-${control.id}`}
-                    editing={editingControl}
-                    edit={() => setEditingControl(true)}
-                    close={() => setEditingControl(false)}
-                    kind="control"
-                    entry={control}
-                    url={`/controls/${control.id}`}
-                />
-                <CopyId key={`copy-${control.id}`} id={control.id} label={`control ${control.name}`} />
-                <div
-                    aria-live="polite"
-                    className={`my-6 rounded-xl px-5 py-4 ${status === 'Ready' ? 'bg-teal-100 text-teal-950' : 'bg-amber-100 text-amber-950'}`}
-                >
-                    <strong>{status}</strong>
-                    {status === 'Archived' && <p>All combinations are suspended.</p>}
-                    <Missing types={missing} />
-                    {status === 'Ready' && (
-                        <p>
-                            Every combination of active models, conditions and evaluation variants is available without
-                            registration. Ready describes configuration only. It does not confirm that evidence is
-                            arriving.
-                        </p>
+                <MissingEntry value={onHttpException}>
+                    {retired && !editingControl ? (
+                        <p role="alert">This control was deleted. Its identifier is permanently retired.</p>
+                    ) : (
+                        <EditMetadata
+                            retired={retired}
+                            key={`edit-${control.id}`}
+                            editing={editingControl}
+                            edit={() => setEditingControl(true)}
+                            close={() => setEditingControl(false)}
+                            kind="control"
+                            entry={control}
+                            url={`/controls/${control.id}`}
+                        />
                     )}
-                </div>
-                {control.hasEvidence && <EvidenceNotice archived={status === 'Archived'} />}
-                <ArchiveButton url={`/controls/${control.id}`} kind="control" archived={status === 'Archived'} />
-                <DeleteControl
-                    control={control}
-                    impact={impact}
-                    counts={groups
-                        .map(({ entries, kind }) => `${entries.length} ${kind}${entries.length === 1 ? '' : 's'}`)
-                        .join(', ')}
-                />
-                {groups.map((group) => (
-                    <DefinitionGroup key={group.path} {...group} url={`/controls/${control.id}/${group.path}`} />
-                ))}
+                    {!retired && (
+                        <>
+                            <CopyId key={`copy-${control.id}`} id={control.id} label={`control ${control.name}`} />
+                            <div
+                                aria-live="polite"
+                                className={`my-6 rounded-xl px-5 py-4 ${status === 'Ready' ? 'bg-teal-100 text-teal-950' : 'bg-amber-100 text-amber-950'}`}
+                            >
+                                <strong>{status}</strong>
+                                {status === 'Archived' && <p>All combinations are suspended.</p>}
+                                <Missing types={missing} />
+                                {status === 'Ready' && (
+                                    <p>
+                                        Every combination of active models, conditions and evaluation variants is
+                                        available without registration. Ready describes configuration only. It does not
+                                        confirm that evidence is arriving.
+                                    </p>
+                                )}
+                            </div>
+                            {control.hasEvidence && <EvidenceNotice archived={status === 'Archived'} />}
+                            <ArchiveButton
+                                url={`/controls/${control.id}`}
+                                kind="control"
+                                archived={status === 'Archived'}
+                            />
+                            <DeleteControl
+                                control={control}
+                                impact={impact}
+                                counts={groups
+                                    .map(
+                                        ({ entries, kind }) =>
+                                            `${entries.length} ${kind}${entries.length === 1 ? '' : 's'}`,
+                                    )
+                                    .join(', ')}
+                            />
+                        </>
+                    )}
+                    {groups.map((group) => (
+                        <DefinitionGroup
+                            retired={retired}
+                            key={group.path}
+                            {...group}
+                            url={`/controls/${control.id}/${group.path}`}
+                        />
+                    ))}
+                </MissingEntry>
             </main>
         </div>
     );
 }
 
-function AddDefinition({ kind, url }: { kind: string; url: string }) {
+function AddDefinition({ kind, url, retired }: { kind: string; url: string; retired: boolean }) {
     const [creating, setCreating] = useState(false);
+    if (retired && !creating) return null;
     return (
         <div className="mt-4">
             {creating ? (
-                <MetadataForm kind={kind} url={url} close={() => setCreating(false)} />
+                <MetadataForm retired={retired} kind={kind} url={url} close={() => setCreating(false)} />
             ) : (
                 <button type="button" className={action} onClick={() => setCreating(true)}>
                     Add {kind}
@@ -114,18 +142,21 @@ function AddDefinition({ kind, url }: { kind: string; url: string }) {
 
 function DefinitionGroup({
     title,
-    entries,
+    entries: definitions,
+    retired: controlRetired,
     kind,
     hint,
     url,
 }: {
     title: string;
     entries: Definition[];
+    retired: boolean;
     kind: string;
     hint: string;
     url: string;
 }) {
     const [drafts, setDrafts] = useState<Definition[]>([]);
+    const entries = controlRetired ? [] : definitions;
     const current = new Set(entries.map((entry) => entry.id));
     const retired = drafts.filter((draft) => !current.has(draft.id));
     const { showArchived, activeCount, filter } = useArchiveFilter(
@@ -156,7 +187,7 @@ function DefinitionGroup({
                     />
                 ))}
             </ul>
-            <AddDefinition kind={kind} url={url} />
+            <AddDefinition retired={controlRetired} kind={kind} url={url} />
         </section>
     );
 }
@@ -166,7 +197,7 @@ function DefinitionRow({
     kind,
     url,
     showArchived,
-    retired,
+    retired: removed,
     editing,
     edit,
     close,
@@ -180,7 +211,10 @@ function DefinitionRow({
     edit: () => void;
     close: () => void;
 }) {
-    const { deleting, deletion } = useDefinitionDeletion({ entry, kind, url });
+    const { missing, onHttpException } = useMissingEntry();
+    const retired = removed || missing;
+    const { deleting, deletion } = useDefinitionDeletion({ entry, kind, url, onHttpException });
+    if (retired && !editing) return null;
     if (entry.archived && !showArchived && !editing && !deleting) return null;
 
     return (
@@ -188,23 +222,25 @@ function DefinitionRow({
             <strong>{entry.name}</strong>
             {entry.archived && <span className="ml-2 text-sm">Archived</span>}
             {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
-            <EditMetadata
-                kind={kind}
-                entry={entry}
-                url={url}
-                editing={editing}
-                edit={edit}
-                close={close}
-                retired={retired}
-            />
-            {!retired && (
-                <>
-                    <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
-                    {entry.hasEvidence && <EvidenceNotice archived={entry.archived} />}
-                    <ArchiveButton url={url} kind={kind} name={entry.name} archived={entry.archived} />
-                    {deletion}
-                </>
-            )}
+            <MissingEntry value={onHttpException}>
+                <EditMetadata
+                    kind={kind}
+                    entry={entry}
+                    url={url}
+                    editing={editing}
+                    edit={edit}
+                    close={close}
+                    retired={retired}
+                />
+                {!retired && (
+                    <>
+                        <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
+                        {entry.hasEvidence && <EvidenceNotice archived={entry.archived} />}
+                        <ArchiveButton url={url} kind={kind} name={entry.name} archived={entry.archived} />
+                        {deletion}
+                    </>
+                )}
+            </MissingEntry>
         </li>
     );
 }
@@ -253,6 +289,7 @@ function ConfirmDeletion({
     changed,
     cancel,
 }: DeletionProps & { changed: boolean; cancel: () => void }) {
+    const onHttpException = useContext(MissingEntry);
     const form = useForm({ name: '', impact });
     const errorId = useId();
     const error = form.errors.name || form.errors.impact;
@@ -262,7 +299,7 @@ function ConfirmDeletion({
             className="my-4 space-y-3 rounded-xl border border-red-300 bg-white p-5"
             onSubmit={(event) => {
                 event.preventDefault();
-                if (ready) form.delete(`/controls/${control.id}`, { preserveScroll: 'errors' });
+                if (ready) form.delete(`/controls/${control.id}`, { preserveScroll: 'errors', onHttpException });
             }}
         >
             <h2 className="text-xl font-semibold">Delete {control.name}?</h2>
@@ -310,7 +347,17 @@ function ConfirmDeletion({
     );
 }
 
-function useDefinitionDeletion({ entry, kind, url }: { entry: Definition; kind: string; url: string }) {
+function useDefinitionDeletion({
+    entry,
+    kind,
+    url,
+    onHttpException,
+}: {
+    entry: Definition;
+    kind: string;
+    url: string;
+    onHttpException: MissingHandler;
+}) {
     const [confirming, setConfirming] = useState(false);
     const dialog = useRef<HTMLDialogElement>(null);
     const title = useId();
@@ -381,6 +428,7 @@ function useDefinitionDeletion({ entry, kind, url }: { entry: Definition; kind: 
                         onClick={() =>
                             form.delete(url, {
                                 preserveScroll: true,
+                                onHttpException,
                                 onSuccess: () => dialog.current?.close(),
                                 onError: (errors) => {
                                     if (!errors.confirmed) dialog.current?.close();
