@@ -59,6 +59,7 @@ class Deployment(InterruptibleTest):
         self.env = dict(app["environment"], SERVER_HOST="127.0.0.1", SERVER_PORT=self.port)
         return self.launch(root)
 
+    @defer_interrupts()
     def launch(self, root):
         server = subprocess.Popen(
             ["./docker-entrypoint"], cwd=root, env=self.env,
