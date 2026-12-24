@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -55,6 +56,23 @@ def nested_repository(root):
         if "HEAD" in files and "objects" in folders and "refs" in folders:
             return True
     return False
+
+
+def checkout_history(admin, candidate):
+    # Formatted reflogs omit old IDs, which can survive deletion of a newer entry.
+    history = set()
+    zero = b"0" * len(candidate)
+    with (admin / "logs/HEAD").open("rb") as entries:
+        for line in entries:
+            match = re.fullmatch(rb"([0-9a-f]+) ([0-9a-f]+) [^\t\n]* <[^>\n]*> [0-9]+ [+-][0-9]{4}(?:\t.*)?\n", line)
+            if not match or any(len(oid) != len(candidate) for oid in match.groups()):
+                raise ValueError("malformed HEAD reflog")
+            history.update(oid.decode("ascii") for oid in match.groups() if oid != zero)
+    for name in ("ORIG_HEAD", "COMMIT_EDITMSG"):
+        commit = git("rev-parse", "--revs-only", name)
+        if commit:
+            history.add(commit)
+    return "\n".join(history)
 
 
 def retire(common, destination, candidate, receipt, locks):
@@ -107,13 +125,9 @@ def retire(common, destination, candidate, receipt, locks):
         return "hidden index changes possible"
     if git("for-each-ref", "--count=1", "refs/worktree", "refs/bisect", "refs/rewritten"):
         return "private worktree references"
-    history = git("reflog", "--format=%H", "HEAD")
-    for name in ("ORIG_HEAD", "COMMIT_EDITMSG"):
-        commit = git("rev-parse", "--revs-only", name)
-        if commit:
-            history += "\n" + commit
-    if subprocess.check_output(["git", "rev-list", "-1", "--stdin", "--not", "--branches", "--tags",
-                                "--remotes"], input=history, text=True):
+    history = checkout_history(marker.parent, candidate)
+    if subprocess.check_output(["git", "rev-list", "-1", "--stdin", "--not", candidate],
+                               input=history, text=True):
         return "unique commits in checkout history"
     key = hashlib.sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest()
     if (common / "haa-ci" / (key + ".json")).read_text() != json.dumps(receipt, indent=2) + "\n":

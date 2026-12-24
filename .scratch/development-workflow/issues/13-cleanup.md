@@ -66,3 +66,14 @@ recognizes a revision. All three focused examples passed.
 
 Corrected ./verify full passed with 114 tooling tests. Fresh committed
 CI and reviews remain pending.
+
+Independent CI passed on ae7c207. Both reviews identified a detached
+commit retained only by the old ID in the private HEAD log after deleting
+a reflog entry. The reproducer failed with formatted Git output. The
+corrected check validates raw entries, checks both nonzero IDs, skips a
+truncated log and requires reachability from the verified candidate itself.
+This conservatively preserves worktrees whose history also includes
+commits saved only on another branch. Focused regressions passed.
+
+Corrected ./verify full passed with 116 tooling tests. Fresh committed
+CI and reviews remain pending.

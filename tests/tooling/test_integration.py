@@ -184,6 +184,24 @@ fi
         self.assertIn("unique", self.call(*self.command()))
         self.assertEqual(self.git("rev-parse", "COMMIT_EDITMSG"), unique)
 
+    def test_retirement_preserves_commit_only_on_old_side_of_head_reflog(self):
+        self.agent()
+        self.git("switch", "--detach")
+        unique = self.commit("unfinished")
+        self.git("switch", "agent")
+        self.git("reflog", "delete", "HEAD@{1}")
+        self.assertNotIn(unique, self.git("reflog", "--format=%H", "HEAD"))
+        self.assertIn("unique", self.call(*self.command()))
+        self.assertTrue(self.repo.exists())
+
+    def test_retirement_skips_malformed_private_reflog(self):
+        self.agent()
+        log = self.git("rev-parse", "--git-path", "logs/HEAD")
+        with open(log, "ab") as entries:
+            entries.write(b"truncated entry")
+        self.assertIn("malformed HEAD reflog", self.call(*self.command()))
+        self.assertTrue(self.repo.exists())
+
     def test_target_name_as_base_stays_pinned_across_fast_forward(self):
         self.reviewed()
         self.call("./ci", "run", *self.ci)
