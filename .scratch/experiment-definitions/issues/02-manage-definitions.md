@@ -33,3 +33,14 @@ Claimed on t3/manage-experiment-definitions at feature/experiment-definitions ba
 - ./verify full passed in 183.651 seconds including formatting, Clippy, 10 Rust tests, frontend type and lint checks, build, desktop and mobile Chromium and 155 tooling tests including trials.
 - ./verify docker passed in 236.523 seconds including five lifecycle, six deployment and eleven recovery tests. Combined measured verification elapsed time was 420,195 ms.
 - Status remains claimed pending coordinator CI and independent reviews. No review submission, integration, push or deployment.
+
+### Standards corrections
+
+- Verified feature/experiment-definitions at 07c3e7642958d046ec667c60b2046c3a56a77857 was already merged. The corrective implementation is 9ebb2d10e46e846b58b564c70389e4d33de8e107. Ticket 06 remains independent.
+- Removed the temporary All and Default key defaults after backfill in the unshipped migration. Laravel for Rust 0.4.0 supports this through the schema builder's change operation on SQLite. Both model fields remain required and every create supplies its key.
+- Shared display name preparation and folding across the three definition handlers. A shared action awaits the scoped collision check and typed insert inside one write transaction. Each resource retains its own validated fill struct, relation, error message and typed create operation.
+- All eight focused controls HTTP tests passed, including scoped Unicode collisions and concurrent writes. No public behavior changed.
+- A disposable Docker upgrade check passed in 229.892 seconds including build and cleanup. Two synthetic controls retained all four earlier definitions with their original identifiers, ownership and names. The keys were backfilled, both column defaults were absent and the unique indexes and foreign keys remained in place.
+- ./verify full passed in 248.269 seconds including Rust and frontend checks, desktop and mobile Chromium and 155 tooling tests.
+- ./verify docker passed in 281.708 seconds including five lifecycle, six deployment and eleven recovery tests. Combined elapsed time for the two verification suites was 529,977 ms.
+- Only the ticket changed after verification of the implementation. Status remains claimed for coordinator handoff.
