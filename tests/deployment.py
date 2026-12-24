@@ -13,6 +13,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+from lifecycle import check_private
 from recovery import InterruptibleTest, defer_interrupts, run_suite
 from tooling.application import ROOT, build_artifact
 
@@ -103,7 +104,7 @@ class Deployment(InterruptibleTest):
         probe = [arg.replace("$$", "$") for arg in self.health[1:]]
         subprocess.run(probe, env=self.env, check=True, timeout=5)
         output = self.stop(server)
-        self.assertNotIn(b"synthetic_privacy_marker", output)
+        self.check_server_output(output)
         self.assertNotIn(b"fonts.bunny.net", page)
         self.assertIn(b"/build/", page)
         with sqlite3.connect(self.database) as db:
@@ -112,6 +113,14 @@ class Deployment(InterruptibleTest):
         self.assertEqual(self.env["APP_DEBUG"], "false")
         self.assertEqual(self.env["RUST_LOG"], "off")
         self.assertEqual(self.env["OTEL_SDK_DISABLED"], "true")
+
+    def check_server_output(self, output):
+        check_private(output, [b"synthetic_privacy_marker"])
+
+    def test_disclosure_does_not_print_server_output(self):
+        with self.assertRaises(AssertionError) as failure:
+            self.check_server_output(b"synthetic_privacy_marker extra_diagnostic")
+        self.assertNotIn("extra_diagnostic", str(failure.exception))
 
     def test_compose_preserves_plugin_paths_and_isolates_project_settings(self):
         with tempfile.TemporaryDirectory() as directory:

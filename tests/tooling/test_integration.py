@@ -1,5 +1,8 @@
-from contextlib import closing
+from contextlib import ExitStack, closing, contextmanager, suppress
 import fcntl
+import os
+import select
+import signal
 import shutil
 import sqlite3
 import subprocess
@@ -10,7 +13,35 @@ from application import build_artifact
 from test_review import ReviewFixture, ROOT
 
 
+@contextmanager
+def race_process(command, **options):
+    process = subprocess.Popen(command, start_new_session=True, **options)
+    try:
+        yield process
+    finally:
+        if process.returncode is None or not process.stdout.closed:
+            # A stalled Git hook may still hold the pipe after Git exits.
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.communicate(timeout=2)
+            except subprocess.TimeoutExpired:
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                process.stdout.close()
+                process.wait(timeout=2)
+
+
 class Integration(ReviewFixture):
+    def test_timeout_stops_stalled_hook_before_it_can_continue(self):
+        command = ["sh", "-c", 'echo ready; sleep 1; touch "$HOME/continued"']
+        with self.assertRaises(subprocess.TimeoutExpired):
+            with race_process(command, cwd=self.repo, env=self.env, stdout=subprocess.PIPE) as process:
+                self.assertEqual(process.stdout.readline(), b"ready\n")
+                process.communicate(timeout=.1)
+        self.assertIsNotNone(process.returncode)
+        self.assertFalse((self.home / "continued").exists())
+
     def prepare(self):
         (self.repo / "storage/app").mkdir(parents=True)
         shutil.copy(ROOT / "storage/app/.gitignore", self.repo / "storage/app")
@@ -299,10 +330,10 @@ os.execv({shutil.which("git")!r}, sys.argv)
         hook.write_text('#!/bin/sh\ntouch "$HOME/merged"\nwhile [ ! -f "$HOME/resume" ]; do sleep .02; done\n')
         hook.chmod(0o755)
         options = dict(cwd=self.repo, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        with subprocess.Popen(self.command(), **options) as integration:
+        with race_process(self.command(), **options) as integration:
             try:
                 self.wait_for(lambda: (self.home / "merged").exists())
-                with subprocess.Popen(["./ci", "run", *other], **options) as run:
+                with race_process(["./ci", "run", *other], **options) as run:
                     try:
                         state = self.operator / ".git/haa-ci"
                         self.wait_for(lambda: len(list(state.glob("*.lock"))) == 2)
@@ -409,9 +440,13 @@ os.execv({shutil.which("git")!r}, sys.argv)
         self.call("./ci", "run", *self.ci)
         commands[second] = self.command()
 
-        processes = {root: subprocess.Popen(cmd, cwd=root, env=self.env, stdout=subprocess.PIPE,
-                                            stderr=subprocess.STDOUT) for root, cmd in commands.items()}
-        outputs = [process.communicate(timeout=20) for process in processes.values()]
+        with ExitStack() as stack:
+            processes = {
+                root: stack.enter_context(race_process(cmd, cwd=root, env=self.env,
+                                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT))
+                for root, cmd in commands.items()
+            }
+            outputs = [process.communicate(timeout=20) for process in processes.values()]
         self.assertEqual(sorted(p.returncode for p in processes.values()), [0, 1], outputs)
         self.repo = next(root for root, p in processes.items() if p.returncode)
         self.call(*commands[self.repo], ok=False)
@@ -434,7 +469,7 @@ os.execv({shutil.which("git")!r}, sys.argv)
         hook = self.repo / ".git/hooks/post-merge"
         hook.write_text('#!/bin/sh\ntouch "$HOME/merged"\nwhile [ ! -f "$HOME/resume" ]; do sleep .02; done\n')
         hook.chmod(0o755)
-        with subprocess.Popen(self.command(), cwd=self.repo, env=self.env,
+        with race_process(self.command(), cwd=self.repo, env=self.env,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
             try:
                 for _ in range(250):
@@ -458,25 +493,29 @@ os.execv({shutil.which("git")!r}, sys.argv)
         started = self.home / "started"
         resume = self.home / "resume"
         (self.home / "pause-ci").touch()
-        runs = []
-        try:
-            for _ in range(2):
-                runs.append(subprocess.Popen(["./ci", "run", *busy], cwd=self.repo, env=self.env,
-                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT))
-                for _ in range(250):
-                    if started.exists():
-                        break
-                    time.sleep(.02)
-                self.assertTrue(started.exists())
-            check = subprocess.run(["./ci", "check", *busy], cwd=self.repo, env=self.env,
-                                   capture_output=True, text=True, timeout=2)
-            self.assertNotEqual(check.returncode, 0)
-            self.assertIn("CI pending", check.stderr)
-            result = subprocess.run(self.command(), cwd=self.repo, env=self.env,
-                                    capture_output=True, timeout=3)
-            self.assertEqual(result.returncode, 0, result.stderr)
-        finally:
-            resume.touch()
+        with ExitStack() as stack:
+            runs = []
+            try:
+                for _ in range(2):
+                    runs.append(stack.enter_context(race_process(
+                        ["./ci", "run", *busy], cwd=self.repo, env=self.env,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    )))
+                    if len(runs) == 1:
+                        self.wait_for(started.exists)
+                    else:
+                        stream = runs[1].stdout
+                        self.assertTrue(select.select([stream], [], [], 5)[0], "Missing CI queue notice")
+                        self.assertEqual(stream.readline(), b"Waiting for active CI run\n")
+                check = subprocess.run(["./ci", "check", *busy], cwd=self.repo, env=self.env,
+                                       capture_output=True, text=True, timeout=2)
+                self.assertNotEqual(check.returncode, 0)
+                self.assertIn("CI pending", check.stderr)
+                result = subprocess.run(self.command(), cwd=self.repo, env=self.env,
+                                        capture_output=True, timeout=3)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            finally:
+                resume.touch()
             for process in runs:
                 output = process.communicate(timeout=10)
                 self.assertEqual(process.returncode, 0, output)

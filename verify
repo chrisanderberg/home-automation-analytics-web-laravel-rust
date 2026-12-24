@@ -27,17 +27,28 @@ def run_command(checkout, command, require_tests=False, browser_url=None):
         env["CARGO_TARGET_DIR"] = str(ROOT / "target")
         env["CARGO_BUILD_BUILD_DIR"] = str(ROOT / "target")
     try:
-        result = subprocess.run(
+        process = subprocess.Popen(
             command, cwd=ROOT, text=True, env=env, pass_fds=(checkout,),
             stdout=subprocess.PIPE if require_tests else None,
         )
+        try:
+            output, _ = process.communicate()
+        except KeyboardInterrupt:
+            # Ctrl+C also reaches the foreground suite. Give Compose teardown
+            # the same grace as local CI before forcing the suite to exit.
+            try:
+                process.communicate(timeout=45)
+            except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                process.kill()
+                process.wait(timeout=5)
+            sys.exit(f"Interrupted {name}")
     except OSError as error:
         sys.exit(f"FAILED {name} ({error})")
     if require_tests:
-        print(result.stdout, end="")
-    if result.returncode:
-        sys.exit(f"FAILED {name} (exit {result.returncode})")
-    if require_tests and not re.search(r"^test result: ok\. [1-9]\d* passed", result.stdout, re.M):
+        print(output, end="")
+    if process.returncode:
+        sys.exit(f"FAILED {name} (exit {process.returncode})")
+    if require_tests and not re.search(r"^test result: ok\. [1-9]\d* passed", output, re.M):
         sys.exit(f"FAILED {name} (No tests passed. Check the filter.)")
 
 

@@ -145,7 +145,11 @@ def main():
     evidence = json.dumps(candidate, indent=2) + "\n"
     with (state / (key + ".lock")).open("a") as lock:
         if args.command == "run":
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("Waiting for active CI run", file=sys.stderr, flush=True)
+                fcntl.flock(lock, fcntl.LOCK_EX)
             # Only revocation needs the clone lock. Queued runs wait above.
             with (state.parent / "haa-integration.lock").open("a") as integration:
                 fcntl.flock(integration, fcntl.LOCK_SH)

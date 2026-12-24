@@ -166,6 +166,27 @@ class Example(unittest.TestCase):
         self.assertNotIn(url, result.stdout + result.stderr)
         self.assertEqual((self.root / "origin").read_text(), url)
 
+    def test_docker_interrupt_waits_for_suite_cleanup(self):
+        tests = self.root / "tests"
+        tests.mkdir()
+        (tests / "lifecycle.py").write_text("""
+import os, signal, time
+from pathlib import Path
+
+try:
+    os.killpg(os.getpgrp(), signal.SIGINT)
+except KeyboardInterrupt:
+    time.sleep(1)
+    Path("removed").touch()
+""")
+        result = subprocess.run(
+            ["./verify", "docker"], cwd=self.root, start_new_session=True,
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.root / "removed").exists())
+        self.assertNotIn("deployment.py", result.stdout)
+
     def test_interrupted_compose_cleanup_retries_before_exiting(self):
         docker = self.root / "docker"
         docker.write_text(f"""#!/bin/sh

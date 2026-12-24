@@ -69,3 +69,29 @@ The corrections passed `./verify full` with both Chromium widths and
 132 tooling tests, then `./verify docker` with 5 lifecycle, 5 deployment
 and 7 recovery tests. Fresh feature reviews and independent CI remain
 pending.
+
+Assembled feature 1477444 passed full and Docker verification, independent
+local CI and both independent Standards and Spec reviews. CodeRabbit
+reported five findings. Each regression failed before its correction
+and passed afterward.
+
+- The deployment privacy assertion echoed extra synthetic diagnostics.
+  The deployment test now shares the lifecycle disclosure check.
+- The queued CI test reached its assertions before the second process
+  acknowledged contention. It now waits for that run to report the busy
+  lock before exercising unrelated integration.
+- A timed-out hook continued to run. The integration race fixtures now
+  terminate their process groups and bound the wait before forced cleanup.
+- Interrupting Docker verification killed a test suite before its cleanup
+  completed. The launcher now allows 45 seconds for cleanup on Ctrl+C,
+  exits unsuccessfully and skips the remaining suites.
+- Switching the active Docker context redirected subsequent commands.
+  Verification now retains the inspected local socket for the lifetime
+  of each disposable installation, including teardown.
+
+The corrected feature passed both Chromium widths and all 134 tooling
+tests in `./verify full`. All 5 lifecycle, 6 deployment and 8 recovery
+tests passed in `./verify docker`. The outer logging wrappers failed
+when saving exit codes to a reserved shell variable after each run.
+The final suite reports confirmed completion. Fresh feature reviews and
+independent CI remain pending.

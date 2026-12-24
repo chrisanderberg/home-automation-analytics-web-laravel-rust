@@ -26,21 +26,39 @@ def docker_environment():
     )
     if endpoint.returncode or not endpoint.stdout.strip().startswith("unix:///"):
         raise RuntimeError("Docker verification requires a local Unix socket")
+    env.pop("DOCKER_CONTEXT", None)
+    env["DOCKER_HOST"] = endpoint.stdout.strip()
     env["HAA_APP_KEY"] = "base64:" + base64.b64encode(os.urandom(32)).decode()
     return env
 
 
 class DockerConnection(unittest.TestCase):
-    def test_local_socket_and_context_survive_application_reset(self):
+    def test_local_socket_survives_application_reset(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ, DOCKER_CONFIG=directory, DOCKER_HOST="unix:///tmp/synthetic.sock",
             DOCKER_CONTEXT="default", HAA_APP_KEY="unrelated", COMPOSE_FILE="unrelated",
         ):
             env = docker_environment()
             self.assertEqual(env["DOCKER_HOST"], "unix:///tmp/synthetic.sock")
-            self.assertEqual(env["DOCKER_CONTEXT"], "default")
+            self.assertIsNone(env.get("DOCKER_CONTEXT"))
             self.assertNotIn("COMPOSE_FILE", env)
             self.assertNotEqual(env["HAA_APP_KEY"], "unrelated")
+
+    def test_context_switch_cannot_redirect_cleanup(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, DOCKER_CONFIG=directory, DOCKER_HOST="", DOCKER_CONTEXT="",
+        ):
+            def docker(*args, env=None):
+                return subprocess.run(["docker", "context", *args], env=env, check=True,
+                                      capture_output=True, text=True, timeout=10).stdout.strip()
+
+            docker("create", "local-test", "--docker", "host=unix:///tmp/synthetic.sock")
+            docker("create", "remote-test", "--docker", "host=ssh://synthetic.invalid")
+            docker("use", "local-test")
+            env = docker_environment()
+            docker("use", "remote-test")
+            self.assertEqual(docker("inspect", "--format", "{{.Endpoints.docker.Host}}", env=env),
+                             "unix:///tmp/synthetic.sock")
 
     def test_remote_context_refused_before_project_creation(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(
