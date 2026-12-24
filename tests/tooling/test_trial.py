@@ -379,8 +379,9 @@ exec "{self.root}/app" "$@"
             result = self.command("discover", "sample", input="")
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue("401" in result.stderr and "Restart" in result.stderr)
-            self.assertFalse(re.search(r"(?i)authorization|bearer|[0-9a-f]{64}|synthetic-replacement|unauthorized",
-                                       guide + self.get(url)[0] + result.stdout + result.stderr))
+            output = guide + self.get(url)[0] + result.stdout + result.stderr
+            pattern = r"(?i)authorization|bearer|[0-9a-f]{64}|synthetic-replacement|unauthorized"
+            self.assertTrue(re.search(pattern, output) is None, "Private discovery output detected")
 
     def test_discovery_reports_missing_rename_and_stopped_trial(self):
         with self.start("sample", "--scenario", "populated"):
@@ -447,8 +448,9 @@ exec "{self.root}/app" "$@"
                     after, errors = command.communicate("\n", timeout=10)
                     self.assertEqual(command.returncode, 0)
                     self.assertTrue(f"{replacement} {identifier[1]} (unchanged)" in after)
-                    self.assertFalse(re.search(r"(?i)authorization|bearer|[0-9a-f]{64}",
-                                               guide + before + after + errors))
+                    output = guide + before + after + errors
+                    pattern = r"(?i)authorization|bearer|[0-9a-f]{64}"
+                    self.assertTrue(re.search(pattern, output) is None, "Private discovery output detected")
                 finally:
                     if command.poll() is None:
                         command.kill()

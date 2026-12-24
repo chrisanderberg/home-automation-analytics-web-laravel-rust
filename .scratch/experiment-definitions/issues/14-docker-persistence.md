@@ -37,3 +37,9 @@ User stories: 23, 28, 35
 - Standards and Spec rechecks were clean after the traceback correction. Merged feature/experiment-definitions at 645a7f3d7a5c16896afcdd90b4f4fd0164651304 into 8212df5d82d77fd5c2a7a9b2432bef0ef0b692a5 without conflicts. The lifecycle suite is byte-for-byte unchanged, including the formatted failure report checks.
 - Verified 74baf5fbd936d846338d3d1ff7f2aa8583d16782 with `TMPDIR=/var/tmp taskset -c 0-7 ./verify full` (296,181 ms, 47 Rust tests, frontend and Chromium checks, 174 tooling tests) and concurrent `TMPDIR=/var/tmp taskset -c 0-7 ./verify docker` (307,346 ms, 6 lifecycle, 7 deployment and 14 recovery tests). Both passed in a combined 307,346 ms span.
 - Only this ticket changed after verification. Remains claimed for coordinator follow-up.
+
+## Discovery assertion privacy correction
+
+- Red. Injected a bare synthetic 64-hex marker into the trial guide in memory. The complete unittest reports for rejected credentials and both browser rename cases exposed a marker fragment in the regex match representation.
+- Green. Both assertions now check a boolean and use a static message. Repeating the injection produced one expected failure per case with the disclosure message and no two consecutive marker characters anywhere in the rendered reports, including tracebacks. The patterns and inspected output are unchanged.
+- Confirmed feature/experiment-definitions at 645a7f3d7a5c16896afcdd90b4f4fd0164651304 was already incorporated. With TMPDIR=/var/tmp and taskset -c 0-7, concurrent `./verify full` (232,469 ms, 47 Rust and 174 tooling tests) and `./verify docker` (293,855 ms, 6 lifecycle, 7 deployment and 14 recovery tests) passed in 293,856 ms overall.
