@@ -1,5 +1,6 @@
 pub mod conditions;
 pub mod controls;
+pub mod discovery;
 mod metadata;
 pub mod models;
 pub mod variants;

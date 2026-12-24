@@ -78,6 +78,47 @@ a synthetic SQLite record into a fresh volume. It also runs the deployment
 and recovery suites below. Generated keys, backups and Compose resources
 are disposable. Allow several minutes for the clean release build.
 
+## Control discovery (v1)
+
+Browser management remains open to everyone with network access even when
+discovery is disabled. Restrict access to a trusted network. Keep bearer
+credentials private and use a protected connection such as a TLS proxy
+with access logging disabled for remote clients.
+
+Discovery uses one installation-wide `ANALYTICS_API_TOKEN`. With no token
+or fewer than 32 characters, discovery returns 503 and startup continues.
+For first-time setup after creating the private `.env.production` below,
+append a random token without printing it.
+
+```sh
+(test -f .env.production && ! grep -q '^ANALYTICS_API_TOKEN=' .env.production &&
+    token=$(openssl rand -hex 32) && printf 'ANALYTICS_API_TOKEN=%s\n' "$token" >> .env.production)
+```
+
+Send exactly one `Authorization: Bearer <token>` header. Missing, invalid or
+multiple credentials receive 401 with a Bearer challenge. Keep the token out
+of URLs, browser code, shell history, logs and version control. To rotate,
+replace the value in the private environment file with fresh random hex
+from a password manager or OpenSSL, then recreate the app to reload it.
+
+```sh
+unset ANALYTICS_API_TOKEN HAA_APP_KEY
+docker compose -p haa --env-file .env.production up -d --force-recreate --wait app
+```
+
+The previous token stops working. The volume and identifiers stay intact.
+For native installations set the same variable in the server environment
+and restart the process after changes.
+
+- `GET /api/v1/controls` returns an array of all controls, including archived
+  controls. Each object contains only `id`, `name` and the boolean `archived`.
+- `POST /api/v1/controls/lookup` is read-only. Send `application/json` with
+  a single string field, e.g. `{"name":"Porch"}`. Matching uses the same
+  Unicode whitespace and case rules as management. The response is the
+  current holder's object, including when archived. Invalid input returns
+  400 and an unknown name returns 404.
+- `/api/version` remains separate and reports the framework version.
+
 ## Private installation with Docker Compose
 
 Use a dedicated checkout, Docker Engine 28+, Compose v2.20.2+ and OpenSSL.
@@ -99,7 +140,7 @@ After successful key generation, launch the application. Unset any exported
 override so the file supplies the key.
 
 ```sh
-unset HAA_APP_KEY
+unset HAA_APP_KEY ANALYTICS_API_TOKEN
 docker compose -p haa --env-file .env.production up --build --wait
 docker compose -p haa --env-file .env.production ps
 ```
@@ -183,7 +224,7 @@ For a new Docker host, restore the original key file with private permissions
 and create the volume before starting the application.
 
 ```sh
-unset HAA_APP_KEY
+unset HAA_APP_KEY ANALYTICS_API_TOKEN
 docker compose -p haa --env-file .env.production create --build app
 ./restore haa "$HOME/haa-backups/before-upgrade.zip"
 ```
