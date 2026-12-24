@@ -4,7 +4,7 @@
 
 Blocked by: 02
 
-Status: claimed
+Status: resolved
 
 User stories: 10, 14, 15, 16, 18, 24, 27, 29
 
@@ -45,3 +45,8 @@ Claimed on t3/experiment-definition-safe-edits at feature/experiment-definitions
 - Distinguished edit and copy keys with separate prefixes while keeping the control ID in both so navigation resets their state. Child entries already use keyed list items. Confirmed feature tip a1ebd79 is an ancestor.
 - The first full run stopped on JSX formatting after 2.855 seconds. Applied the formatter and reran ./verify full on a19161d738935700e8cefb2aba6e80746614273a. It passed in 189.36 seconds including 22 Rust tests, frontend checks and build, existing desktop and mobile Chromium journeys and 155 tooling tests.
 - ./verify docker passed in 257.12 seconds including lifecycle, deployment and recovery. It began before the formatting-only amendment and overlapped both full runs. Status remains claimed.
+
+### Integration
+
+- Independent clean full and Docker CI passed, including recovery. Standards reported three, two, one and zero findings over four rounds. Spec reported zero throughout. CodeRabbit reported zero findings.
+- Fast-forwarded feature/experiment-definitions to 07abe92fc605be4f6b97f8b16d992dacd2fc33d0. Review passed on the source and destination. No outstanding findings.
