@@ -4,7 +4,7 @@
 
 Blocked by: None
 
-Status: ready-for-agent
+Status: claimed
 
 User stories: 1, 2, 3, 4, 5, 6, 11, 14, 15, 27, 28, 29
 
@@ -13,3 +13,8 @@ User stories: 1, 2, 3, 4, 5, 6, 11, 14, 15, 27, 28, 29
 - [ ] Require a nonblank name up to 100 characters after trimming and collapsing Unicode whitespace. Preserve capitalization, enforce installation-wide Unicode case-insensitive uniqueness even under concurrent writes, and limit optional descriptions to 2,000 characters.
 - [ ] Keep invalid drafts, explain safe metadata entry and document shared, unauthenticated browser access on a trusted home network. Keep submitted metadata and request contents out of diagnostics.
 - [ ] Use HTTP tests for boundaries, conflicting creates, persistence and visibility from a second session. Exercise empty setup, validation recovery, navigation, reload and the separate comparison in desktop and mobile Chromium.
+
+## Comments
+
+Claimed on t3/create-experiment-controls at original feature/experiment-definitions base 4262d3c9644c5706528048e77a2698b169986ded.
+Approved seams include HTTP/Inertia for persisted state, validation and concurrent writes, desktop/mobile Chromium for navigation and retained drafts, and trial/Docker checks for operational compatibility.
