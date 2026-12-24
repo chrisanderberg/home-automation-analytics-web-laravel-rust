@@ -12,7 +12,15 @@ Branch: t3/delete-experiment-definition
 
 User stories: 10, 11, 16, 23, 24, 25, 26, 29
 
-- [ ] Allow cancellation without changes. Disable protected deletion with an explanation. Treat archived entries, All and Default like any other definition.
-- [ ] Atomically enforce ownership, confirmation, current identity, name freshness and evidence checks on direct requests. Require fresh confirmation after a rename. Reject evidence arriving after the dialog opened.
-- [ ] Retire the identifier, release the name and update counts and missing types. Never recreate removed defaults or reuse a deleted identifier.
-- [ ] Test stale, unauthorized-scope, unconfirmed, protected and cleared cases over HTTP. Exercise cancellation, rejection, confirmation and reload on desktop and mobile.
+- [x] Allow cancellation without changes. Disable protected deletion with an explanation. Treat archived entries, All and Default like any other definition.
+- [x] Atomically enforce ownership, confirmation, current identity, name freshness and evidence checks on direct requests. Require fresh confirmation after a rename. Reject evidence arriving after the dialog opened.
+- [x] Retire the identifier, release the name and update counts and missing types. Never recreate removed defaults or reuse a deleted identifier.
+- [x] Test stale, unauthorized-scope, unconfirmed, protected and cleared cases over HTTP. Exercise cancellation, rejection, confirmation and reload on desktop and mobile.
+
+## Comments
+
+- Verified the requested base and resolved dependency 09. Claimed in 897bc02 before coding. Ran ./setup --parallel and consulted the installed Laravel Rust 0.4.0 docs.
+- cargo test --test controls deleting_definitions first returned 405. Scoped DELETE routes made the lifecycle case pass for all three types, including archived All, missing defaults, readiness, name reuse and replacement identity. The next test exposed an unconfirmed redirect instead of 422. Requiring explicit confirmation, the same ID and a revision on the owned deletion made both pass. A simultaneous rename and delete test also passed. The metadata revision requires fresh confirmation after description corrections as well as renames.
+- cargo test --test controls shared_definitions initially returned 500 instead of 422 on late evidence. The SQLite write transaction now checks current evidence, removes only matching zero totals and rolls back if the scoped revision no longer matches. HTTP reads verify archived protection and sibling evidence after clearing and deleting the model. All 21 controls tests passed in full verification.
+- ./verify focused browser welcome failed at late evidence before the dialog existed. Passed at 1280×800 and 375×812 with private synthetic totals, disabled protected deletion, Escape and touch cancellation, focus restoration, another browser renaming the target, renewed confirmation and reload.
+- Merging feature/experiment-definitions reported already up to date. Verified 074f2b9268e97e0666adada187c928c5b64dd60a. ./verify full passed in 431,521 ms with 30 Rust tests, frontend checks and build, both Chromium sizes and 155 tooling tests. ./verify docker passed in 762,560 ms with 5 lifecycle, 7 deployment and 13 recovery tests. Runs overlapped. Only this tracker changed afterward. Coordinator CI, reviews and integration remain pending.
