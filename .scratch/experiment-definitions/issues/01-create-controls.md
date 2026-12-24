@@ -4,7 +4,7 @@
 
 Blocked by: None
 
-Status: claimed
+Status: resolved
 
 User stories: 1, 2, 3, 4, 5, 6, 11, 14, 15, 27, 28, 29
 
@@ -40,3 +40,9 @@ Approved seams include HTTP/Inertia for persisted state, validation and concurre
 - The second-session HTTP regression initially failed because the conditions prop included control_id. The detail page now receives only id and name for each condition and evaluation variant. The test checks both complete arrays on reload.
 - NewControl uses the Laravel 0.4.0 Control fill mapping. The handler normalizes the validated name before checking length, computes name_key on the server and spreads only declared input fields into create!. All four controls HTTP tests passed, including Unicode boundaries and concurrent duplicates.
 - Verified f94c5898f7cbc0794fd71c860bbac734d42af479 with ./verify full (six Rust tests, frontend checks and build, desktop and mobile Chromium, 155 tooling tests) and ./verify docker (five lifecycle, six deployment and ten recovery tests). Both passed. The feature branch was already merged at 4262d3c9644c5706528048e77a2698b169986ded. Ticket remains claimed for independent verification and review.
+
+### Integration
+
+- Independent clean full and Docker CI passed. Standards reported two findings, both corrected with zero on recheck. Spec reported zero findings in both rounds. CodeRabbit reported zero findings.
+- Fast-forwarded feature/experiment-definitions to 9ba9a0816e83b5032103f7635a5cabdf0eea120f. Review passed on the destination. Verified the stored CI receipt against the original target tip 4262d3c9644c5706528048e77a2698b169986ded because the live CI check keys receipts to the current tip.
+- No outstanding ticket findings. The retirement guard retained the unregistered checkout.
