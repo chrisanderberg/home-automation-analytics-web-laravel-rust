@@ -172,7 +172,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean) {
     await page.reload();
     await page.getByRole('heading', { name: 'Porch lights' }).waitFor();
     await page.getByText('Dusk', { exact: true }).waitFor();
-    await conflictingEdits(page, hasTouch);
+    await conflictingEdits(page, hasTouch, copied.get('model Sunset')!);
     step = 'preserve a conflicting draft';
     await page.getByRole('link', { name: 'Controls' }).click();
     const edited = page.getByRole('link', { name: /Porch lights/ });
@@ -283,7 +283,45 @@ async function editMetadata(page: Page, edits: [string, string, string][]) {
     }
 }
 
-async function conflictingEdits(page: Page, hasTouch: boolean) {
+async function invalidArchivedDraft(page: Page, other: Page, kind: string, label: string, sibling: string) {
+    step = `retain invalid ${kind} draft after concurrent archive`;
+    const button = (target: Page, name: string) => target.getByRole('button', { name, exact: true });
+    await button(page, `Edit ${kind} ${label}`).click();
+    const name = page.getByLabel('Name', { exact: true });
+    const description = page.getByLabel('Description (optional)');
+    await name.fill('   ');
+    await description.fill('Unfinished draft');
+    for (const entry of [sibling, label]) {
+        const archive = button(other, `Archive ${kind} ${entry}`);
+        await archive.click();
+        await archive.waitFor({ state: 'hidden' });
+    }
+    await button(page, `Save ${kind}`).click();
+    await page.getByRole('alert').waitFor();
+    const show = page.getByRole('checkbox', { name: `Show archived ${kind}s (2)` });
+    assert(!(await show.isChecked()));
+    const unrelated = button(page, `Reactivate ${kind} ${sibling}`);
+    assert.equal(await unrelated.count(), 0);
+    assert.equal(await name.inputValue(), '   ');
+    assert.equal(await description.inputValue(), 'Unfinished draft');
+    step = `keep the current ${kind} draft across filter changes until cancel`;
+    await description.fill('Revised draft');
+    await show.check();
+    await unrelated.waitFor();
+    await show.uncheck();
+    assert.equal(await unrelated.count(), 0);
+    assert.equal(await description.inputValue(), 'Revised draft');
+    await button(page, 'Cancel').click();
+    assert.equal(await page.getByText(label, { exact: true }).count(), 0);
+    await show.check();
+    await unrelated.click();
+    await unrelated.waitFor({ state: 'hidden' });
+    await button(page, `Reactivate ${kind} ${label}`).click();
+    await button(page, `Archive ${kind} ${label}`).waitFor();
+    await other.reload();
+}
+
+async function conflictingEdits(page: Page, hasTouch: boolean, modelId: string) {
     const { page: other, close } = await isolatedPage(
         page.context().browser()!,
         new URL(page.url()),
@@ -291,6 +329,8 @@ async function conflictingEdits(page: Page, hasTouch: boolean) {
         hasTouch,
     );
     await other.goto(page.url());
+    await invalidArchivedDraft(page, other, 'condition', 'Rainy', 'Any time');
+    await invalidArchivedDraft(page, other, 'evaluation variant', 'Strict', 'Standard');
     await page.getByRole('button', { name: 'Edit model Dusk' }).click();
     const name = page.getByLabel('Name', { exact: true });
     const description = page.getByLabel('Description (optional)');
@@ -305,10 +345,18 @@ async function conflictingEdits(page: Page, hasTouch: boolean) {
         await other.getByRole('button', { name: 'Save model' }).click();
         await other.getByRole('button', { name: 'Save model' }).waitFor({ state: 'hidden' });
         await other.getByText(label, { exact: true }).waitFor();
+        if (label === 'Evening') {
+            step = 'retain a stale draft after another session archives the model';
+            await other.getByRole('button', { name: 'Archive model Evening' }).click();
+            await other.getByRole('checkbox', { name: 'Show archived models (1)' }).check();
+        }
         await save.click();
         const conflict = page.getByRole('alert');
         await conflict.getByText(label, { exact: true }).waitFor();
         await conflict.getByText(`Latest ${label}`, { exact: true }).waitFor();
+        await page.getByText('Missing a model', { exact: true }).waitFor();
+        await page.getByRole('button', { name: `Reactivate model ${label}` }).waitFor();
+        assert.equal(await copyId(page, `model ${label}`, hasTouch), modelId);
         assert.equal(await name.inputValue(), 'Twilight');
         assert.equal(await description.inputValue(), 'My changes');
         assert(await save.isDisabled());
@@ -317,7 +365,13 @@ async function conflictingEdits(page: Page, hasTouch: boolean) {
     }
     await save.click();
     await save.waitFor({ state: 'hidden' });
-    await page.getByText('Twilight', { exact: true }).waitFor();
+    step = 'hide the archived model after saving';
+    const show = page.getByRole('checkbox', { name: 'Show archived models (1)' });
+    assert(!(await show.isChecked()));
+    assert.equal(await page.getByText('Twilight', { exact: true }).count(), 0);
+    await show.check();
+    await page.getByRole('button', { name: 'Reactivate model Twilight' }).click();
+    await page.getByText('Ready', { exact: true }).waitFor();
     await other.reload();
     await other.getByText('My changes', { exact: true }).waitFor();
     await close();

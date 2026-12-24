@@ -8,6 +8,7 @@ import {
     Missing,
     ArchiveButton,
     useArchiveFilter,
+    useMetadataEditor,
 } from '../../components/controls';
 import type { Entry } from '../../types/controls';
 
@@ -112,7 +113,11 @@ function DefinitionGroup({
     hint: string;
     url: string;
 }) {
-    const { visible, activeCount, filter } = useArchiveFilter(title.toLowerCase(), entries, (entry) => entry.archived);
+    const { showArchived, activeCount, filter } = useArchiveFilter(
+        title.toLowerCase(),
+        entries,
+        (entry) => entry.archived,
+    );
     return (
         <section className="mb-4 rounded-2xl bg-white p-6 shadow-sm">
             <h2 className="flex justify-between gap-4 text-lg font-semibold">
@@ -122,23 +127,43 @@ function DefinitionGroup({
             <p className="mt-1 text-sm">{hint}</p>
             {filter}
             <ul>
-                {visible.map((entry) => (
-                    <li key={entry.id} className="mt-3 border-t border-stone-200 pt-3">
-                        <strong>{entry.name}</strong>
-                        {entry.archived && <span className="ml-2 text-sm">Archived</span>}
-                        {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
-                        <EditMetadata kind={kind} entry={entry} url={`${url}/${entry.id}`} />
-                        <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
-                        <ArchiveButton
-                            url={`${url}/${entry.id}`}
-                            kind={kind}
-                            name={entry.name}
-                            archived={entry.archived}
-                        />
-                    </li>
+                {entries.map((entry) => (
+                    <DefinitionRow
+                        key={entry.id}
+                        entry={entry}
+                        kind={kind}
+                        url={`${url}/${entry.id}`}
+                        showArchived={showArchived}
+                    />
                 ))}
             </ul>
             <AddDefinition kind={kind} url={url} />
         </section>
+    );
+}
+
+function DefinitionRow({
+    entry,
+    kind,
+    url,
+    showArchived,
+}: {
+    entry: Definition;
+    kind: string;
+    url: string;
+    showArchived: boolean;
+}) {
+    const { editing, editor } = useMetadataEditor({ kind, entry, url });
+    if (entry.archived && !showArchived && !editing) return null;
+
+    return (
+        <li className="mt-3 border-t border-stone-200 pt-3">
+            <strong>{entry.name}</strong>
+            {entry.archived && <span className="ml-2 text-sm">Archived</span>}
+            {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
+            {editor}
+            <CopyId id={entry.id} label={`${kind} ${entry.name}`} />
+            <ArchiveButton url={url} kind={kind} name={entry.name} archived={entry.archived} />
+        </li>
     );
 }

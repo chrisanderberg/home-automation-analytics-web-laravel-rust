@@ -7,9 +7,15 @@ export const action =
 
 type FormProps = { kind: string; url: string; close: () => void; entry?: Entry };
 
-export function EditMetadata({ kind, url, entry }: { kind: string; url: string; entry: Entry }) {
+type EditProps = { kind: string; url: string; entry: Entry };
+
+export function EditMetadata(props: EditProps) {
+    return useMetadataEditor(props).editor;
+}
+
+export function useMetadataEditor({ kind, url, entry }: EditProps) {
     const [editing, setEditing] = useState(false);
-    return editing ? (
+    const editor = editing ? (
         <MetadataForm kind={kind} url={url} entry={entry} close={() => setEditing(false)} />
     ) : (
         <button
@@ -21,6 +27,7 @@ export function EditMetadata({ kind, url, entry }: { kind: string; url: string; 
             Edit {kind}
         </button>
     );
+    return { editing, editor };
 }
 
 export function MetadataForm({ kind, url, close, entry }: FormProps) {
@@ -140,6 +147,7 @@ export function useArchiveFilter<T>(group: string, entries: T[], archived: (entr
     const active = entries.filter((entry) => !archived(entry));
     const count = entries.length - active.length;
     return {
+        showArchived: show,
         visible: show ? entries : active,
         activeCount: active.length,
         filter: count > 0 && (
