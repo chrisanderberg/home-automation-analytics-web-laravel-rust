@@ -419,6 +419,46 @@ async function isolatedPage(
     return { page, close };
 }
 
+async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean) {
+    step = 'check trial collection';
+    await page.goto(url.href);
+    if (scenario === 'empty') {
+        const first = page.getByRole('button', { name: 'Create your first control' });
+        await first.waitFor();
+        if (hasTouch) {
+            await first.click();
+            await page.getByLabel('Name', { exact: true }).fill('Test fan');
+            await page.getByRole('button', { name: 'Save control' }).click();
+            await page.getByRole('heading', { name: 'Test fan' }).waitFor();
+        }
+        return;
+    }
+    const ready = page.getByRole('link', { name: /Garden lights/ });
+    await ready.waitFor();
+    assert.match(await ready.innerText(), /Ready/i);
+    assert.match(await ready.innerText(), /Has evidence/);
+    assert.match(await page.getByRole('link', { name: /Hall fan/ }).innerText(), /Incomplete/i);
+    await page.getByRole('checkbox', { name: 'Show archived controls (1)' }).check();
+    await page.getByRole('link', { name: /Old lamp/ }).waitFor();
+    await ready.click();
+    step = 'check trial evidence and edit model';
+    if (scenario === 'saved') {
+        await page.getByText('Clock', { exact: true }).waitFor();
+        return;
+    }
+    await page.getByRole('button', { name: 'Edit model Sunset' }).click();
+    const warning = page.getByText(/Corrections only/);
+    await warning.waitFor();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Edit model Timer' }).click();
+    assert.equal(await warning.count(), 0);
+    if (hasTouch) {
+        await page.getByLabel('Name', { exact: true }).fill('Clock');
+        await page.getByRole('button', { name: 'Save model' }).click();
+        await page.getByText('Clock', { exact: true }).waitFor();
+    }
+}
+
 async function run() {
     const browser = await chromium.launch();
     try {
@@ -432,6 +472,11 @@ async function run() {
             console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
             const { page, close } = await isolatedPage(browser, url, viewport, hasTouch);
+            if (process.argv[5]) {
+                await trial(page, url, process.argv[5], hasTouch);
+                await close();
+                continue;
+            }
             await welcome(page, url);
             if (process.argv[3]) await controls(page, url, hasTouch);
             await close();

@@ -36,6 +36,32 @@ The banner identifies the saved model. The comparison always shows both
 models across all days using illustrative scores. Changing the window
 affects only the open page. It does not save evidence or edit any trial.
 
+## Experiment scenarios
+
+Choose unused names. The first start saves the scenario. Later starts
+can omit the option. A name already used for another scenario or the
+lighting example stays with its original example. Use a different name
+to keep both. The lighting banner's `--model` option applies only to
+the lighting example.
+
+1. Run `./trial start blank --scenario empty`. Open the printed URL.
+   Expect **Create your first control**. Create **Test fan** and expect
+   **Incomplete**. Stop with Ctrl+C and run `./trial start blank`.
+   **Test fan** should still be there.
+2. In another terminal run `./trial start sample --scenario populated`.
+   Expect **Garden lights** to be ready with evidence and **Hall fan**
+   to be incomplete. Select **Show archived controls** to reveal
+   **Old lamp**. Open **Garden lights** and edit **Sunset**. Expect
+   a corrections-only warning. Cancel and edit **Timer**. Expect no
+   warning. Rename it **Clock**, save and stop the trial.
+3. Run `./trial start sample` and reopen **Garden lights**. Expect
+   **Clock**. Stop it, run `./trial reset sample` and restart it.
+   Expect **Timer** again. Refresh **blank** and expect **Test fan**.
+4. Stop **blank**, run `./trial reset blank` and restart it. Expect
+   **Create your first control** again. **sample** still has its examples.
+   Stop both before running `./trial retire blank` and
+   `./trial retire sample` to discard both trials.
+
 ## Optional LAN access
 
 Use a dedicated HTTPS origin on an operator-managed reverse proxy on the
