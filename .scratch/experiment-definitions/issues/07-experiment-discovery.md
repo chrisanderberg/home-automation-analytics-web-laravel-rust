@@ -45,3 +45,8 @@ Claimed on t3/experiment-discovery at feature/experiment-definitions base 2a79cc
 - A temporary fixture trigger cleared the count toward acceptable on a condition update. The after-snapshot assertion failed with 0 instead of 5 while the other three totals remained positive. Removed the trigger and the focused recovery test passed in 50.043 s.
 - Feature tip b3c3fddb63e58e1d021f91b2c0f746358b4bb875 was already incorporated. On cee6ea346967dcf3523c23745afd3fd960780d1c, `./verify docker` passed 5 lifecycle, 7 deployment and 14 recovery tests in 775788 ms, including discovery during an open write. No discovery or production code changed.
 - The first full run hit the shared temporary filesystem quota in two tooling tests. A checkout-local temporary directory retry failed during nested Vite fixture setup. The unchanged default `./verify full` then passed in 326641 ms with 32 Rust tests, frontend checks and build, both Chromium sizes and 155 tooling tests. The two successful runs took 1102429 ms combined. Ticket remains claimed for coordinator follow-up.
+
+### Verification after ticket 12
+
+- Merged feature/experiment-definitions at 33db91a08188399f35ac6e584b982082a9ce8a02 into t3/experiment-discovery without conflicts. The updated ticket comparison target includes the resolved operator trials.
+- On c6fb20d1e88147de3dfce438d213c990c6469b54, `TMPDIR=/var/tmp taskset -c 0-7 ./verify full` passed in 237803 ms with 32 Rust tests and 157 tooling tests. `./verify docker` passed 5 lifecycle, 7 deployment and 14 recovery tests in 318032 ms. Parallel verification spanned 318032 ms. Ticket remains claimed for coordinator follow-up.
