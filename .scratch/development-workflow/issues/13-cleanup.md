@@ -45,3 +45,13 @@ repository under target.
 
 Independent CI passed on 0197dc1. Corrected ./verify full passed with
 109 tooling tests. Fresh committed CI and reviews remain pending.
+
+Independent CI and Standards passed on e182e06. Spec identified that a
+commit reachable only through refs/worktree/save could be lost. Red
+tests reproduced this and a unique ORIG_HEAD. Retirement now preserves
+worktrees with private worktree, bisect or rewritten refs and additional
+private reflogs, and includes ORIG_HEAD in the reachability check. Both
+regressions and eligible cleanup passed.
+
+Corrected ./verify full passed with 111 tooling tests. Fresh committed
+CI and reviews remain pending.

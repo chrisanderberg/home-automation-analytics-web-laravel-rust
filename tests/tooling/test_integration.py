@@ -150,6 +150,20 @@ fi
         self.assertIn("nested", self.call(*self.command()))
         self.assertEqual(self.git("-C", nested, "rev-parse", "HEAD"), self.head)
 
+    def test_retirement_preserves_private_worktree_ref_outside_head_history(self):
+        self.agent()
+        unique = self.git("commit-tree", "HEAD^{tree}", "-m", "unfinished")
+        self.git("update-ref", "refs/worktree/save", unique)
+        self.assertIn("private", self.call(*self.command()))
+        self.assertEqual(self.git("rev-parse", "refs/worktree/save"), unique)
+
+    def test_retirement_preserves_unique_original_head(self):
+        self.agent()
+        unique = self.git("commit-tree", "HEAD^{tree}", "-m", "unfinished")
+        self.git("update-ref", "ORIG_HEAD", unique)
+        self.assertIn("unique", self.call(*self.command()))
+        self.assertEqual(self.git("rev-parse", "ORIG_HEAD"), unique)
+
     def test_target_name_as_base_stays_pinned_across_fast_forward(self):
         self.reviewed()
         self.call("./ci", "run", *self.ci)

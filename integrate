@@ -98,7 +98,12 @@ def retire(common, destination, candidate, receipt, locks):
         return "unexpected ignored files"
     if any(entry and not entry.startswith("H ") for entry in git("ls-files", "-v", "-z").split("\0")):
         return "hidden index changes possible"
-    history = git("reflog", "--format=%H", "HEAD")
+    if git("for-each-ref", "--count=1", "refs/worktree", "refs/bisect", "refs/rewritten"):
+        return "private worktree references"
+    private_logs = marker.parent / "logs"
+    if private_logs.exists() and any(path.name != "HEAD" for path in private_logs.iterdir()):
+        return "private worktree reflogs"
+    history = git("reflog", "--format=%H", "HEAD") + "\n" + git("rev-parse", "--revs-only", "ORIG_HEAD")
     if subprocess.check_output(["git", "rev-list", "-1", "--stdin", "--not", "--branches", "--tags",
                                 "--remotes"], input=history, text=True):
         return "unique commits in checkout history"
