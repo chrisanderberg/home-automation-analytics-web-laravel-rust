@@ -209,9 +209,11 @@ async fn definition_metadata_limits_and_names_are_scoped_by_control_and_type(app
             let entries = page.prop(group).unwrap().as_array().unwrap();
             assert_eq!(entries.len(), if group == "models" { 1 } else { 2 });
             let entry = entries.last().unwrap();
-            assert_eq!(entry["name"], format!("{prefix} X"));
-            assert_eq!(entry["description"], description);
-            assert_eq!(entry.as_object().unwrap().len(), 3);
+            assert!(entry["id"].is_string());
+            assert_eq!(
+                entry,
+                &json!({"id": entry["id"], "name": format!("{prefix} X"), "description": description, "revision": 1})
+            );
         }
     }
 }
