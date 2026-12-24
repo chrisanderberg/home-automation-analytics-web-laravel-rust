@@ -23,6 +23,7 @@ class ReviewFixture(unittest.TestCase):
         self.env = {**git_environment(), "HOME": str(self.home),
                     "PATH": f"{self.home}:{os.environ['PATH']}"}
         self.git("init", "-q", "-b", "main")
+        self.git("remote", "add", "origin", "https://github.com/synthetic/example.git")
         self.git("config", "user.name", "Synthetic")
         self.git("config", "user.email", "test@example.invalid")
         self.spec = ".scratch/example/spec.md"
@@ -63,6 +64,15 @@ class ReviewFixture(unittest.TestCase):
         self.git("commit", "-qm", value)
         return self.git("rev-parse", "HEAD")
 
+    def usage(self, remaining=2, repository="synthetic/example", **overrides):
+        event = dict(type="status", phase="usage", status="complete",
+                     includedReviews=dict(state="available", remaining=remaining, limit=3,
+                                          repository=repository, rollingWindowMs=60000,
+                                          fullCapacityInMs=40000),
+                     organization="private-synthetic")
+        event.update(overrides)
+        (self.home / "usage").write_text(json.dumps(event))
+
     def simulate(self, *, context_overrides=None, progress=(), **overrides):
         context = dict(type="review_context", reviewType="committed", currentBranch="candidate",
                        baseBranch="main", baseCommit=self.base, workingDirectory=str(self.repo),
@@ -74,9 +84,19 @@ class ReviewFixture(unittest.TestCase):
         complete.update(overrides)
         output = "\n".join(json.dumps(x) for x in [
             context, *progress, dict(type="heartbeat", status="reviewing"), complete])
+        self.fake_cli(f"cat <<'EOF'\n{output}\nEOF\n")
+
+    def fake_cli(self, script):
         cli = self.home / "coderabbit"
-        cli.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/args"\n' +
-                       f"cat <<'EOF'\n{output}\nEOF\n")
+        self.usage()
+        cli.write_text('''#!/bin/sh
+if [ "$*" = "usage --agent" ]; then
+    if [ "$SYNTHETIC_WARNING" = yes ]; then echo private-synthetic >&2; fi
+    cat "$HOME/usage"
+    exit "${SYNTHETIC_USAGE_STATUS:-0}"
+fi
+printf "%s\\n" "$@" > "$HOME/args"
+''' + script)
         cli.chmod(0o700)
 
     def approve(self, ok=True):
@@ -85,6 +105,89 @@ class ReviewFixture(unittest.TestCase):
 
 
 class ReviewTest(ReviewFixture):
+    def test_capacity_must_match_github_origin_before_submission(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.usage(repository="synthetic/other")
+        self.approve(ok=False)
+        self.assertFalse((self.home / "args").exists())
+        self.call("./review", "check", *self.scope, ok=False)
+        self.git("remote", "set-url", "origin", "git@github.com:synthetic/other.git")
+        self.approve()
+        self.call("./review", "check", *self.scope)
+
+    def test_schedule_recommends_a_recheck_without_disclosing_usage(self):
+        self.simulate()
+        self.usage(includedReviews=dict(state="available", remaining=0, limit=3,
+                                        nextAvailableInMs=3001, repository="synthetic/example",
+                                        rollingWindowMs=60000, fullCapacityInMs=40000))
+        result = subprocess.run(["./review", "schedule", "--queue", "ready:candidate"],
+                                cwd=self.repo, env=self.env, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Recheck in 4 seconds", result.stderr)
+        self.assertNotIn("private-synthetic", result.stdout + result.stderr)
+        self.assertNotIn("synthetic/example", result.stdout + result.stderr)
+
+    def test_run_rechecks_queue_when_capacity_changes(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        queue = ["--reserve-final", "--queue", "blocker:other", "final:candidate"]
+        submit = ["./review", "run", "--standards-pass", self.head,
+                  "--spec-pass", self.head, "--synthetic", *queue]
+        self.call(*submit, ok=False)
+        self.assertFalse((self.home / "args").exists())
+        self.usage(1)
+        self.call(*submit)
+        self.call("./review", "check", *self.scope)
+
+    def test_schedule_prioritizes_blockers_and_protects_last_slot(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        queue = ["./review", "schedule", "--reserve-final", "--queue", "ready:unrelated"]
+        self.assertIn("Next unrelated", self.call(*queue))
+        self.assertIn("Next first", self.call(*queue, "blocker:first", "blocker:second"))
+        self.usage(1)
+        self.assertIn("remaining 1", self.call(*queue, ok=False))
+        self.assertIn("Next candidate", self.call(*queue, "final:candidate", "blocker:first"))
+        self.assertIn("Next prerequisite", self.call(*queue, "blocker:first", "required:prerequisite"))
+        self.call("./review", "check", *self.scope, ok=False)
+        self.assertFalse((self.home / "args").exists())
+
+    def test_uncertain_usage_revokes_approval_without_submission(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.approve()
+        (self.home / "args").unlink()
+        for change in [dict(remaining=True), dict(remaining=4), dict(remaining=1.2),
+                       dict(status="unknown"), dict(warning="partial"),
+                       dict(includedReviews=dict(state="unknown", remaining=1, limit=2))]:
+            self.usage(**change)
+            self.approve(ok=False)
+        self.usage()
+        for env in ["SYNTHETIC_WARNING", "SYNTHETIC_USAGE_STATUS"]:
+            self.env[env] = "yes" if env == "SYNTHETIC_WARNING" else "1"
+            self.approve(ok=False)
+            del self.env[env]
+        usage = self.home / "usage"
+        original = usage.read_text()
+        for invalid in ["", original + "\n" + original, original.replace(
+                '"remaining": 2', '"remaining": 0, "remaining": 2')]:
+            usage.write_text(invalid)
+            self.approve(ok=False)
+        self.assertFalse((self.home / "args").exists())
+        self.call("./review", "check", *self.scope, ok=False)
+
+    def test_review_waits_for_included_capacity_and_rechecks_on_resume(self):
+        self.simulate()
+        self.call("./review", "start", *self.scope)
+        self.usage(0)
+        self.approve(ok=False)
+        self.assertFalse((self.home / "args").exists())
+        self.call("./review", "check", *self.scope, ok=False)
+        self.usage(1)
+        self.approve()
+        self.call("./review", "check", *self.scope)
+
     def test_start_rejects_hidden_index_changes(self):
         for flag in ("assume-unchanged", "skip-worktree"):
             with self.subTest(flag=flag):
@@ -178,15 +281,16 @@ class ReviewTest(ReviewFixture):
         with cli.open("a") as script:
             script.write(f"""
 if [ "$SECOND_RUN" = yes ]; then
-    touch "$HOME/failed"
+    touch "$HOME/overlap"
     exit 1
 fi
 ./review start {shlex.join(self.scope)} >/dev/null || exit 1
-SECOND_RUN=yes ./review run --standards-pass {self.head} --spec-pass {self.head} --synthetic >/dev/null 2>&1
+SECOND_RUN=yes ./review run --standards-pass {self.head} --spec-pass {self.head} --synthetic >/dev/null 2>&1 || touch "$HOME/failed"
 exit 0
 """)
         self.approve(ok=False)
         self.assertTrue((self.home / "failed").exists())
+        self.assertFalse((self.home / "overlap").exists())
         self.call("./review", "check", *self.scope, ok=False)
 
     def test_ambiguous_or_failed_reviews_revoke_approval(self):
@@ -219,7 +323,7 @@ exit 0
             self.call("./review", "check", *self.scope, ok=False)
         for script in ["echo malformed", "echo '{}'", "true"]:
             establish_approval()
-            (self.home / "coderabbit").write_text(f"#!/bin/sh\n{script}\n")
+            self.fake_cli(script)
             self.approve(ok=False)
             self.call("./review", "check", *self.scope, ok=False)
 

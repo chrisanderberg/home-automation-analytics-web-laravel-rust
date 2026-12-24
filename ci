@@ -92,6 +92,14 @@ def scratch_parent():
     sys.exit("CI needs a writable temporary directory outside the worktree without inherited Cargo configuration")
 
 
+def timed_step(stage, command, **options):
+    started = time.monotonic()
+    try:
+        run_step(command, **options)
+    finally:
+        print(f"CI {stage}: {time.monotonic() - started:.3f}s", file=sys.stderr, flush=True)
+
+
 def verify(commit, checks):
     for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(signum, cancel)
@@ -101,6 +109,7 @@ def verify(commit, checks):
         home = root / "home"
         home.mkdir()
         env = dict(
+            CI="true",
             PATH=os.environ["PATH"], HOME=str(home), TMPDIR=directory,
             CARGO_HOME=str(home / ".cargo"), npm_config_cache=str(home / ".npm"),
             RUSTUP_HOME=os.environ.get("RUSTUP_HOME", str(Path.home() / ".rustup")),
@@ -109,14 +118,14 @@ def verify(commit, checks):
                   str(Path.cwd()), checkout], env=env)
         run_step(["git", "checkout", "--quiet", "--detach", commit],
                  cwd=checkout, env=env, umask=0o022)
-        run_step(["./setup", "--parallel"], cwd=checkout, env=env)
+        timed_step("setup", ["./setup", "--parallel"], cwd=checkout, env=env)
         for check in checks:
             if check == "docker":
                 env["DOCKER_CONFIG"] = str(Path.home() / ".docker")
                 for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"):
                     if key in os.environ:
                         env[key] = os.environ[key]
-            run_step(["./verify", check], cwd=checkout, env=env)
+            timed_step(check, ["./verify", check], cwd=checkout, env=env)
 
 
 def main():
