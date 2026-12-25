@@ -4,7 +4,7 @@
 
 Blocked by: 01 Accept an authenticated evidence contribution, 03 Enforce the submission contract
 
-Status: claimed
+Status: resolved
 
 Branch: t3/implement-issue-10-evidence-ingestion
 
@@ -67,3 +67,11 @@ base preserved. With `TMPDIR=$HOME/.cache/haa-ci-tmp`, both focused
 checks listed above passed in 48.108 s. `./verify full` passed in
 251.31 s, including all 174 tooling tests in 205.805 s. The coordinator
 handles CI, re-review and integration.
+
+## Integration
+
+Fast-forwarded feature/evidence-ingestion to
+50a125c5f5a80b670ed75c32ed94a129528c6731. Clean CI passed full
+verification and Docker checks. Independent Standards and Spec reviews
+each reported zero findings. CodeRabbit passed. The review receipt
+passed before and after integration.
