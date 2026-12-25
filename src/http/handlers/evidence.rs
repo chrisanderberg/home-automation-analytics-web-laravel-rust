@@ -27,29 +27,55 @@ struct Evidence {
     to_unacceptable: String,
 }
 
+#[derive(db::FromRow, Serialize)]
+struct Choice {
+    id: Uuid,
+    name: String,
+    archived: bool,
+}
+
 pub async fn index(control: Control) -> laravel::Result<Page> {
     head::merge(Head::new().exact_title("Evidence · Home Automation Analytics"));
-    let id = control.id;
-    // Transport exact integers as decimal strings beyond JavaScript's safe range.
-    let rows = db::query!(
-        "SELECT t.freshness, t.model_id, t.condition_id, t.variant_id, m.name AS model, m.archived AS model_archived,
-                c.name AS condition, c.archived AS condition_archived,
-                v.name AS variant, v.archived AS variant_archived,
-                CAST(t.acceptable_ms AS TEXT) AS acceptable_ms,
-                CAST(t.unacceptable_ms AS TEXT) AS unacceptable_ms,
-                CAST(t.to_acceptable AS TEXT) AS to_acceptable,
-                CAST(t.to_unacceptable AS TEXT) AS to_unacceptable
-         FROM combination_totals t
-         JOIN strategy_models m ON m.id = t.model_id
-         JOIN conditions c ON c.id = t.condition_id
-         JOIN evaluation_variants v ON v.id = t.variant_id
-         WHERE t.control_id = {id} AND t.has_evidence
-         ORDER BY m.name, c.name, v.name"
-    )
-    .select_as::<Evidence>()
+    let (control, rows, models, conditions, variants) = db::transaction(async |_| {
+        // Route binding precedes the snapshot shared by the rows and filters.
+        let id = control.id;
+        let control = Control::find_or_fail(id).await?;
+        // Transport exact integers as decimal strings beyond JavaScript's safe range.
+        let rows = db::query!(
+            "SELECT t.freshness, t.model_id, t.condition_id, t.variant_id, m.name AS model, m.archived AS model_archived,
+                    c.name AS condition, c.archived AS condition_archived,
+                    v.name AS variant, v.archived AS variant_archived,
+                    CAST(t.acceptable_ms AS TEXT) AS acceptable_ms,
+                    CAST(t.unacceptable_ms AS TEXT) AS unacceptable_ms,
+                    CAST(t.to_acceptable AS TEXT) AS to_acceptable,
+                    CAST(t.to_unacceptable AS TEXT) AS to_unacceptable
+             FROM combination_totals t
+             JOIN strategy_models m ON m.id = t.model_id
+             JOIN conditions c ON c.id = t.condition_id
+             JOIN evaluation_variants v ON v.id = t.variant_id
+             WHERE t.control_id = {id} AND t.has_evidence
+             ORDER BY m.name, c.name, v.name"
+        )
+        .select_as::<Evidence>()
+        .await?;
+        let models = db::query!("SELECT id, name, archived FROM strategy_models WHERE control_id = {id} ORDER BY name")
+            .select_as::<Choice>()
+            .await?;
+        let conditions = db::query!("SELECT id, name, archived FROM conditions WHERE control_id = {id} ORDER BY name")
+            .select_as::<Choice>()
+            .await?;
+        let variants =
+            db::query!("SELECT id, name, archived FROM evaluation_variants WHERE control_id = {id} ORDER BY name")
+                .select_as::<Choice>()
+                .await?;
+        let control = json!({"id": id, "name": control.name, "archived": control.archived});
+        Ok((control, rows, models, conditions, variants))
+    })
     .await?;
-    let control = json!({"id": id, "name": control.name, "archived": control.archived});
-    Ok(inertia::render("Controls/Evidence", props! { control, rows }))
+    Ok(inertia::render(
+        "Controls/Evidence",
+        props! { control, rows, models, conditions, variants, refreshedAt => laravel::now().timestamp().as_millisecond() },
+    ))
 }
 
 #[laravel::input]

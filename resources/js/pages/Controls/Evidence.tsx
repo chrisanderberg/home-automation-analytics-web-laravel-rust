@@ -1,6 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
 
-import { type EvidenceRow, ResetEvidence } from '../../components/ResetEvidence';
+import { RefreshEvidence, useEvidenceFilters } from '../../components/EvidenceFilters';
+import { ResetEvidence } from '../../components/ResetEvidence';
+import type { Choice, Choices, EvidenceRow } from '../../types/evidence';
 
 function Duration({ ms }: { ms: string }) {
     let remaining = BigInt(ms);
@@ -49,11 +51,15 @@ const columns = [
 export default function Evidence({
     control,
     rows,
-}: {
-    control: { id: string; name: string; archived: boolean };
+    refreshedAt,
+    ...choices
+}: Choices & {
+    control: Choice;
     rows: EvidenceRow[];
+    refreshedAt: number;
 }) {
     const { errors } = usePage().props;
+    const { filters, matches } = useEvidenceFilters(rows, choices);
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
@@ -67,8 +73,12 @@ export default function Evidence({
                         {errors.confirmed}
                     </p>
                 )}
-                {rows.length === 0 ? (
-                    <p className="mt-6 rounded-xl bg-white p-5">No evidence yet.</p>
+                <RefreshEvidence refreshedAt={refreshedAt} />
+                {filters}
+                {matches.length === 0 ? (
+                    <p className="mt-6 rounded-xl bg-white p-5">
+                        {rows.length ? 'No evidence matches these filters.' : 'No evidence yet.'}
+                    </p>
                 ) : (
                     <table className="mt-6 block w-full table-fixed text-left text-sm tabular-nums lg:table">
                         <thead className="max-lg:sr-only">
@@ -81,7 +91,7 @@ export default function Evidence({
                             </tr>
                         </thead>
                         <tbody className="block lg:table-row-group">
-                            {rows.map((row) => (
+                            {matches.map((row) => (
                                 <tr
                                     key={JSON.stringify([row.modelId, row.conditionId, row.variantId])}
                                     className="mb-4 block border-b border-stone-200 bg-white max-lg:rounded-xl lg:table-row"

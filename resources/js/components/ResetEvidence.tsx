@@ -1,33 +1,9 @@
 import { useForm } from '@inertiajs/react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-type Review = {
-    modelId: string;
-    conditionId: string;
-    variantId: string;
-    freshness: string;
-    acceptableMs: string;
-    unacceptableMs: string;
-    toAcceptable: string;
-    toUnacceptable: string;
-};
+import type { Choice, EvidenceRow } from '../types/evidence';
 
-export type EvidenceRow = Review & {
-    model: string;
-    modelArchived: boolean;
-    condition: string;
-    conditionArchived: boolean;
-    variant: string;
-    variantArchived: boolean;
-};
-
-export function ResetEvidence({
-    control,
-    row,
-}: {
-    control: { id: string; name: string; archived: boolean };
-    row: EvidenceRow;
-}) {
+export function ResetEvidence({ control, row }: { control: Choice; row: EvidenceRow }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const title = useId();
     const [reviewing, setReviewing] = useState(false);

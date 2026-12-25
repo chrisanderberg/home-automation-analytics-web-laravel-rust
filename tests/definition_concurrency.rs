@@ -469,6 +469,65 @@ async fn control_deletion_rechecks_archived_evidence_and_allows_cleared_totals()
 }
 
 #[tokio::test]
+async fn evidence_refresh_sees_archives_committed_after_control_binding() {
+    with_clients(async |app, peer| {
+        let path = create_control(app, "Gate").await;
+        app.post(format!("{path}/models"))
+            .json(json!({"name":"Dusk"}))
+            .await
+            .assert_redirect();
+        let detail = inertia_page(peer, &path).await;
+        let page = detail.assert_inertia();
+        let id = |key: &str| page.prop(key).unwrap().as_str().unwrap();
+        let control = id("control.id");
+        let model = id("models.0.id");
+        let condition = id("conditions.0.id");
+        let variant = id("variants.0.id");
+        laravel::db::query!(
+            "INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, to_unacceptable)
+             VALUES ({control}, {model}, {condition}, {variant}, 1)"
+        )
+        .statement()
+        .await
+        .unwrap();
+
+        let bound = std::sync::Arc::new(tokio::sync::Notify::new());
+        let locked = tokio::sync::Notify::new();
+        let archive = laravel::db::transaction(async |_| {
+            let signal = bound.clone();
+            laravel::db::listen(move |query| {
+                if query.sql.to_lowercase().starts_with("select") && query.sql.contains("controls") {
+                    signal.notify_one();
+                }
+            });
+            // Hold SQLite's writer lock until binding has read the original control.
+            locked.notify_one();
+            tokio::time::timeout(std::time::Duration::from_secs(5), bound.notified())
+                .await
+                .unwrap();
+            laravel::db::query!("UPDATE controls SET archived = 1, revision = revision + 1 WHERE id = {control}")
+                .statement()
+                .await?;
+            laravel::db::query!("UPDATE strategy_models SET archived = 1, revision = revision + 1 WHERE id = {model}")
+                .statement()
+                .await
+        });
+        let refresh = async {
+            locked.notified().await;
+            inertia_page(app, &format!("{path}/evidence")).await
+        };
+        let (commit, response) = tokio::join!(archive, refresh);
+        commit.unwrap();
+        response
+            .assert_inertia()
+            .equals("control.archived", true)
+            .equals("rows.0.modelArchived", true)
+            .equals("models.0.archived", true);
+    })
+    .await;
+}
+
+#[laravel::test]
 async fn only_one_review_can_clear_evidence_even_when_identical_totals_return() {
     with_clients(async |app, peer| {
         let path = create_control(app, "Gate").await;

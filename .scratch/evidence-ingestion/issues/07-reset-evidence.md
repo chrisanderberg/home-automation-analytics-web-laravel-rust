@@ -28,3 +28,9 @@ User stories: 25, 26, 27, 28, 29, 30
 
 - Spec review passed. Standards review flagged duplicate freshness updates and ownership predicates. A migration-local macro now joins each literal SQLite trigger header to one shared SQL body at compile time. Insert and updates to the four totals retain distinct events.
 - All four focused evidence tests passed before and after the refactor. The feature tip remained at the claimed base. `./verify full` passed in 281,086 ms with formatting, Clippy, 53 Rust tests, frontend checks and build, Chromium and 174 tooling tests. The coordinator handles clean CI, re-review and integration.
+
+## Ticket 06 integration
+
+- Merged feature/evidence-ingestion at `0d24f0fa887339073177296e197e4751a6e0d450`. The same transaction reads the control, evidence with freshness and filter options. The page and reset dialog share evidence types.
+- The reset concurrency test passed with `#[laravel::test]` and two independent clients. Disabling Inertia state preservation temporarily made the new desktop Chromium check fail. With normal state preservation, desktop and mobile retained all three archived filters after clearing the last match, showed the filtered empty state and revealed the untouched row after clearing filters.
+- `./verify full` passed in 228,599 ms with formatting, Clippy, 54 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests. Clean CI, reviews and integration remain with the coordinator.
