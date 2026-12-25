@@ -245,13 +245,19 @@ class Recovery(Installation):
                 if status == 409:
                     self.assertTrue(json.loads(response.read()) == {"error": "duplicate_contribution"})
 
+        inertia_headers = {"X-Inertia": "true"}
+
         def check_totals(expected):
             with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
-                client.request("GET", path + "/evidence")
+                client.request("GET", path + "/evidence", headers=inertia_headers)
                 response = client.getresponse()
+                if response.status == 409 and response.getheader("X-Inertia-Version"):
+                    inertia_headers["X-Inertia-Version"] = response.getheader("X-Inertia-Version")
+                    response.read()
+                    client.request("GET", path + "/evidence", headers=inertia_headers)
+                    response = client.getresponse()
                 self.assertEqual(response.status, 200)
-                page = response.read().partition(b'<script data-page="app"')[2].partition(b">")[2]
-                row, = json.loads(page.partition(b"</script>")[0])["props"]["rows"]
+                row, = json.loads(response.read())["props"]["rows"]
                 fields = ("acceptableMs", "unacceptableMs", "toAcceptable", "toUnacceptable")
                 self.assertEqual(tuple(row[field] for field in fields), expected)
 
