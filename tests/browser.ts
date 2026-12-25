@@ -228,6 +228,104 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     assert(await remove.isDisabled());
     await page.reload();
     await page.getByText('Ready', { exact: true }).waitFor();
+    step = 'combine evidence filters and refresh independent changes';
+    await page.getByRole('link', { name: 'Evidence', exact: true }).click();
+    const filter = (name: string) => page.getByRole('combobox', { name, exact: true });
+    const refresh = page.getByRole('button', { name: 'Refresh evidence' });
+    const time = page.locator('time');
+    step = 'read initial refresh time';
+    const original = await time.getAttribute('datetime');
+    assert(original);
+    step = 'restore the evidence snapshot and refresh time from history';
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await page.getByText('Ready', { exact: true }).waitFor();
+    await page.goBack();
+    await page.getByText('9223372036854775807 ms', { exact: true }).waitFor();
+    assert.equal(await time.getAttribute('datetime'), original);
+    step = 'select evidence choices';
+    await filter('Model').selectOption(props.models[0].id);
+    await filter('Condition').selectOption(props.conditions[1].id);
+    await filter('Evaluation variant').selectOption(props.variants[1].id);
+    const previous = page.getByText('9223372036854775807 ms', { exact: true });
+    const empty = page.getByText('No evidence matches these filters.');
+    step = 'wait for filtered empty state';
+    await empty.waitFor();
+    step = 'insert independent evidence';
+    const writer = new DatabaseSync(database);
+    try {
+        const ids = [props.control.id, props.models[0].id, props.conditions[1].id, props.variants[1].id];
+        writer
+            .prepare(
+                'INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable) VALUES (?, ?, ?, ?, 42, 0, 0, 0)',
+            )
+            .run(...ids);
+        step = 'refresh after change';
+        await refresh.click();
+        step = 'find refreshed row';
+        await page.getByText('42 ms', { exact: true }).waitFor();
+        assert(await previous.isHidden());
+        const success = await time.getAttribute('datetime');
+        assert.notEqual(success, original);
+        await page.route('**/evidence', (route) => route.abort(), { times: 1 });
+        step = 'refresh after change';
+        await refresh.click();
+        step = 'find failed refresh alert';
+        await page.getByRole('alert').filter({ hasText: 'Refresh failed' }).waitFor();
+        assert.equal(await time.getAttribute('datetime'), success);
+        writer
+            .prepare(
+                'DELETE FROM combination_totals WHERE control_id = ? AND model_id = ? AND condition_id = ? AND variant_id = ?',
+            )
+            .run(...ids);
+        step = 'refresh after change';
+        await refresh.click();
+        step = 'wait for filtered empty state';
+        await empty.waitFor();
+        assert.equal(await filter('Model').inputValue(), ids[1]);
+        assert.equal(await filter('Condition').inputValue(), ids[2]);
+        assert.equal(await filter('Evaluation variant').inputValue(), ids[3]);
+    } finally {
+        writer.close();
+    }
+    step = 'clear selections';
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await previous.waitFor();
+    for (const label of ['Model', 'Condition', 'Evaluation variant'])
+        assert.equal(await filter(label).inputValue(), '');
+    step = 'select a condition before another operator deletes it';
+    const condition = filter('Condition');
+    const rainy = copied.get('condition Rainy')!;
+    await condition.selectOption(rainy);
+    await empty.waitFor();
+    const other = await isolatedPage(page.context().browser()!, url, page.viewportSize(), hasTouch);
+    await other.page.goto(detail);
+    await other.page.getByRole('button', { name: 'Delete condition Rainy' }).click();
+    await other.page.getByRole('button', { name: 'Confirm deletion' }).click();
+    const editRainy = other.page.getByRole('button', { name: 'Edit condition Rainy' });
+    await editRainy.waitFor({ state: 'hidden' });
+    await other.page.getByRole('button', { name: 'Add condition' }).click();
+    await other.page.getByLabel('Name', { exact: true }).fill('Rainy');
+    await other.page.getByRole('button', { name: 'Save condition' }).click();
+    await editRainy.waitFor();
+    await other.close();
+    step = 'retain the deleted condition after its name is reused';
+    await refresh.click();
+    await condition.locator(`option[value="${rainy}"]`).filter({ hasText: 'Rainy' }).waitFor({ state: 'detached' });
+    assert.equal(await condition.inputValue(), rainy);
+    assert.equal(await condition.locator('option:checked').textContent(), `Deleted condition (${rainy})`);
+    const replacement = await condition
+        .getByRole('option', { name: 'Active: Rainy', exact: true })
+        .getAttribute('value');
+    assert(replacement && replacement !== rainy);
+    copied.set('condition Rainy', replacement);
+    await empty.waitFor();
+    assert(await previous.isHidden());
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await previous.waitFor();
+    assert.equal(await condition.inputValue(), '');
+    assert.equal(await condition.getByRole('option', { name: /Deleted condition/ }).count(), 0);
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await page.getByText('Ready', { exact: true }).waitFor();
     assert.equal(await page.getByText(/Evidence prevents deletion/).count(), 4);
     await editMetadata(page, [
         ['control', 'Porch lighting', 'Porch lights'],
@@ -571,6 +669,9 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
         await text(value).waitFor();
     }
     assert.equal(await text('Archived').count(), 4);
+    for (const label of ['Archived: Sunset', 'Archived: All', 'Archived: Default']) {
+        assert.equal(await page.getByRole('option', { name: label, exact: true }).count(), 1);
+    }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'restore All while suspended';
@@ -592,6 +693,24 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
     await show('controls').check();
     assert.match(await summary.innerText(), /Archived[\s\S]*1 model[\s\S]*2 conditions[\s\S]*1 evaluation variant/i);
     await summary.click();
+    step = 'distinguish model names from unrestricted and archived choices';
+    for (const model of ['Any', 'Sunset (Archived)']) {
+        await button('Add model').click();
+        await page.getByLabel('Name', { exact: true }).fill(model);
+        await button('Save model').click();
+        await text(model).waitFor();
+    }
+    await page.getByRole('link', { name: 'Evidence', exact: true }).click();
+    const models = page.getByRole('combobox', { name: 'Model', exact: true });
+    await models.waitFor();
+    assert.deepEqual((await models.getByRole('option').allTextContents()).sort(), [
+        'Active: Any',
+        'Active: Sunset (Archived)',
+        'Active: Twilight',
+        'Any',
+        'Archived: Sunset',
+    ]);
+    await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'reactivate and reload the same experiment';
     await button('Reactivate control').click();
     await text('Ready').waitFor();

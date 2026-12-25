@@ -432,6 +432,10 @@ async fn evidence_protects_only_the_combination_and_its_control(app: Application
         let response = app.get(format!("{path}/evidence")).await;
         let inspection = response.assert_inertia();
         inspection.component("Controls/Evidence");
+        inspection
+            .equals("models.1.id", id("models.1.id"))
+            .equals("conditions.1.id", id("conditions.1.id"))
+            .equals("variants.1.id", id("variants.1.id"));
         app.get(format!("{other}/evidence"))
             .await
             .assert_inertia()
@@ -440,6 +444,9 @@ async fn evidence_protects_only_the_combination_and_its_control(app: Application
             inspection.equals("rows", json!([]));
         } else {
             inspection
+                .equals("rows.0.modelId", model)
+                .equals("rows.0.conditionId", condition)
+                .equals("rows.0.variantId", variant)
                 .equals("rows.0.acceptableMs", acceptable.to_string())
                 .equals("rows.0.unacceptableMs", unacceptable.to_string())
                 .equals("rows.0.toAcceptable", to_acceptable.to_string())

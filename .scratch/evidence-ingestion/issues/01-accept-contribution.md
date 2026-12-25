@@ -55,3 +55,7 @@ Added a mixed overflow case. The first three increments fit and the last exceeds
 Converted every evidence HTTP test to the argument-free async form of `#[laravel::test]` documented in Laravel for Rust 0.4.0. Each test retains two independent clients sharing its own disposable SQLite file. All eight tests passed in 2.080 s with `cargo test --test evidence`. Both new cases passed against existing behavior without application changes.
 
 `./verify full` passed in 238.68 s, including 60 Rust tests, frontend checks and build, Chromium and 174 tooling tests. The feature tip remained at 13e704f. CI and repeat review remain with the coordinator.
+
+Merged feature/evidence-ingestion at 0d24f0fa887339073177296e197e4751a6e0d450. The inspection snapshot and filters match ticket 06, and submission matches ticket 01. The first verification stopped at Clippy after 2.302 s because the merged imports omitted Uuid. Restored the explicit import.
+
+`./verify full` passed in 234.716 s with formatting, Clippy, 61 Rust tests, frontend checks and build, desktop and mobile Chromium and 174 tooling tests. Independent CI and reviews remain with the coordinator.
