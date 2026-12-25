@@ -1,6 +1,8 @@
 import { Link } from '@inertiajs/react';
 
-type EvidenceRow = {
+import { type Choices, type Combination, RefreshEvidence, useEvidenceFilters } from '../../components/EvidenceFilters';
+
+type EvidenceRow = Combination & {
     model: string;
     modelArchived: boolean;
     condition: string;
@@ -59,10 +61,12 @@ const columns = [
 export default function Evidence({
     control,
     rows,
-}: {
+    ...choices
+}: Choices & {
     control: { id: string; name: string; archived: boolean };
     rows: EvidenceRow[];
 }) {
+    const { filters, matches } = useEvidenceFilters(rows, choices);
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
@@ -71,8 +75,12 @@ export default function Evidence({
                 </Link>
                 <h1 className="mt-7 mb-3 font-serif text-4xl">Evidence</h1>
                 <Identity {...control} />
-                {rows.length === 0 ? (
-                    <p className="mt-6 rounded-xl bg-white p-5">No evidence yet.</p>
+                <RefreshEvidence />
+                {filters}
+                {matches.length === 0 ? (
+                    <p className="mt-6 rounded-xl bg-white p-5">
+                        {rows.length ? 'No evidence matches these filters.' : 'No evidence yet.'}
+                    </p>
                 ) : (
                     <table className="mt-6 block w-full table-fixed text-left text-sm tabular-nums lg:table">
                         <thead className="max-lg:sr-only">
@@ -85,9 +93,9 @@ export default function Evidence({
                             </tr>
                         </thead>
                         <tbody className="block lg:table-row-group">
-                            {rows.map((row) => (
+                            {matches.map((row) => (
                                 <tr
-                                    key={JSON.stringify([row.model, row.condition, row.variant])}
+                                    key={JSON.stringify([row.modelId, row.conditionId, row.variantId])}
                                     className="mb-4 block border-b border-stone-200 bg-white max-lg:rounded-xl lg:table-row"
                                 >
                                     {[

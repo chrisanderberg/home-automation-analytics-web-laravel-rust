@@ -2,12 +2,16 @@ use crate::models::Control;
 use laravel::db;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
+use laravel::str::Uuid;
 use serde::Serialize;
 use serde_json::json;
 
 #[derive(db::FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Evidence {
+    model_id: Uuid,
+    condition_id: Uuid,
+    variant_id: Uuid,
     model: String,
     model_archived: bool,
     condition: String,
@@ -20,12 +24,19 @@ struct Evidence {
     to_unacceptable: String,
 }
 
+#[derive(db::FromRow, Serialize)]
+struct Choice {
+    id: Uuid,
+    name: String,
+    archived: bool,
+}
+
 pub async fn index(control: Control) -> laravel::Result<Page> {
     head::merge(Head::new().exact_title("Evidence · Home Automation Analytics"));
     let id = control.id;
     // Transport exact integers as decimal strings beyond JavaScript's safe range.
     let rows = db::query!(
-        "SELECT m.name AS model, m.archived AS model_archived,
+        "SELECT t.model_id, t.condition_id, t.variant_id, m.name AS model, m.archived AS model_archived,
                 c.name AS condition, c.archived AS condition_archived,
                 v.name AS variant, v.archived AS variant_archived,
                 CAST(t.acceptable_ms AS TEXT) AS acceptable_ms,
@@ -41,6 +52,19 @@ pub async fn index(control: Control) -> laravel::Result<Page> {
     )
     .select_as::<Evidence>()
     .await?;
+    let models = db::query!("SELECT id, name, archived FROM strategy_models WHERE control_id = {id} ORDER BY name")
+        .select_as::<Choice>()
+        .await?;
+    let conditions = db::query!("SELECT id, name, archived FROM conditions WHERE control_id = {id} ORDER BY name")
+        .select_as::<Choice>()
+        .await?;
+    let variants =
+        db::query!("SELECT id, name, archived FROM evaluation_variants WHERE control_id = {id} ORDER BY name")
+            .select_as::<Choice>()
+            .await?;
     let control = json!({"id": id, "name": control.name, "archived": control.archived});
-    Ok(inertia::render("Controls/Evidence", props! { control, rows }))
+    Ok(inertia::render(
+        "Controls/Evidence",
+        props! { control, rows, models, conditions, variants },
+    ))
 }

@@ -228,6 +228,65 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     assert(await remove.isDisabled());
     await page.reload();
     await page.getByText('Ready', { exact: true }).waitFor();
+    step = 'combine evidence filters and refresh independent changes';
+    await page.getByRole('link', { name: 'Evidence', exact: true }).click();
+    const filter = (name: string) => page.getByRole('combobox', { name, exact: true });
+    const refresh = page.getByRole('button', { name: 'Refresh evidence' });
+    const time = page.locator('time');
+    step = 'read initial refresh time';
+    const original = await time.getAttribute('datetime');
+    assert(original);
+    step = 'select evidence choices';
+    await filter('Model').selectOption(props.models[0].id);
+    await filter('Condition').selectOption(props.conditions[1].id);
+    await filter('Evaluation variant').selectOption(props.variants[1].id);
+    const empty = page.getByText('No evidence matches these filters.');
+    step = 'wait for filtered empty state';
+    await empty.waitFor();
+    step = 'insert independent evidence';
+    const writer = new DatabaseSync(database);
+    try {
+        const ids = [props.control.id, props.models[0].id, props.conditions[1].id, props.variants[1].id];
+        writer
+            .prepare(
+                'INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable) VALUES (?, ?, ?, ?, 42, 0, 0, 0)',
+            )
+            .run(...ids);
+        step = 'refresh after change';
+        await refresh.click();
+        step = 'find refreshed row';
+        await page.getByText('42 ms', { exact: true }).waitFor();
+        assert.equal(await page.locator('tbody tr').count(), 1);
+        const success = await time.getAttribute('datetime');
+        assert.notEqual(success, original);
+        await page.route('**/evidence', (route) => route.abort(), { times: 1 });
+        step = 'refresh after change';
+        await refresh.click();
+        step = 'find failed refresh alert';
+        await page.getByRole('alert').filter({ hasText: 'Refresh failed' }).waitFor();
+        assert.equal(await time.getAttribute('datetime'), success);
+        writer
+            .prepare(
+                'DELETE FROM combination_totals WHERE control_id = ? AND model_id = ? AND condition_id = ? AND variant_id = ?',
+            )
+            .run(...ids);
+        step = 'refresh after change';
+        await refresh.click();
+        step = 'wait for filtered empty state';
+        await empty.waitFor();
+        assert.equal(await filter('Model').inputValue(), ids[1]);
+        assert.equal(await filter('Condition').inputValue(), ids[2]);
+        assert.equal(await filter('Evaluation variant').inputValue(), ids[3]);
+    } finally {
+        writer.close();
+    }
+    step = 'clear selections';
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await page.getByText('9223372036854775807 ms').waitFor();
+    for (const label of ['Model', 'Condition', 'Evaluation variant'])
+        assert.equal(await filter(label).inputValue(), '');
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await page.getByText('Ready', { exact: true }).waitFor();
     assert.equal(await page.getByText(/Evidence prevents deletion/).count(), 4);
     await editMetadata(page, [
         ['control', 'Porch lighting', 'Porch lights'],
@@ -571,6 +630,7 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
         await text(value).waitFor();
     }
     assert.equal(await text('Archived').count(), 4);
+    assert.equal(await page.locator('option').filter({ hasText: '(Archived)' }).count(), 3);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'restore All while suspended';
