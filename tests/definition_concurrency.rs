@@ -468,7 +468,7 @@ async fn control_deletion_rechecks_archived_evidence_and_allows_cleared_totals()
     .await;
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn evidence_refresh_sees_archives_committed_after_control_binding() {
     with_clients(async |app, peer| {
         let path = create_control(app, "Gate").await;

@@ -46,3 +46,8 @@ User stories: 25, 26, 27, 28, 29, 30
 - Merged feature/evidence-ingestion at `eee610e91a278bb4bf04bbe3f8647f2de9901f09`. The contribution handler follows the evidence page and reset handlers, ahead of private helpers. Filtered review and reset retain per-combination freshness.
 - The recovery fixture removes migration 11 from history, drops the accepted contribution registry and removes migration 10 before reverting migration 09. Dropping the totals table also removes its freshness triggers and column.
 - With `TMPDIR=$HOME/.cache/haa-ci-tmp`, both focused Docker recovery tests passed in 307.302 seconds. `./verify full` passed in 380.30 seconds with formatting, Clippy, 62 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests. The coordinator handles clean CI and reviews.
+
+## Standards correction
+
+- Changed the archive refresh concurrency test to `#[laravel::test]` while preserving both independent clients and all assertions.
+- With `TMPDIR=$HOME/.cache/haa-ci-tmp`, all 13 definition concurrency tests passed before (0.762 s) and after (2.067 s). `./verify full` passed in 250.68 s. Clean CI and re-review remain with the coordinator.
