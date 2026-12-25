@@ -20,8 +20,20 @@ pub struct Totals {
     to_unacceptable: i64,
 }
 
-fn by_pair(totals: Vec<Totals>) -> HashMap<(Uuid, Uuid), Totals> {
-    totals.into_iter().map(|t| ((t.model_id, t.condition_id), t)).collect()
+#[derive(Serialize)]
+pub struct Row {
+    model: Choice,
+    cells: Vec<Cell>,
+}
+
+#[derive(Serialize)]
+pub struct Comparison {
+    model: String,
+    condition: String,
+    baseline: Cell,
+    alternative: Cell,
+    change: String,
+    movement: isize,
 }
 
 pub fn matrix(models: Vec<Choice>, conditions: &[Choice], totals: Vec<Totals>) -> Vec<Row> {
@@ -40,10 +52,43 @@ pub fn matrix(models: Vec<Choice>, conditions: &[Choice], totals: Vec<Totals>) -
     rows
 }
 
-#[derive(Serialize)]
-pub struct Row {
-    model: Choice,
-    cells: Vec<Cell>,
+pub fn compare(
+    models: &[Choice],
+    conditions: &[Choice],
+    baseline: Vec<Totals>,
+    alternative: Vec<Totals>,
+) -> Vec<Comparison> {
+    let baseline = by_pair(baseline);
+    let alternative = by_pair(alternative);
+    let mut rows = Vec::new();
+    for model in models {
+        for condition in conditions {
+            let pair = (model.id, condition.id);
+            let baseline = Cell::estimate(baseline.get(&pair));
+            let alternative = Cell::estimate(alternative.get(&pair));
+            let (Some(before), Some(after)) = (&baseline.exact, &alternative.exact) else {
+                continue;
+            };
+            rows.push(Comparison {
+                model: model.name.clone(),
+                condition: condition.name.clone(),
+                change: after.change_from(before),
+                baseline,
+                alternative,
+                movement: 0,
+            });
+        }
+    }
+    rank(rows.iter_mut().map(|row| &mut row.baseline));
+    rank(rows.iter_mut().map(|row| &mut row.alternative));
+    for row in &mut rows {
+        row.movement = row.baseline.rank.unwrap() as isize - row.alternative.rank.unwrap() as isize;
+    }
+    rows
+}
+
+fn by_pair(totals: Vec<Totals>) -> HashMap<(Uuid, Uuid), Totals> {
+    totals.into_iter().map(|t| ((t.model_id, t.condition_id), t)).collect()
 }
 
 #[derive(Serialize, Default)]
@@ -120,35 +165,7 @@ impl Score {
         let hundredths = (&self.numerator * 10000u32 + &self.denominator / 2u32) / &self.denominator;
         format!("{}.{:02}", &hundredths / 100u32, hundredths % 100u32)
     }
-}
 
-fn rank<'a>(cells: impl Iterator<Item = &'a mut Cell>) {
-    let mut eligible: Vec<_> = cells
-        .filter_map(|cell| Some((cell.exact.as_ref()?, &mut cell.rank)))
-        .collect();
-    eligible.sort_unstable_by(|a, b| b.0.compare(a.0));
-    let mut previous: Option<&Score> = None;
-    let mut rank = 0;
-    for (i, (score, result)) in eligible.into_iter().enumerate() {
-        if previous.is_none_or(|higher| higher.compare(score) != Ordering::Equal) {
-            rank = i + 1;
-        }
-        *result = Some(rank);
-        previous = Some(score);
-    }
-}
-
-#[derive(Serialize)]
-pub struct Comparison {
-    model: String,
-    condition: String,
-    baseline: Cell,
-    alternative: Cell,
-    change: String,
-    movement: isize,
-}
-
-impl Score {
     fn change_from(&self, baseline: &Self) -> String {
         let a = &self.numerator * &baseline.denominator;
         let b = &baseline.numerator * &self.denominator;
@@ -165,37 +182,18 @@ impl Score {
     }
 }
 
-pub fn compare(
-    models: &[Choice],
-    conditions: &[Choice],
-    baseline: Vec<Totals>,
-    alternative: Vec<Totals>,
-) -> Vec<Comparison> {
-    let baseline = by_pair(baseline);
-    let alternative = by_pair(alternative);
-    let mut rows = Vec::new();
-    for model in models {
-        for condition in conditions {
-            let pair = (model.id, condition.id);
-            let baseline = Cell::estimate(baseline.get(&pair));
-            let alternative = Cell::estimate(alternative.get(&pair));
-            let (Some(before), Some(after)) = (&baseline.exact, &alternative.exact) else {
-                continue;
-            };
-            rows.push(Comparison {
-                model: model.name.clone(),
-                condition: condition.name.clone(),
-                change: after.change_from(before),
-                baseline,
-                alternative,
-                movement: 0,
-            });
+fn rank<'a>(cells: impl Iterator<Item = &'a mut Cell>) {
+    let mut eligible: Vec<_> = cells
+        .filter_map(|cell| Some((cell.exact.as_ref()?, &mut cell.rank)))
+        .collect();
+    eligible.sort_unstable_by(|a, b| b.0.compare(a.0));
+    let mut previous: Option<&Score> = None;
+    let mut rank = 0;
+    for (i, (score, result)) in eligible.into_iter().enumerate() {
+        if previous.is_none_or(|higher| higher.compare(score) != Ordering::Equal) {
+            rank = i + 1;
         }
+        *result = Some(rank);
+        previous = Some(score);
     }
-    rank(rows.iter_mut().map(|row| &mut row.baseline));
-    rank(rows.iter_mut().map(|row| &mut row.alternative));
-    for row in &mut rows {
-        row.movement = row.baseline.rank.unwrap() as isize - row.alternative.rank.unwrap() as isize;
-    }
-    rows
 }

@@ -21,19 +21,6 @@ pub struct Selection {
     alternative: Option<String>,
 }
 
-fn select(variants: &[Variant], requested: Option<&str>, exclude: Option<Uuid>) -> Option<Uuid> {
-    variants
-        .iter()
-        .find(|v| {
-            Some(v.id) != exclude
-                && match requested {
-                    Some(id) => v.id.to_string() == id,
-                    None => !v.archived,
-                }
-        })
-        .map(|v| v.id)
-}
-
 pub async fn index(control: Control, Query(selection): Query<Selection>) -> laravel::Result<Page> {
     head::merge(Head::new().exact_title("Compare · Home Automation Analytics"));
     let id = control.id;
@@ -71,6 +58,19 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
         "Controls/Compare",
         props! {control, variants, baseline, alternative, rows},
     ))
+}
+
+fn select(variants: &[Variant], requested: Option<&str>, exclude: Option<Uuid>) -> Option<Uuid> {
+    variants
+        .iter()
+        .find(|v| {
+            Some(v.id) != exclude
+                && match requested {
+                    Some(id) => v.id.to_string() == id,
+                    None => !v.archived,
+                }
+        })
+        .map(|v| v.id)
 }
 
 async fn totals(id: Uuid, variant: Uuid) -> laravel::Result<Vec<Totals>> {
