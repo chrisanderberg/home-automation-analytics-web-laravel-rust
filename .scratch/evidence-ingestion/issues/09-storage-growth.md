@@ -4,7 +4,7 @@
 
 Blocked by: 01 Accept an authenticated evidence contribution
 
-Status: claimed
+Status: resolved
 
 Branch: t3/durable-evidence-growth
 
@@ -36,3 +36,10 @@ and nine MiB projections from the reporting intervals confirmed the table.
 `TMPDIR=$HOME/.cache/haa-ci-tmp ./verify full` passed in 274.24 s.
 The focused storage run overlapped full verification. Clean CI, independent
 reviews and integration remain with the coordinator.
+
+## Integration
+
+Candidate `db3c5431f61958e27f49e6d838fb7a608fadbbed` passed clean CI
+with full verification and Docker tests. Independent Standards and Spec
+reviews each reported zero findings. CodeRabbit passed. Review checks
+passed before and after fast-forwarding `feature/evidence-ingestion`.
