@@ -4,7 +4,9 @@
 
 Blocked by: 07
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: `t3/slope-chart` from `feature/analytics-and-reporting` at `749500d8d976d9fed27085ed73e566ba74cfd93e`.
 
 [Analytics and reporting](../spec.md)
 
