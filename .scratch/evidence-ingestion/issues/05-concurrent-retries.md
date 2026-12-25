@@ -4,7 +4,11 @@
 
 Blocked by: 01 Accept an authenticated evidence contribution
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: t3/evidence-idempotency-races
+
+Base: feature/evidence-ingestion at eee610e91a278bb4bf04bbe3f8647f2de9901f09
 
 User stories: 11, 12, 14, 15, 16, 17
 
