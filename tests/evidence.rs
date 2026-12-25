@@ -591,6 +591,13 @@ async fn rankings_score_accumulated_evidence_and_keep_empty_pairs_visible() {
             .equals("rows.0.cells.0.status", "No evidence")
             .equals("rows.0.cells.0.rank", Value::Null)
             .equals("rows.0.cells.1.score", "75.00%")
+            .equals("rows.0.cells.1.details.acceptableMs", "900")
+            .equals("rows.0.cells.1.details.unacceptableMs", "100")
+            .equals("rows.0.cells.1.details.toUnacceptable", "3")
+            .equals("rows.0.cells.1.details.toAcceptable", "1")
+            .equals("rows.0.cells.1.details.failureRate", "3.333333")
+            .equals("rows.0.cells.1.details.recoveryRate", "10")
+            .equals("rows.0.cells.1.details.observed", "90.00%")
             .equals("rows.0.cells.1.rank", 1);
     })
     .await;
@@ -651,6 +658,12 @@ async fn rankings_compare_exact_scores_globally_before_rounding() {
         assert_eq!(rows[2]["cells"][0]["rank"], 5);
         assert_eq!(rows[1]["cells"][0]["score"], "50.00%");
         assert_eq!(rows[1]["cells"][1]["score"], "50.00%");
+        assert_eq!(rows[1]["cells"][0]["details"]["acceptableMs"], "9223372036854775807");
+        assert_eq!(rows[1]["cells"][0]["details"]["observed"], "50.00%");
+        assert_eq!(
+            rows[1]["cells"][1]["precise"],
+            "50.00000000% (85070591730234615838173535747377725442/170141183460469231685570443531610226691)"
+        );
     })
     .await;
 }
@@ -671,6 +684,18 @@ async fn rankings_explain_incomplete_and_one_direction_evidence() {
             ],
         )
         .await;
+        let transitions = &rows[0]["cells"][0]["details"];
+        assert_eq!(transitions["toAcceptable"], "1");
+        assert!(transitions["observed"].is_null());
+        assert!(transitions["failureRate"].is_null());
+        assert!(transitions["recoveryRate"].is_null());
+        let partial = &rows[0]["cells"][1]["details"];
+        assert_eq!(partial["observed"], "100.00%");
+        assert_eq!(partial["failureRate"], "0");
+        assert!(partial["recoveryRate"].is_null());
+        assert_eq!(rows[1]["cells"][0]["details"]["observed"], "50.00%");
+        assert_eq!(rows[1]["cells"][1]["details"]["failureRate"], "0");
+        assert_eq!(rows[2]["cells"][0]["details"]["recoveryRate"], "0");
         for (row, column) in [(0, 0), (0, 1), (1, 0)] {
             let cell = &rows[row]["cells"][column];
             assert_eq!(cell["status"], "Insufficient evidence");
@@ -817,6 +842,138 @@ async fn rankings_include_archived_evidence_only_by_explicit_choice() {
             .equals("variantId", Value::Null)
             .missing("conditions.1")
             .equals("rows", json!([]));
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn compare_requires_distinct_variants_and_only_defaults_to_active_choices() {
+    with_senders(async |app, _, contribution| {
+        let path = format!("/controls/{}", contribution["control_id"].as_str().unwrap());
+        let default = contribution["variant_id"].as_str().unwrap();
+        let report = format!("{path}/compare");
+        app.get(&report)
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("baseline", default)
+            .equals("alternative", Value::Null);
+        app.post(format!("{path}/variants"))
+            .json(json!({"name":"alternate"}))
+            .await
+            .assert_redirect();
+        let initial = app.get(&report).header("X-Inertia", "true").await;
+        initial
+            .assert_inertia()
+            .equals("variants.0.name", "alternate")
+            .equals("alternative", default)
+            .equals("rows", json!([]));
+        let alternate = initial.json()["props"]["variants"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        initial.assert_inertia().equals("baseline", alternate.clone());
+        app.get(format!("{report}?baseline={default}&alternative={default}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("alternative", Value::Null)
+            .equals("rows", json!([]));
+        app.put(format!("{path}/variants/{alternate}/archive"))
+            .await
+            .assert_redirect();
+        app.get(&report)
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("baseline", default)
+            .equals("alternative", Value::Null)
+            .equals("variants.0.archived", true);
+        app.get(format!("{report}?baseline={default}&alternative={alternate}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("alternative", alternate);
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
+    with_senders(async |app, _, mut body| {
+        let path = format!("/controls/{}", body["control_id"].as_str().unwrap());
+        for (group, name) in [
+            ("models", "Absent"),
+            ("models", "Fixed"),
+            ("models", "Light"),
+            ("models", "Sunset"),
+            ("variants", "Strict"),
+        ] {
+            app.post(format!("{path}/{group}"))
+                .json(json!({"name":name}))
+                .await
+                .assert_redirect();
+        }
+        let detail = app.get(&path).header("X-Inertia", "true").await.json();
+        let props = &detail["props"];
+        for (i, scores) in [
+            [90000, 0],
+            [60004, 70006],
+            [50000, 80000],
+            [50000, 80000],
+            [40000, 40000],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            body["model_id"] = props["models"][i]["id"].clone();
+            for (j, score) in scores.into_iter().enumerate() {
+                if score == 0 {
+                    continue;
+                }
+                body["variant_id"] = props["variants"][j]["id"].clone();
+                body["acceptable_ms"] = json!(score);
+                body["unacceptable_ms"] = json!(100000 - score);
+                body["to_acceptable"] = json!(1);
+                body["to_unacceptable"] = json!(1);
+                submit(app, &format!("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa{i}{j}"), &body)
+                    .await
+                    .assert_no_content();
+            }
+        }
+        let report = format!("{path}/compare");
+        app.get(&report)
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("rows.0.model", "Fixed")
+            .equals("rows.0.condition", "Weekend")
+            .equals("rows.0.baseline.score", "60.00%")
+            .equals("rows.0.baseline.rank", 1)
+            .equals("rows.0.alternative.score", "70.01%")
+            .equals("rows.0.alternative.rank", 3)
+            .equals("rows.0.change", "+10.00")
+            .equals("rows.0.movement", -2)
+            .equals("rows.1.baseline.rank", 2)
+            .equals("rows.2.baseline.rank", 2)
+            .equals("rows.1.alternative.rank", 1)
+            .equals("rows.2.alternative.rank", 1)
+            .equals("rows.3.baseline.rank", 4)
+            .equals("rows.3.movement", 0)
+            .missing("rows.4");
+        let default = props["variants"][0]["id"].as_str().unwrap();
+        let strict = props["variants"][1]["id"].as_str().unwrap();
+        app.get(format!("{report}?baseline={strict}&alternative={default}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("rows.0.model", "Fixed")
+            .equals("rows.0.change", "-10.00")
+            .equals("rows.0.movement", 2)
+            .equals("rows.1.movement", -1)
+            .equals("rows.2.movement", -1)
+            .equals("rows.3.movement", 0)
+            .missing("rows.4");
     })
     .await;
 }
