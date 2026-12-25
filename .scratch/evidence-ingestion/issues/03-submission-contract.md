@@ -69,3 +69,11 @@ With TMPDIR set to $HOME/.cache/haa-ci-tmp, all 45 discovery and evidence
 tests passed in 14.060 s. `./verify full` passed in 272.97 s, including
 174 tooling tests in 210.227 s. Clean CI, reviews and integration remain
 with the coordinator.
+
+## Ticket 09 integration
+
+Merged feature/evidence-ingestion at 1fd92a3854d76f59bf62f7fb64eeabdccdee9720
+into 3c0fdfb without conflicts. The original ticket base remains unchanged.
+With TMPDIR set to $HOME/.cache/haa-ci-tmp, `./verify full` passed on
+97617a7 in 237.393 s, including 174 tooling tests in 194.735 s.
+Clean CI, reviews and feature integration remain with the coordinator.
