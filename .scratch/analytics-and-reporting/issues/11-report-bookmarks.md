@@ -4,7 +4,9 @@
 
 Blocked by: 05, 06, 07, 10
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: `t3/report-bookmarks` from `feature/analytics-and-reporting` at `a097a75dcf2bc61e570555f6122804ef4b63fcfc`.
 
 [Analytics and reporting](../spec.md)
 
