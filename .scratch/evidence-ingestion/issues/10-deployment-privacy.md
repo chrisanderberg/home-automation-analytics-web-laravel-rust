@@ -51,3 +51,19 @@ conflicts, preserving the original claimed base. Verified merge
 611a000b82e62443f70f9d674d0b09cab00f779f with synthetic data and
 `TMPDIR=$HOME/.cache/haa-ci-tmp`. `./verify full` passed in 321.24 s,
 including all 174 tooling tests in 252.206 s.
+
+## Spec review correction
+
+Standards passed. Spec review found that Docker logs and health output
+could retain individual rejection codes without any sensitive markers.
+The regression failed for all three synthetic examples before the fix.
+Docker diagnostics now reject all 17 current API error codes while HTTP
+responses retain their contract checks. Startup failures no longer print
+captured logs when the expected diagnostic is missing.
+
+Verified f702618998fcf3dc4510c15fcbf878952cb85a6e with the feature tip
+unchanged at a044b15ed01d350f8cc43ca574f081cea2265d7d and the claimed
+base preserved. With `TMPDIR=$HOME/.cache/haa-ci-tmp`, both focused
+checks listed above passed in 48.108 s. `./verify full` passed in
+251.31 s, including all 174 tooling tests in 205.805 s. The coordinator
+handles CI, re-review and integration.
