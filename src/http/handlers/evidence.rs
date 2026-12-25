@@ -1,6 +1,6 @@
 use crate::actions::evidence::{self, Acceptance, Contribution};
 use crate::http::middleware::ContributionKey;
-use crate::http::{duplicate_contribution, internal_error, invalid_payload};
+use crate::http::{contribution_error, duplicate_contribution, invalid_payload};
 use crate::models::Control;
 use laravel::db;
 use laravel::head::{self, Head};
@@ -95,7 +95,7 @@ pub async fn store(request: Request) -> Response {
         Ok(Acceptance::Duplicate) => duplicate_contribution(),
         Ok(Acceptance::Overflow) => Json(json!({"error":"aggregate_overflow"})).with_status(422),
         Ok(Acceptance::Accepted) => NoContent.into_response(),
-        Err(_) => internal_error(),
+        Err(error) => contribution_error(error),
     }
 }
 

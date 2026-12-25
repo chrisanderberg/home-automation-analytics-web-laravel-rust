@@ -51,3 +51,21 @@ returns 400 malformed_json and a valid submission reuses the key successfully.
 The focused HTTP test passed after the fix. The feature tip e03b3d7 was
 already merged before verification. With TMPDIR set to $HOME/.cache/haa-ci-tmp,
 `./verify full` passed in 305455 ms, including all 174 tooling tests.
+
+## Ticket 05 integration
+
+Merged feature/evidence-ingestion at 88048cff49024a8ed9000163d884c31bb8ad11d4
+into b3ac128. The busy-writer HTTP test reproduced 500 with the old mapping.
+Both database paths now preserve 05's contention handling. The HTTP test
+validates the 503 body and five-second Retry-After against OpenAPI.
+Disabled configuration and registry failure omit Retry-After.
+
+The buffered test client cannot simulate a read failure. A router test uses
+the already locked Tower crate as a dev dependency to send a failing body.
+It caught a deliberately substituted 400 and passed with 03's sanitized
+500 internal_error, no Retry-After and successful reuse of the key.
+
+With TMPDIR set to $HOME/.cache/haa-ci-tmp, all 45 discovery and evidence
+tests passed in 14.060 s. `./verify full` passed in 272.97 s, including
+174 tooling tests in 210.227 s. Clean CI, reviews and integration remain
+with the coordinator.

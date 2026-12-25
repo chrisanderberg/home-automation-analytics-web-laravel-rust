@@ -32,6 +32,7 @@ async fn discovery_with_a_short_token_is_unavailable(app: Application) {
             .json(json!({}))
             .await
             .assert_status(503)
+            .assert_header_missing("retry-after")
             .assert_exact_json(json!({"error":"discovery_unavailable"}));
     }
 }

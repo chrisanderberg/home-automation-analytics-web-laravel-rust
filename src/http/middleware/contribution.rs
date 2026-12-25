@@ -1,5 +1,5 @@
 use crate::actions::evidence;
-use crate::http::{duplicate_contribution, internal_error, invalid_payload};
+use crate::http::{contribution_error, duplicate_contribution, internal_error, invalid_payload};
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use laravel::http::{Next, middleware};
 use laravel::{prelude::*, str::Uuid};
@@ -26,7 +26,7 @@ pub async fn check_contribution(request: Request, next: Next) -> Response {
     // Request extraction loads JSON before the handler runs.
     match evidence::is_accepted(key).await {
         Ok(true) => return duplicate_contribution(),
-        Err(_) => return internal_error(),
+        Err(error) => return contribution_error(error),
         Ok(false) => {}
     }
     let mut request = match load_contribution(request).await {
