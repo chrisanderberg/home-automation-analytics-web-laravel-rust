@@ -12,7 +12,28 @@ Branch: `t3/report-bookmarks` from `feature/analytics-and-reporting` at `a097a75
 
 User stories: 16, 17, 18, 19, 22, 24
 
-- [ ] Carry the Rankings variant into Baseline with a distinct active alternative when available. Carry selected models and conditions, including explicit archives, and support changing the comparison population directly.
-- [ ] Recalculate both shared ranks and dependent displays over the selected population. Preserve explicit empty choices separately from defaults.
-- [ ] Represent explicit selections by permanent identifier and view preferences in query parameters. Exclude evidence, names and credentials. Save no server preferences or historical snapshots.
-- [ ] Verify with HTTP and Chromium that back, forward and reopening bookmarks restore the intended choices with current evidence. Reject out-of-scope or wrong-type references without exposing another control.
+- [x] Carry the Rankings variant into Baseline with a distinct active alternative when available. Carry selected models and conditions, including explicit archives, and support changing the comparison population directly.
+- [x] Recalculate both shared ranks and dependent displays over the selected population. Preserve explicit empty choices separately from defaults.
+- [x] Represent explicit selections by permanent identifier and view preferences in query parameters. Exclude evidence, names and credentials. Save no server preferences or historical snapshots.
+- [x] Verify with HTTP and Chromium that back, forward and reopening bookmarks restore the intended choices with current evidence. Reject out-of-scope or wrong-type references without exposing another control.
+
+## Implementation and verification
+
+Rankings and Compare share scoped population and variant resolution. Explicit
+empty populations use `none`. The reusable `compareHref` carries the selected
+baseline and explicit model and condition IDs. Presentation changes use
+Inertia history with the displayed results. Opening a bookmark reads current
+evidence.
+
+The HTTP test initially returned alternative rank 3 for Fixed alone. It now
+returns rank 1 on both sides. Wrong-type and foreign selections produce no
+pairs. Chromium initially lost the Rankings list and sort preferences. Both
+desktop and mobile now cover bookmarks, back and forward, archived choices,
+rapid selection changes, and a score that stays at 60% until reopening
+the bookmark shows 40%.
+
+On 2026-12-25, `./setup --parallel`, `git diff --check` and `./verify full`
+passed. Full verification took 316 seconds and included formatting, Clippy,
+97 Rust tests, frontend checks and build, both Chromium sizes and 187 tooling
+tests. The feature branch was already merged at the recorded base. Ticket
+remains claimed for independent review and integration.
