@@ -4,7 +4,7 @@
 
 Blocked by: 02 Inspect accumulated evidence
 
-Status: claimed
+Status: resolved
 
 Branch: t3/implement-evidence-ingestion-ticket-06
 
@@ -36,3 +36,4 @@ User stories: 19, 21, 22, 24
 - The feature base was current at 13e704f before `./verify full` on 87d6e14. Verification passed in approximately 235 seconds, including 53 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests.
 - CodeRabbit flagged shared filter types in the component. Moved Choice, Choices and Combination to `resources/js/types/evidence.ts` and updated both consumers with type-only imports. Existing behavior and tests are unchanged.
 - The feature base remained current at 13e704f. Full verification passed in approximately 220 seconds with 53 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests.
+- Clean CI passed full verification and Docker for `8233af1ca9f5e5c2eeb6519cb08b4fd2947ef087`. Standards and Spec each reported zero findings. CodeRabbit passed. The review receipt passed before and after fast-forward to `feature/evidence-ingestion`.
