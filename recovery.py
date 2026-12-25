@@ -33,6 +33,7 @@ def verify(path, *, rollback=False):
             "2026_12_24_000000_create_controls": {"controls", "conditions", "evaluation_variants"},
             "2026_12_24_000001_manage_definitions": {"strategy_models"},
             "2026_12_24_000009_create_combination_totals": {"combination_totals"},
+            "2026_12_24_000010_register_contributions": {"accepted_contributions"},
         }
         if any(not baseline.get(name, set()) <= tables for name in history):
             raise SystemExit("Missing application tables")

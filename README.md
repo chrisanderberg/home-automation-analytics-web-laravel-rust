@@ -80,6 +80,9 @@ are disposable. Allow several minutes for the clean release build.
 
 ## Experiment discovery (v1)
 
+Follow the [sender integration guide](docs/sender.md) to discover identifiers,
+submit evidence and retry safely with curl.
+
 The [OpenAPI 3.1 contract](docs/openapi.json) includes synthetic request,
 response and error examples. Breaking changes require a new major version
 in the URL. Rust replaces Go’s unversioned `POST /api/discovery/controls`
@@ -97,8 +100,8 @@ discovery is disabled. Restrict access to a trusted network. Keep bearer
 credentials private and use a protected connection such as a TLS proxy
 with access logging disabled for remote clients.
 
-Discovery uses one installation-wide `ANALYTICS_API_TOKEN`. With no token
-or fewer than 32 characters, discovery returns 503 and startup continues.
+Discovery and ingestion share one installation-wide `ANALYTICS_API_TOKEN`. With no token
+or fewer than 32 characters, both return 503 and startup continues.
 For first-time setup after creating the private `.env.production` below,
 append a random token without printing it.
 
@@ -222,8 +225,10 @@ Each command uses the socket it resolved at startup for both volume
 inspection and maintenance, even if the active Docker context changes.
 Check the selected context before each command.
 
-Stop traffic and all writers, including any manual SQLite
-tools. The entrypoint and maintenance commands lock the volume exclusively.
+Pause all evidence senders before backup or recovery. Let in-flight requests
+finish and keep pending contributions with their original keys. Stop traffic
+and all writers, including any manual SQLite tools. The entrypoint and
+maintenance commands lock the volume exclusively.
 Keep the current release and store a separate protected copy of
 `.env.production` off the host. The archive excludes the application key.
 Without that same key, encrypted state can become unreadable.
@@ -281,6 +286,17 @@ database cannot be backed up or SQLite sidecars remain, preserve the entire
 volume and recover into a fresh project using a new name consistently.
 After successful recovery run the launch command, check health and verify
 the expected data before resuming writes.
+
+One snapshot restores evidence totals and accepted
+contribution keys together. An older snapshot loses all later changes,
+including the record of contributions acknowledged after the backup.
+Their keys are absent, so a retry can add those measurements again.
+Contributions discarded by senders after acknowledgment may be unrecoverable.
+
+Before restarting senders, agree on the restored snapshot and which pending
+or retained contributions to retry. Use each contribution’s original key.
+A duplicate response confirms that the snapshot or a subsequent retry
+already recorded that key. Resume normal submissions after reconciliation.
 
 Developers can run `python3 -B tests/recovery.py` with Docker daemon access
 to exercise disposable Compose volumes and synthetic records.

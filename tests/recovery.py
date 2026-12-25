@@ -208,13 +208,89 @@ class Recovery(Installation):
         else:
             self.fail("Application failed to become healthy")
 
-    def test_edits_and_archival_preserve_combination_totals(self):
+    def start_app(self):
+        with defer_interrupts():
+            container = self.command(*self.compose, "run", "-d", "--no-deps", "-p", "127.0.0.1::8000",
+                                     "app", isolated=True).strip().decode()
+            self.addCleanup(self.cleanup_command, "docker", "rm", "-f", container)
+        self.wait_for_healthy(container)
+        port = int(self.command("docker", "port", container, "8000/tcp").split(b":")[-1])
+        return container, port
+
+    def create_combination(self):
         control, model, condition, variant = (str(uuid.uuid4()) for _ in range(4))
         definitions = (("strategy_models", model), ("conditions", condition), ("evaluation_variants", variant))
         self.sql(f"INSERT INTO controls(id, name, name_key) VALUES ('{control}', 'Gate', 'gate')")
         for table, identifier in definitions:
             self.sql(f"INSERT INTO {table}(id, control_id, name, name_key) "
                      f"VALUES ('{identifier}', '{control}', 'Example', 'example')")
+        return control, model, condition, variant
+
+    def test_restore_evidence_and_duplicate_protection_together(self):
+        control, model, condition, variant = self.create_combination()
+        self.env["ANALYTICS_API_TOKEN"] = uuid.uuid4().hex
+        before, after = str(uuid.uuid4()), str(uuid.uuid4())
+        path = f"/controls/{control}"
+
+        def submit(key, status):
+            headers = {"Authorization": "Bearer " + self.env["ANALYTICS_API_TOKEN"],
+                       "Content-Type": "application/json", "Idempotency-Key": key}
+            body = {"control_id": control, "model_id": model, "condition_id": condition,
+                    "variant_id": variant, "acceptable_ms": 1200, "unacceptable_ms": 3400,
+                    "to_acceptable": 5, "to_unacceptable": 7}
+            with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+                client.request("POST", "/api/v1/evidence", json.dumps(body), headers)
+                response = client.getresponse()
+                self.assertEqual(response.status, status)
+                if status == 409:
+                    self.assertTrue(json.loads(response.read()) == {"error": "duplicate_contribution"})
+
+        inertia_headers = {"X-Inertia": "true"}
+
+        def check_totals(expected):
+            with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+                client.request("GET", path + "/evidence", headers=inertia_headers)
+                response = client.getresponse()
+                if response.status == 409 and response.getheader("X-Inertia-Version"):
+                    inertia_headers["X-Inertia-Version"] = response.getheader("X-Inertia-Version")
+                    response.read()
+                    client.request("GET", path + "/evidence", headers=inertia_headers)
+                    response = client.getresponse()
+                self.assertEqual(response.status, 200)
+                row, = json.loads(response.read())["props"]["rows"]
+                fields = ("acceptableMs", "unacceptableMs", "toAcceptable", "toUnacceptable")
+                self.assertEqual(tuple(row[field] for field in fields), expected)
+
+        container, port = self.start_app()
+        submit(before, 204)
+        self.command("docker", "stop", container)
+        self.command("./backup", self.project, self.archive)
+
+        container, port = self.start_app()
+        submit(after, 204)
+        check_totals(("2400", "6800", "10", "14"))
+        self.command("docker", "stop", container)
+        self.command("./restore", self.project, self.archive, "--replace")
+
+        _, port = self.start_app()
+        check_totals(("1200", "3400", "5", "7"))
+        for group, identifier in (("models", model), ("conditions", condition), ("variants", variant)):
+            with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+                client.request("DELETE", f"{path}/{group}/{identifier}",
+                               json.dumps({"id": identifier, "confirmed": True, "revision": 1}),
+                               {"Content-Type": "application/json", "Accept": "application/json",
+                                "Sec-Fetch-Site": "same-origin"})
+                response = client.getresponse()
+                self.assertEqual(response.status, 422)
+                self.assertIn("confirmed", json.loads(response.read())["errors"])
+        submit(before, 409)
+        check_totals(("1200", "3400", "5", "7"))
+        submit(after, 204)
+        check_totals(("2400", "6800", "10", "14"))
+
+    def test_edits_and_archival_preserve_combination_totals(self):
+        control, model, condition, variant = self.create_combination()
+        definitions = (("strategy_models", model), ("conditions", condition), ("evaluation_variants", variant))
         self.sql("INSERT INTO combination_totals(control_id, model_id, condition_id, variant_id, "
                  "acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable) "
                  f"VALUES ('{control}', '{model}', '{condition}', '{variant}', 1200, 3400, 5, 7)")
@@ -237,12 +313,7 @@ class Recovery(Installation):
                     ).fetchall(), [(control, model, condition, variant, 1200, 3400, 5, 7)])
 
         check_snapshot("before", "Gate", "Example", 0)
-        with defer_interrupts():
-            container = self.command(*self.compose, "run", "-d", "--no-deps", "-p", "127.0.0.1::8000",
-                                     "app", isolated=True).strip().decode()
-            self.addCleanup(self.cleanup_command, "docker", "rm", "-f", container)
-        self.wait_for_healthy(container)
-        port = int(self.command("docker", "port", container, "8000/tcp").split(b":")[-1])
+        container, port = self.start_app()
         path = f"/controls/{control}"
         for target in (path, f"{path}/models/{model}", f"{path}/conditions/{condition}", f"{path}/variants/{variant}"):
             for suffix, body in (("/archive", {}), ("", {"name": "Corrected", "revision": 2})):
@@ -264,6 +335,11 @@ class Recovery(Installation):
 
     def test_backup_rejects_missing_models(self):
         self.sql("DROP TABLE strategy_models")
+        self.command("./backup", self.project, self.archive, success=False)
+        self.assertFalse(self.archive.exists())
+
+    def test_backup_rejects_missing_contribution_registry(self):
+        self.sql("DROP TABLE accepted_contributions")
         self.command("./backup", self.project, self.archive, success=False)
         self.assertFalse(self.archive.exists())
 
