@@ -4,7 +4,11 @@
 
 Blocked by: 01 Accept an authenticated evidence contribution, 03 Enforce the submission contract
 
-Status: ready-for-agent
+Status: in-progress
+
+Branch: t3/implement-issue-10-evidence-ingestion
+
+Base: feature/evidence-ingestion at d09975105fec7b90c7337dcf3632d1ee3f78ba96
 
 User stories: 1, 2, 31, 32
 
