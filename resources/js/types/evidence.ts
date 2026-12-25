@@ -15,3 +15,5 @@ export type EvidenceRow = Combination & {
     variant: string;
     variantArchived: boolean;
 };
+
+export type EvidenceActions = { busy: boolean; setBusy: (busy: boolean) => void };

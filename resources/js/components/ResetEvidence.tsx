@@ -1,9 +1,14 @@
 import { useForm } from '@inertiajs/react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import type { Choice, EvidenceRow } from '../types/evidence';
+import type { Choice, EvidenceActions, EvidenceRow } from '../types/evidence';
 
-export function ResetEvidence({ control, row }: { control: Choice; row: EvidenceRow }) {
+export function ResetEvidence({
+    control,
+    row,
+    busy,
+    setBusy,
+}: EvidenceActions & { control: Choice; row: EvidenceRow }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const title = useId();
     const [reviewing, setReviewing] = useState(false);
@@ -16,7 +21,8 @@ export function ResetEvidence({ control, row }: { control: Choice; row: Evidence
         <>
             <button
                 type="button"
-                className="min-h-11 font-semibold text-red-800 underline"
+                className="min-h-11 font-semibold text-red-800 underline disabled:opacity-60"
+                disabled={busy}
                 aria-label={`Reset ${model} / ${condition} / ${variant}`}
                 onClick={() => setReviewing(true)}
             >
@@ -79,6 +85,8 @@ export function ResetEvidence({ control, row }: { control: Choice; row: Evidence
                                 disabled={form.processing}
                                 onClick={() =>
                                     form.delete(`/controls/${control.id}/evidence`, {
+                                        onStart: () => setBusy(true),
+                                        onFinish: () => setBusy(false),
                                         preserveScroll: (page) => !page.props.errors.confirmed,
                                         onError: () => dialog.current?.close(),
                                     })

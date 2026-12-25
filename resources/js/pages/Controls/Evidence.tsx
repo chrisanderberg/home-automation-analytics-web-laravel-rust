@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { RefreshEvidence, useEvidenceFilters } from '../../components/EvidenceFilters';
 import { ResetEvidence } from '../../components/ResetEvidence';
@@ -58,6 +59,7 @@ export default function Evidence({
     rows: EvidenceRow[];
     refreshedAt: number;
 }) {
+    const [busy, setBusy] = useState(false);
     const { errors } = usePage().props;
     const { filters, matches } = useEvidenceFilters(rows, choices);
     return (
@@ -73,7 +75,7 @@ export default function Evidence({
                         {errors.confirmed}
                     </p>
                 )}
-                <RefreshEvidence refreshedAt={refreshedAt} />
+                <RefreshEvidence busy={busy} setBusy={setBusy} refreshedAt={refreshedAt} />
                 {filters}
                 {matches.length === 0 ? (
                     <p className="mt-6 rounded-xl bg-white p-5">
@@ -108,7 +110,13 @@ export default function Evidence({
                                         <Duration key="unacceptable" ms={row.unacceptableMs} />,
                                         row.toAcceptable,
                                         row.toUnacceptable,
-                                        <ResetEvidence key={row.freshness} control={control} row={row} />,
+                                        <ResetEvidence
+                                            key={row.freshness}
+                                            busy={busy}
+                                            setBusy={setBusy}
+                                            control={control}
+                                            row={row}
+                                        />,
                                     ].map((value, i) => (
                                         <td key={columns[i]} className="block p-3 align-top lg:table-cell">
                                             <span

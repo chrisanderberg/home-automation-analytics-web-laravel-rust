@@ -34,3 +34,9 @@ User stories: 25, 26, 27, 28, 29, 30
 - Merged feature/evidence-ingestion at `0d24f0fa887339073177296e197e4751a6e0d450`. The same transaction reads the control, evidence with freshness and filter options. The page and reset dialog share evidence types.
 - The reset concurrency test passed with `#[laravel::test]` and two independent clients. Disabling Inertia state preservation temporarily made the new desktop Chromium check fail. With normal state preservation, desktop and mobile retained all three archived filters after clearing the last match, showed the filtered empty state and revealed the untouched row after clearing filters.
 - `./verify full` passed in 228,599 ms with formatting, Clippy, 54 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests. Clean CI, reviews and integration remain with the coordinator.
+
+## Refresh and reset ordering
+
+- Standards passed. Spec review identified an overlapping refresh. In both desktop and mobile Chromium, releasing a held pre-reset response after the filtered empty state appeared restored the cleared row onscreen. Both sizes also failed the new check that reset is disabled while the response is held.
+- Refresh and reset now share page-level busy state until Inertia finishes. Chromium checks the held response before both a changed-totals conflict and a successful filtered reset, checks refresh is blocked during reset and available afterward, and retains failed refresh recovery coverage.
+- The feature tip remained at the integrated `0d24f0fa887339073177296e197e4751a6e0d450`. `TMPDIR=$HOME/.cache/haa-ci-tmp ./verify full` passed in approximately 248 seconds with formatting, Clippy, 54 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests (209.808 seconds). The coordinator handles clean CI, re-review and integration.

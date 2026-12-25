@@ -618,6 +618,26 @@ async function deleteDefinition(page: Page, hasTouch: boolean) {
     assert.equal(await page.getByRole('checkbox', { name: /Show archived conditions/ }).count(), 0);
 }
 
+async function refreshBeforeReset(page: Page) {
+    step = 'prevent reset while a refresh response is pending';
+    const refresh = page.getByRole('button', { name: 'Refresh evidence' });
+    const reset = page.getByRole('button', { name: 'Reset Sunset / All / Default' });
+    let blocked = false;
+    await page.route(
+        '**/evidence',
+        async (route) => {
+            const response = await route.fetch();
+            blocked = await reset.isDisabled();
+            await route.fulfill({ response });
+        },
+        { times: 1 },
+    );
+    const refreshed = page.waitForResponse('**/evidence');
+    await refresh.click();
+    await refreshed;
+    assert(blocked);
+}
+
 async function resetArchivedEvidence(page: Page, hasTouch: boolean, database: string, strict: string) {
     step = 'review and cancel an archived evidence reset';
     const reset = (target: Page) => target.getByRole('button', { name: 'Reset Sunset / All / Default' });
@@ -641,6 +661,7 @@ async function resetArchivedEvidence(page: Page, hasTouch: boolean, database: st
     assert(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth));
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await page.reload();
+    await refreshBeforeReset(page);
     await reset(page).click();
     step = 'require a new review when totals change';
     const db = new DatabaseSync(database);
@@ -667,9 +688,23 @@ async function resetArchivedEvidence(page: Page, hasTouch: boolean, database: st
         ['Evaluation variant', 'Archived: Default'],
     ].map(([name, label]) => ({ select: peer.page.getByRole('combobox', { name, exact: true }), label }));
     for (const { select, label } of filters) await select.selectOption({ label });
+    await refreshBeforeReset(peer.page);
     await reset(peer.page).click();
+    step = 'block refresh during reset and restore it after success';
+    const refresh = peer.page.getByText('Refresh evidence', { exact: true });
+    let refreshBlocked = false;
+    await peer.page.route(
+        '**/evidence',
+        async (route) => {
+            refreshBlocked = await refresh.isDisabled();
+            await route.continue();
+        },
+        { times: 1 },
+    );
     await confirm(peer.page).click();
     await peer.page.getByText('No evidence matches these filters.').waitFor();
+    assert(refreshBlocked);
+    assert(await refresh.isEnabled());
     for (const { select, label } of filters) assert.equal(await select.locator('option:checked').innerText(), label);
     await peer.page.getByRole('button', { name: 'Clear filters' }).click();
     await peer.page.getByText('42 ms', { exact: true }).waitFor();
