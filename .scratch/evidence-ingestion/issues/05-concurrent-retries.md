@@ -4,7 +4,7 @@
 
 Blocked by: 01 Accept an authenticated evidence contribution
 
-Status: claimed
+Status: resolved
 
 Branch: t3/evidence-idempotency-races
 
@@ -26,3 +26,9 @@ Independent clients sharing a migrated disposable SQLite file verified concurren
 Setup passed with `./setup --parallel`. All 12 tests in `cargo test --test evidence` passed in 5.22 s. The feature tip remained at the recorded base. `./verify full` passed in 290.459 s including formatting, Clippy, 65 Rust tests, frontend checks and build, Chromium and 174 tooling tests. Clean CI, independent reviews and integration remain with the coordinator.
 
 Merged `feature/evidence-ingestion` at `e03b3d7` into `aa28195`, retaining the contention tests and ticket 04 lifecycle module. With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 259.455 s. All 20 evidence tests passed, including eight lifecycle tests. Clean CI and independent reviews remain with the coordinator.
+
+Integrated 94c990a0f701fa8a3f9fb24d3c54781e26243ca9 into
+feature/evidence-ingestion by fast-forward. Clean CI passed full verification
+and Docker checks against e03b3d7. Independent Standards and Spec reviews
+each reported zero findings. CodeRabbit passed. The review receipt passed
+before and after integration.
