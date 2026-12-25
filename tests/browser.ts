@@ -1055,8 +1055,28 @@ async function evidenceRehearsal(page: Page, cwd: string, restarted: boolean) {
                 assert.equal(await select.locator(':checked').innerText(), label);
         };
     };
-    const totals = async () => {
-        for (const value of ['90000 ms', '5000 ms', '2', '1']) await text(value);
+    const totals = async (state: 'initial' | 'accumulated' | 'archived') => {
+        const row = page.locator('tbody tr').filter({ has: button('Reset Sunset / All / Default') });
+        await row.waitFor();
+        const initial = state === 'initial';
+        const expected = [
+            ['Model', state === 'archived' ? 'Sunset Archived' : 'Sunset Active'],
+            ['Condition', 'All Active'],
+            ['Evaluation variant', 'Default Active'],
+            ['Acceptable duration', initial ? '1m 60000 ms' : '1m 30s 90000 ms'],
+            ['Unacceptable duration', initial ? '0s 0 ms' : '5s 5000 ms'],
+            ['Transitions to acceptable', initial ? '0' : '2'],
+            ['Transitions to unacceptable', initial ? '0' : '1'],
+        ];
+        const headers = await page.locator('thead th').allInnerTexts();
+        for (const [label, value] of expected) {
+            step = `check ${state} ${label} for Sunset / All / Default`;
+            const index = headers.indexOf(label);
+            assert(index >= 0);
+            const cell = row.locator('td').nth(index);
+            assert.equal(await cell.locator(':scope > span').textContent(), label);
+            assert.equal((await cell.locator(':scope > div').innerText()).replace(/\s+/g, ' '), value);
+        }
     };
     const show = page.getByRole('checkbox', { name: 'Show archived models (1)' });
     const remove = button('Delete model Sunset');
@@ -1064,15 +1084,15 @@ async function evidenceRehearsal(page: Page, cwd: string, restarted: boolean) {
     if (!restarted) {
         step = 'accumulate trial evidence through the sender';
         await link('Evidence');
-        await text('60000 ms');
+        await totals('initial');
         const active = await filters('Active');
         sender('send', 'Accepted');
         await refresh();
-        await totals();
+        await totals('accumulated');
         await active();
         sender('retry', 'Duplicate');
         await refresh();
-        await totals();
+        await totals('accumulated');
         await active();
         step = 'reject a fresh trial contribution after archive';
         await link('Back to control');
@@ -1081,8 +1101,7 @@ async function evidenceRehearsal(page: Page, cwd: string, restarted: boolean) {
         assert(await remove.isDisabled());
         sender('send', 'inactive', 1);
         await link('Evidence');
-        await text('Archived');
-        await totals();
+        await totals('archived');
         step = 'clear archived trial evidence while preserving filters';
         const archived = await filters('Archived');
         await button('Reset Sunset / All / Default').click();

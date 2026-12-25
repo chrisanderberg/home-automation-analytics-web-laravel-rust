@@ -245,6 +245,9 @@ def run_guide(root, name, action):
             lease = process / "fd" / str(int(descriptor))
             walkthrough(session, host, int(port), token, hint, lease, root, action)
         except GUIDE_ERRORS:
+            # A signal can arrive after publication but before submission starts.
+            if action == "send" and (root / "sender.pending").exists():
+                retry_interrupted(name)
             if action == "send":
                 sys.exit(f"Submission did not start. Check the trial and run ./trial send {name} again.")
             if action != "discover":

@@ -359,11 +359,17 @@ signal.pause()
         self.assertFalse(session.exists())
 
     def test_evidence_rehearsal(self):
+        self.rehearse_evidence("375")
+
+    def test_desktop_evidence_rehearsal(self):
+        self.rehearse_evidence("1280")
+
+    def rehearse_evidence(self, width):
         with self.start("sample", "--scenario", "populated") as (url, guide):
             self.assertTrue("./trial send sample" in guide)
-            self.assertEqual(browser.journey(url.geturl(), "375", str(self.root), "rehearsal"), 0)
+            self.assertEqual(browser.journey(url.geturl(), width, str(self.root), "rehearsal"), 0)
         with self.start("sample") as (url, _):
-            self.assertEqual(browser.journey(url.geturl(), "1280", str(self.root), "restarted"), 0)
+            self.assertEqual(browser.journey(url.geturl(), width, str(self.root), "restarted"), 0)
 
     def assert_sender_output_private(self, output):
         self.assertTrue(re.search(
@@ -491,6 +497,44 @@ HTTPConnection.getresponse = interrupt
             del self.env["PYTHONPATH"]
             self.assertNotEqual(self.command("send", "sample").returncode, 0)
             self.assertTrue("Duplicate" in self.command("retry", "sample").stdout)
+
+    def test_sender_ctrl_c_at_rename(self):
+        with self.start("sample", "--scenario", "populated"):
+            self.assertEqual(self.command("send", "sample").returncode, 0)
+            (self.root / "sitecustomize.py").write_text("""
+from pathlib import Path
+import os
+import signal
+
+replace = Path.replace
+
+def interrupt(path, target):
+    if os.environ["INTERRUPT_AT"] == "before " + target.name:
+        signal.raise_signal(signal.SIGINT)
+    result = replace(path, target)
+    if os.environ["INTERRUPT_AT"] == "after " + target.name:
+        signal.raise_signal(signal.SIGINT)
+    return result
+
+Path.replace = interrupt
+""")
+            for boundary, recovery, replay in (
+                ("before sender.pending", "send", None),
+                ("after sender.pending", "retry", "Accepted"),
+                ("before sender.accepted", "retry", "Duplicate"),
+                ("after sender.accepted", "retry", "Duplicate"),
+            ):
+                with self.subTest(boundary=boundary):
+                    self.env.update(PYTHONPATH=str(self.root), INTERRUPT_AT=boundary)
+                    result = self.command("send", "sample")
+                    del self.env["PYTHONPATH"]
+                    self.assertNotEqual(result.returncode, 0)
+                    output = result.stdout + result.stderr
+                    self.assert_sender_output_private(output)
+                    if replay:
+                        self.assertTrue(replay in self.command("retry", "sample").stdout)
+                    self.assertTrue(re.findall(r"\./trial (\w+) sample", output) == [recovery],
+                                    "Wrong recovery command at rename")
 
     def test_interrupted_acceptance_output(self):
         with self.start("sample", "--scenario", "populated"):
