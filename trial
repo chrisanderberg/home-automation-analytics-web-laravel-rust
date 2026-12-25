@@ -223,8 +223,15 @@ def submit_evidence(root, request, pending, accepted):
     sys.exit(f"Submission failed (HTTP {status}). {recovery}run ./trial retry {root.name}.")
 
 
+def restart_for_retry(name):
+    return f"Restart the same trial with ./trial start {name}, then run ./trial retry {name}."
+
+
 def run_guide(root, name, action):
-    hint = f"Start a local populated trial with ./trial start {name} --scenario populated (choose an unused name if needed)."
+    if action == "retry":
+        hint = restart_for_retry(name)
+    else:
+        hint = f"Start a local populated trial with ./trial start {name} --scenario populated (choose an unused name if needed)."
     path = session_path(root)
     if path.is_symlink() or not path.is_file():
         sys.exit(hint)
@@ -249,6 +256,7 @@ def walkthrough(session, host, port, token, hint, lease, root, action):
     def request(endpoint, body=None, key=None):
         with closing(HTTPConnection(host, port, timeout=5)) as connection:
             connection.connect()
+            listener_hint = restart_for_retry(root.name) if key else hint
             # A draining child can keep the lock after giving up its port.
             # Verify the server end of this exact connection before writing.
             try:
@@ -256,13 +264,13 @@ def walkthrough(session, host, port, token, hint, lease, root, action):
             except BlockingIOError:
                 pass
             else:
-                sys.exit(hint)
+                sys.exit(listener_hint)
             local = tcp_endpoint(*connection.sock.getpeername())
             remote = tcp_endpoint(*connection.sock.getsockname())
             if not owns_socket(lease.parent.parent, local, remote) or not os.path.samestat(
                 lease.stat(), os.fstat(session.fileno())
             ):
-                sys.exit(hint)
+                sys.exit(listener_hint)
             headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
             if key:
                 headers["Idempotency-Key"] = key

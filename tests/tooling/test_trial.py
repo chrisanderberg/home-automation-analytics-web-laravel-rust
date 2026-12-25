@@ -410,6 +410,45 @@ HTTPConnection.connect = interrupt
             self.assertTrue("./trial retry sample" in blocked.stderr, "Missing named retry command")
             self.assertTrue("Accepted" in self.command("retry", "sample").stdout)
 
+    def test_sender_loses_listener_after_discovery(self):
+        (self.root / "sitecustomize.py").write_text("""
+from http.client import HTTPConnection
+import fcntl
+import os
+import sys
+
+connect = HTTPConnection.connect
+
+def lose_listener(connection):
+    connect(connection)
+    # Discovery succeeded. Simulate losing ownership on the next connection.
+    HTTPConnection.connect = reconnect
+
+def reconnect(connection):
+    connect(connection)
+    if os.environ["LOSS"] == "lock":
+        fcntl.flock = lambda *args: None
+    else:
+        os.path.samestat = lambda *args: False
+    connection.send = lambda data: sys.exit("Unexpected write")
+
+HTTPConnection.connect = lose_listener
+""")
+        for loss in ("lock", "lease"):
+            with self.subTest(loss=loss):
+                with self.start(loss, "--scenario", "populated"):
+                    self.env.update(PYTHONPATH=str(self.root), LOSS=loss)
+                    result = self.command("send", loss)
+                    del self.env["PYTHONPATH"]
+                    self.assertNotEqual(result.returncode, 0)
+                    output = result.stdout + result.stderr
+                    self.assert_sender_output_private(output)
+                    self.assertTrue(f"./trial start {loss}" in output and f"./trial retry {loss}" in output,
+                                    "Expected restart and named retry after losing the listener")
+                with self.start(loss):
+                    self.assertTrue("Accepted" in self.command("retry", loss).stdout)
+                    self.assertTrue("Duplicate" in self.command("retry", loss).stdout)
+
     def test_sender_ctrl_c(self):
         with self.start("sample", "--scenario", "populated"):
             self.assertEqual(self.command("send", "sample").returncode, 0)
@@ -471,7 +510,7 @@ HTTPConnection.getresponse = interrupt
             check("retry", "Duplicate")
             with self.start("other", "--scenario", "populated"):
                 check("retry", "Nothing to retry", "other", False)
-        check("retry", "Start a local", success=False)
+        check("retry", "./trial start sample, then run ./trial retry sample", success=False)
         with self.start("sample"):
             check("retry", "Duplicate")
         self.assertEqual(self.command("reset", "sample").returncode, 0)
