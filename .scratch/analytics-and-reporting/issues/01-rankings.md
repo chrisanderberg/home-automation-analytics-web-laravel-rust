@@ -28,3 +28,12 @@ Rankings reads the control, active definitions and selected totals together in a
 - Chromium red then green. The control initially lacked Rankings navigation. Desktop keyboard and mobile touch journeys now open Rankings, verify empty pairs, switch to Strict and check the resulting score and rank.
 - Parallel setup and full verification passed. The feature tip was already merged at the recorded base. Full verification covered formatting, Clippy, 89 Rust tests, TypeScript, frontend checks and build, both Chromium sizes and 185 tooling tests.
 - Independent reviews, CI and integration remain with the coordinator.
+
+### CodeRabbit follow-up on 16e2c7d
+
+Chromium reproduced the missing explanation for an unavailable selection.
+Rankings now explains the problem and prompts for an active variant. Both
+Chromium sizes passed after the fix, including choosing Default and seeing
+the warning clear. All four focused Rust tests passed. HTTP/Inertia verifies
+that archiving the selected variant leaves the remaining option available
+without substituting it or showing its rows.

@@ -719,11 +719,20 @@ async fn rankings_default_to_first_active_variant_and_switch_by_identifier() {
             .as_str()
             .unwrap()
             .to_owned();
-        for variant in [&alternate, default] {
-            app.put(format!("{path}/variants/{variant}/archive"))
-                .await
-                .assert_redirect();
-        }
+        app.put(format!("{path}/variants/{alternate}/archive"))
+            .await
+            .assert_redirect();
+        app.get(format!("{report}?variant={alternate}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("variants.0.id", default)
+            .equals("variantId", Value::Null)
+            .equals("rows", json!([]));
+
+        app.put(format!("{path}/variants/{default}/archive"))
+            .await
+            .assert_redirect();
         app.get(&report)
             .header("X-Inertia", "true")
             .await

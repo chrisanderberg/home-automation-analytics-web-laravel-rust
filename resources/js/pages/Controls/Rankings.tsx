@@ -52,6 +52,11 @@ export default function Rankings({ control, variants, variantId, conditions, row
                         </select>
                     </label>
                 )}
+                {!variantId && variants.length > 0 && (
+                    <p role="alert" className="mt-3 text-red-800">
+                        The selected evaluation variant is unavailable. Choose an active variant to see rankings.
+                    </p>
+                )}
                 {variantId &&
                     (rows.length && conditions.length ? (
                         <div className="mt-6 overflow-x-auto rounded-xl bg-white">

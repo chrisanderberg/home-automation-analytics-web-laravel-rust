@@ -131,6 +131,19 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     await variant.selectOption({ label: 'Strict' });
     await page.getByRole('cell', { name: /20\.13%.*Rank 1/ }).waitFor();
     assert.equal(await page.getByRole('cell', { name: 'No evidence' }).count(), 1);
+
+    step = 'recover from an unavailable rankings variant';
+    const staleReport = new URL(page.url());
+    staleReport.searchParams.set('variant', crypto.randomUUID());
+    await page.goto(staleReport.href);
+    const warning = page.getByRole('alert').filter({ hasText: 'The selected evaluation variant is unavailable' });
+    await warning.waitFor();
+    assert.equal(await variant.inputValue(), '');
+    assert.equal(await page.getByRole('table').count(), 0);
+    await variant.selectOption({ label: 'Default' });
+    await page.getByRole('table').waitFor();
+    assert.equal(await warning.count(), 0);
+    assert.equal(await page.getByRole('cell', { name: 'No evidence' }).count(), 2);
     await page.getByRole('link', { name: 'Back to control' }).click();
     await page.getByRole('link', { name: 'Evidence', exact: true }).click();
     step = 'review evidence before a second contribution arrives';
