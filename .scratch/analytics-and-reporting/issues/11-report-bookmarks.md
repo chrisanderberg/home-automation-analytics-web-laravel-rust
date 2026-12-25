@@ -37,3 +37,18 @@ passed. Full verification took 316 seconds and included formatting, Clippy,
 97 Rust tests, frontend checks and build, both Chromium sizes and 187 tooling
 tests. The feature branch was already merged at the recorded base. Ticket
 remains claimed for independent review and integration.
+
+## Reconciliation with ticket 14
+
+Merged feature commit `8dc92ddb43e2194693799cc6e40bbf3d10f6989a` into
+the ticket branch, retaining the original claim base. Chromium failed the
+carry-over journey with the default Compare destination. Rankings now passes
+`compareHref` to ControlNavigation. Chromium checks that exactly one Compare
+link exists and follows it from the Control navigation using Enter or touch.
+The archived baseline, distinct alternative and explicit empty model choice
+survive the visit.
+
+The focused Chromium run and `git diff --cached --check` passed.
+`./verify full` passed in 262063 ms, including Rust checks and tests,
+frontend checks and build, desktop and mobile Chromium (downloads, matrix
+focus and touch, history and bookmarks), and 187 tooling tests.

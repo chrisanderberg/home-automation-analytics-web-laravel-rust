@@ -1,6 +1,7 @@
 import { compareHref, usePresentation, useReportSelection } from '../../components/report';
 import { ReportFilters, action, label } from '../../components/ReportFilters';
-import { Link } from '@inertiajs/react';
+import { ControlNavigation } from '../../components/ControlNavigation';
+import { EvidenceDownload } from '../../components/EvidenceDownload';
 import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
 import type { ResultCell, ReportPopulation } from '../../types/results';
@@ -38,16 +39,16 @@ export default function Rankings({
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
-                <Link className="font-semibold text-[#15695f] underline" href={path}>
-                    Back to control
-                </Link>
-                <Link className={action} href={compareHref(path, selectedVariant, selection)}>
-                    Compare
-                </Link>
+                <ControlNavigation
+                    controlId={control.id}
+                    current="Rankings"
+                    compareHref={compareHref(path, selectedVariant, selection)}
+                />
                 <h1 className="mt-7 mb-3 font-serif text-4xl">Rankings</h1>
                 <p className={control.archived ? 'rounded bg-amber-100 p-3 font-bold text-amber-950' : 'font-semibold'}>
                     {label(control)}
                 </p>
+                <EvidenceDownload controlId={control.id} />
                 <fieldset className="mt-5 min-w-0 space-y-3">
                     <div className="flex flex-wrap items-end justify-between gap-3">
                         {variants.length > 0 && (

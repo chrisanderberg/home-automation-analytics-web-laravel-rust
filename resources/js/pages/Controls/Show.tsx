@@ -1,5 +1,6 @@
+import { ControlNavigation } from '../../components/ControlNavigation';
 import CopyId from '../../components/CopyId';
-import { Link, router, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { useContext, useId, useRef, useState } from 'react';
 import {
     action,
@@ -54,18 +55,7 @@ export default function Show({ control, models, conditions, variants, status, mi
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-3xl px-5 py-9 wrap-anywhere">
-                <Link className="font-semibold text-[#15695f] underline" href="/">
-                    Controls
-                </Link>
-                <Link className="ml-5 font-semibold text-[#15695f] underline" href={`/controls/${control.id}/evidence`}>
-                    Evidence
-                </Link>
-                <Link className="ml-5 font-semibold text-[#15695f] underline" href={`/controls/${control.id}/rankings`}>
-                    Rankings
-                </Link>
-                <Link className="ml-5 font-semibold text-[#15695f] underline" href={`/controls/${control.id}/compare`}>
-                    Compare
-                </Link>
+                <ControlNavigation controlId={control.id} current="Experiment" />
                 <h1 className="mt-7 font-serif text-4xl">{control.name}</h1>
                 {control.description && <p className="mt-3 whitespace-pre-wrap">{control.description}</p>}
                 <MissingEntry value={onHttpException}>

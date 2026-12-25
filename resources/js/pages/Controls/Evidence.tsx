@@ -1,6 +1,7 @@
-import { Link, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { ControlNavigation } from '../../components/ControlNavigation';
 import { EvidenceDownload } from '../../components/EvidenceDownload';
 import { RefreshEvidence, useEvidenceFilters } from '../../components/EvidenceFilters';
 import { ResetEvidence } from '../../components/ResetEvidence';
@@ -66,9 +67,7 @@ export default function Evidence({
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
-                <Link className="font-semibold text-[#15695f] underline" href={`/controls/${control.id}`}>
-                    Back to control
-                </Link>
+                <ControlNavigation controlId={control.id} current="Evidence" />
                 <h1 className="mt-7 mb-3 font-serif text-4xl">Evidence</h1>
                 <Identity {...control} />
                 <EvidenceDownload controlId={control.id} />

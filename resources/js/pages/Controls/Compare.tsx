@@ -1,7 +1,8 @@
 import { ReportFilters, action, label as choiceLabel } from '../../components/ReportFilters';
 import { usePresentation, useReportSelection } from '../../components/report';
-import { Link } from '@inertiajs/react';
 import { useState } from 'react';
+import { ControlNavigation } from '../../components/ControlNavigation';
+import { EvidenceDownload } from '../../components/EvidenceDownload';
 import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
 import type { ResultCell, ReportPopulation } from '../../types/results';
@@ -81,14 +82,13 @@ export default function Compare(props: Props) {
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
-                <Link className="font-semibold text-[#15695f] underline" href={path}>
-                    Back to control
-                </Link>
+                <ControlNavigation controlId={control.id} current="Compare" />
                 <h1 className="mt-7 mb-3 font-serif text-4xl">Compare</h1>
                 <p className="font-semibold">
                     {control.name}
                     {control.archived && ' (Archived)'}
                 </p>
+                <EvidenceDownload controlId={control.id} />
                 <div className="my-6 grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
                     {picker('Baseline', baseline, alternative, (id) => visit(id, alternative))}
                     {picker('Alternative', alternative, baseline, (id) => visit(baseline, id))}
