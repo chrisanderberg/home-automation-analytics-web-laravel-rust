@@ -365,6 +365,12 @@ signal.pause()
         with self.start("sample") as (url, _):
             self.assertEqual(browser.journey(url.geturl(), "1280", str(self.root), "restarted"), 0)
 
+    def assert_sender_output_private(self, output):
+        self.assertFalse(re.search(
+            r"(?i)authorization|bearer|[0-9a-f]{64}|[0-9a-f-]{36}|acceptable_ms|control_id|traceback",
+            output,
+        ), "Private sender output detected")
+
     def test_interrupted_sender_guidance(self):
         with self.start("sample", "--scenario", "populated"):
             self.assertEqual(self.command("send", "sample").returncode, 0)
@@ -394,10 +400,8 @@ HTTPConnection.connect = interrupt
                     result = self.command(action, "sample")
                     self.assertNotEqual(result.returncode, 0)
                     output = result.stdout + result.stderr
-                    self.assertFalse(re.search(
-                        r"(?i)private|authorization|bearer|[0-9a-f]{64}|[0-9a-f-]{36}|acceptable_ms|control_id|traceback",
-                        output,
-                    ), "Private sender output detected")
+                    self.assert_sender_output_private(output)
+                    self.assertFalse("private diagnostic" in output, "Sender exposed an exception message")
                     self.assertTrue(re.findall(r"\./trial (\w+) sample", output) == [recovery],
                                     "Wrong recovery command")
             del self.env["PYTHONPATH"]
@@ -405,6 +409,41 @@ HTTPConnection.connect = interrupt
             self.assertNotEqual(blocked.returncode, 0)
             self.assertTrue("./trial retry sample" in blocked.stderr, "Missing named retry command")
             self.assertTrue("Accepted" in self.command("retry", "sample").stdout)
+
+    def test_sender_ctrl_c(self):
+        with self.start("sample", "--scenario", "populated"):
+            self.assertEqual(self.command("send", "sample").returncode, 0)
+            (self.root / "sitecustomize.py").write_text("""
+from http.client import HTTPConnection
+import os
+import signal
+
+getresponse = HTTPConnection.getresponse
+remaining = int(os.environ["INTERRUPT_RESPONSE"])
+
+def interrupt(connection):
+    global remaining
+    response = getresponse(connection)
+    remaining -= 1
+    if remaining == 0:
+        # The server has replied but the sender has not seen the acknowledgment.
+        signal.raise_signal(signal.SIGINT)
+    return response
+
+HTTPConnection.getresponse = interrupt
+""")
+            for response, recovery in ((1, "send"), (2, "retry")):
+                with self.subTest(response=response):
+                    self.env.update(PYTHONPATH=str(self.root), INTERRUPT_RESPONSE=str(response))
+                    result = self.command("send", "sample")
+                    self.assertNotEqual(result.returncode, 0)
+                    output = result.stdout + result.stderr
+                    self.assert_sender_output_private(output)
+                    self.assertTrue(re.findall(r"\./trial (\w+) sample", output) == [recovery],
+                                    "Wrong recovery command after Ctrl+C")
+            del self.env["PYTHONPATH"]
+            self.assertNotEqual(self.command("send", "sample").returncode, 0)
+            self.assertTrue("Duplicate" in self.command("retry", "sample").stdout)
 
     def test_interrupted_acceptance_output(self):
         with self.start("sample", "--scenario", "populated"):
@@ -416,19 +455,14 @@ HTTPConnection.connect = interrupt
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue(re.findall(r"\./trial (\w+) sample", result.stderr) == ["retry"],
                             "Expected only a named retry after losing acceptance output")
-            self.assertFalse(re.search(
-                r"(?i)authorization|bearer|[0-9a-f]{64}|[0-9a-f-]{36}|acceptable_ms|control_id|traceback",
-                result.stderr,
-            ), "Private sender output detected")
+            self.assert_sender_output_private(result.stderr)
             self.assertTrue("Duplicate" in self.command("retry", "sample").stdout)
 
     def test_evidence_sender(self):
         def check(action, expected, name="sample", success=True):
             result = self.command(action, name)
             output = result.stdout + result.stderr
-            self.assertFalse(re.search(
-                r"(?i)authorization|bearer|[0-9a-f]{64}|[0-9a-f-]{36}|acceptable_ms|control_id|traceback", output
-            ), "Private sender output detected")
+            self.assert_sender_output_private(output)
             self.assertEqual(result.returncode == 0, success)
             self.assertTrue(expected in output, "Missing sender guidance")
 

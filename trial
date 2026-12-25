@@ -150,7 +150,7 @@ def discovery_session(root, port, options, leases):
     return session
 
 
-GUIDE_ERRORS = (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError)
+GUIDE_ERRORS = (KeyboardInterrupt, OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError)
 
 
 def retry_interrupted(name):
