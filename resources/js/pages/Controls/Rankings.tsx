@@ -1,4 +1,6 @@
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
+import { ControlNavigation } from '../../components/ControlNavigation';
+import { EvidenceDownload } from '../../components/EvidenceDownload';
 import type { Choice } from '../../types/evidence';
 
 type Definition = Pick<Choice, 'id' | 'name'>;
@@ -21,14 +23,13 @@ export default function Rankings({ control, variants, variantId, conditions, row
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
-                <Link className="font-semibold text-[#15695f] underline" href={path}>
-                    Back to control
-                </Link>
+                <ControlNavigation controlId={control.id} current="Rankings" />
                 <h1 className="mt-7 mb-3 font-serif text-4xl">Rankings</h1>
                 <p className="font-semibold">
                     {control.name}
                     {control.archived && ' (Archived)'}
                 </p>
+                <EvidenceDownload controlId={control.id} />
                 {variants.length === 0 ? (
                     <p className="mt-6">No active evaluation variant. Add or reactivate one to see rankings.</p>
                 ) : (

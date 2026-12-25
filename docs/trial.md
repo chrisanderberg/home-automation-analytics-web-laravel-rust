@@ -122,7 +122,7 @@ that the trial already accepted the contribution.
    and the totals now read 90000 ms, 5000 ms, 2 to acceptable and 1 to
    unacceptable. Run `./trial retry rehearsal`. Expect **Duplicate**.
    Refresh again and check the totals are unchanged.
-3. Choose **Back to control** and **Archive model Sunset**. Show archived
+3. Choose **Experiment** and **Archive model Sunset**. Show archived
    models. Deletion is blocked. Run `./trial send rehearsal` again. Expect
    rejection of this fresh contribution because the combination is inactive.
    Open **Evidence** and check Sunset is archived and the totals are unchanged.
