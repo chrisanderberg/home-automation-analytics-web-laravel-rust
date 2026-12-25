@@ -710,6 +710,43 @@ async function landscapeRankings(page: Page, url: URL) {
     );
     await page.keyboard.press('Shift+Tab');
     await assertFocusedButton(buttons.first());
+
+    step = 'include an archived maximum-length condition in the compact matrix';
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    const archive = page.getByRole('button', { name: `Archive condition ${prefix}9` });
+    await archive.click();
+    await archive.waitFor({ state: 'hidden' });
+    await page.getByRole('link', { name: 'Rankings' }).click();
+    const archivedName = `${prefix}9 (Archived)`;
+    await page.getByRole('checkbox', { name: archivedName }).click();
+    const archived = matrix.getByRole('columnheader', { name: archivedName, exact: true });
+    await archived.waitFor();
+    const count = await buttons.count();
+    assert.equal(count, 55);
+    for (const height of [220, 320]) {
+        step = `tab through long condition names at 375×${height}`;
+        await page.setViewportSize({ width: 375, height });
+        await matrix.focus();
+        for (let index = 0; index < count; index++) {
+            await page.keyboard.press('Tab');
+            await assertFocusedButton(buttons.nth(index));
+        }
+        await matrix.evaluate((element) => (element.scrollLeft = element.scrollWidth));
+        assert.equal(await archived.innerText(), archivedName);
+        assert(
+            await archived.evaluate((element) => {
+                const range = document.createRange();
+                range.selectNodeContents(element);
+                const text = range.getBoundingClientRect();
+                const corner = element.parentElement!.firstElementChild!.getBoundingClientRect();
+                return text.left >= corner.right && text.top >= corner.top && text.bottom <= corner.bottom;
+            }),
+        );
+        assert.equal((await archived.boundingBox())?.y, (await matrix.boundingBox())?.y);
+        await matrix.evaluate((element) => element.scrollTo(0, 0));
+        await page.keyboard.press('Shift+Tab');
+        await assertFocusedButton(buttons.nth(-2));
+    }
 }
 
 async function rankingPopulation(page: Page, url: URL, hasTouch: boolean) {

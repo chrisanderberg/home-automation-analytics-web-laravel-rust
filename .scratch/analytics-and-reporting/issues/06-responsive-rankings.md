@@ -55,3 +55,13 @@ scrolling both axes. Portrait and short-height checks also passed.
 Merged feature tip `f67e518` without conflicts. `./verify full` passed,
 including Chromium coverage for keyboard focus, long headings in landscape,
 movement summaries and slope charts, plus all 187 tooling tests.
+
+The combined short-screen and long-heading regression failed first at
+375×220. Short screens now give the matrix more height and reserve 4rem
+below the sticky condition labels. Labels wrap and can scroll if needed.
+Chromium passed at 375×220 and 375×320 with five models, All and ten
+100-character conditions, one archived. It hit-tested all 55 focused
+Inspect buttons, checked reverse navigation after scrolling both axes,
+and verified the pinned archived label cleared the Model heading.
+The earlier desktop, portrait and landscape journeys and `npm run check`
+also passed.

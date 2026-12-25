@@ -196,7 +196,7 @@ function Results({ rows, conditions, eligible }: Population) {
                         target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                     }}
                     tabIndex={0}
-                    className="mt-6 max-h-[65vh] overflow-auto rounded-xl bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
+                    className="mt-6 max-h-(--matrix-height) [--matrix-height:clamp(65vh,20rem,95vh)] overflow-auto rounded-xl bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
                 >
                     <table className="w-full text-left tabular-nums">
                         <caption className="p-4 text-left font-semibold">
@@ -204,16 +204,16 @@ function Results({ rows, conditions, eligible }: Population) {
                         </caption>
                         <thead className="text-white">
                             <tr>
-                                <th scope="col" className="sticky top-0 left-0 z-20 bg-[#193e44] p-4">
+                                <th scope="col" className="sticky top-0 left-0 z-20 bg-[#193e44] p-3">
                                     Model
                                 </th>
                                 {conditions.map((condition) => (
                                     <th
                                         key={condition.id}
                                         scope="col"
-                                        className="sticky top-0 z-10 min-w-40 bg-[#193e44] px-4 py-2 leading-tight"
+                                        className="sticky top-0 z-10 min-w-40 bg-[#193e44] px-2 leading-tight [@media(max-height:24rem)]:text-sm/4"
                                     >
-                                        <span className="block w-max max-w-[clamp(8rem,50vw,28rem)]">
+                                        <span className="block max-h-[calc(var(--matrix-height)-4rem)] w-max max-w-[clamp(13.75rem,50vw,28rem)] overflow-auto py-1">
                                             {label(condition)}
                                         </span>
                                     </th>
@@ -223,7 +223,10 @@ function Results({ rows, conditions, eligible }: Population) {
                         <tbody>
                             {rows.map(({ model, cells }) => (
                                 <tr key={model.id} className="border-t border-slate-200">
-                                    <th scope="row" className="sticky left-0 w-36 min-w-28 max-w-36 bg-slate-50 p-4">
+                                    <th
+                                        scope="row"
+                                        className="sticky left-0 w-24 min-w-24 max-w-24 bg-slate-50 p-3 sm:w-36 sm:max-w-36"
+                                    >
                                         {label(model)}
                                     </th>
                                     {cells.map((cell, index) => (
