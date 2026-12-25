@@ -553,10 +553,25 @@ async fn shared_definitions_keep_evidence_protection_when_one_combination_is_cle
         .equals("models.0.hasEvidence", true)
         .equals("models.1.hasEvidence", true);
 
-    laravel::db::query!("UPDATE combination_totals SET acceptable_ms = 0 WHERE model_id = {dusk}")
+    let evidence = format!("{path}/evidence");
+    let review = app.get(&evidence).await;
+    let mut reset = review.assert_inertia().prop("rows.0").unwrap().clone();
+    app.delete(&evidence)
+        .json(reset.clone())
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["confirmed"]);
+    laravel::db::query!("UPDATE combination_totals SET acceptable_ms = 7 WHERE model_id = {timer}")
         .statement()
         .await
         .unwrap();
+    reset["confirmed"] = json!(true);
+    app.delete(&evidence).json(reset).await.assert_redirect();
+    app.get(&evidence)
+        .await
+        .assert_inertia()
+        .equals("rows.0.model", "Timer")
+        .equals("rows.0.acceptableMs", "7");
     app.get(&path)
         .await
         .assert_inertia()

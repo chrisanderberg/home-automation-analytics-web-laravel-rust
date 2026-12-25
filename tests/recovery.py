@@ -273,6 +273,7 @@ class Recovery(Installation):
         self.assertFalse(self.archive.exists())
 
     def remove_totals_migration(self):
+        self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000011_add_evidence_freshness'")
         self.sql("DROP TABLE combination_totals")
         for table in ("strategy_models", "conditions", "evaluation_variants"):
             self.sql(f"DROP INDEX {table}_owner")

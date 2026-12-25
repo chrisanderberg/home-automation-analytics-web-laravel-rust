@@ -2,12 +2,19 @@ use crate::models::Control;
 use laravel::db;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::validation::invalid;
 use serde::Serialize;
 use serde_json::json;
 
 #[derive(db::FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Evidence {
+    freshness: String,
+    model_id: Uuid,
+    condition_id: Uuid,
+    variant_id: Uuid,
     model: String,
     model_archived: bool,
     condition: String,
@@ -25,7 +32,7 @@ pub async fn index(control: Control) -> laravel::Result<Page> {
     let id = control.id;
     // Transport exact integers as decimal strings beyond JavaScript's safe range.
     let rows = db::query!(
-        "SELECT m.name AS model, m.archived AS model_archived,
+        "SELECT t.freshness, t.model_id, t.condition_id, t.variant_id, m.name AS model, m.archived AS model_archived,
                 c.name AS condition, c.archived AS condition_archived,
                 v.name AS variant, v.archived AS variant_archived,
                 CAST(t.acceptable_ms AS TEXT) AS acceptable_ms,
@@ -43,4 +50,65 @@ pub async fn index(control: Control) -> laravel::Result<Page> {
     .await?;
     let control = json!({"id": id, "name": control.name, "archived": control.archived});
     Ok(inertia::render("Controls/Evidence", props! { control, rows }))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetEvidence {
+    #[validate(accepted)]
+    confirmed: bool,
+    model_id: String,
+    condition_id: String,
+    variant_id: String,
+    acceptable_ms: String,
+    unacceptable_ms: String,
+    to_acceptable: String,
+    to_unacceptable: String,
+    #[validate(required)]
+    freshness: String,
+}
+
+pub async fn destroy(control: Control, Valid(input): Valid<ResetEvidence>) -> laravel::Result<Redirect> {
+    let id = control.id;
+    let ResetEvidence {
+        model_id,
+        condition_id,
+        variant_id,
+        acceptable_ms,
+        unacceptable_ms,
+        to_acceptable,
+        to_unacceptable,
+        freshness,
+        ..
+    } = input;
+    db::transaction(async |_| {
+        let cleared = db::query!(
+            "DELETE FROM combination_totals WHERE control_id = {id} AND model_id = {model_id}
+             AND condition_id = {condition_id} AND variant_id = {variant_id} AND has_evidence
+             AND freshness = {freshness}
+             AND CAST(acceptable_ms AS TEXT) = {acceptable_ms}
+             AND CAST(unacceptable_ms AS TEXT) = {unacceptable_ms}
+             AND CAST(to_acceptable AS TEXT) = {to_acceptable}
+             AND CAST(to_unacceptable AS TEXT) = {to_unacceptable}"
+        )
+        .delete()
+        .await?;
+        if cleared == 0 {
+            if db::query!(
+                "SELECT 1 FROM combination_totals WHERE control_id = {id} AND model_id = {model_id}
+                AND condition_id = {condition_id} AND variant_id = {variant_id} AND has_evidence"
+            )
+            .select_one()
+            .await?
+            .is_some()
+            {
+                invalid!(confirmed => "Evidence changed. Review the current totals and confirm again.");
+            }
+            invalid!(confirmed => "Evidence was already cleared or this combination is unavailable.");
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(redirect!(index, &control))
 }

@@ -1,17 +1,6 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 
-type EvidenceRow = {
-    model: string;
-    modelArchived: boolean;
-    condition: string;
-    conditionArchived: boolean;
-    variant: string;
-    variantArchived: boolean;
-    acceptableMs: string;
-    unacceptableMs: string;
-    toAcceptable: string;
-    toUnacceptable: string;
-};
+import { type EvidenceRow, ResetEvidence } from '../../components/ResetEvidence';
 
 function Duration({ ms }: { ms: string }) {
     let remaining = BigInt(ms);
@@ -54,6 +43,7 @@ const columns = [
     'Unacceptable duration',
     'Transitions to acceptable',
     'Transitions to unacceptable',
+    'Action',
 ];
 
 export default function Evidence({
@@ -63,6 +53,7 @@ export default function Evidence({
     control: { id: string; name: string; archived: boolean };
     rows: EvidenceRow[];
 }) {
+    const { errors } = usePage().props;
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
@@ -71,6 +62,11 @@ export default function Evidence({
                 </Link>
                 <h1 className="mt-7 mb-3 font-serif text-4xl">Evidence</h1>
                 <Identity {...control} />
+                {errors.confirmed && (
+                    <p role="alert" className="mt-4 text-red-800">
+                        {errors.confirmed}
+                    </p>
+                )}
                 {rows.length === 0 ? (
                     <p className="mt-6 rounded-xl bg-white p-5">No evidence yet.</p>
                 ) : (
@@ -87,7 +83,7 @@ export default function Evidence({
                         <tbody className="block lg:table-row-group">
                             {rows.map((row) => (
                                 <tr
-                                    key={JSON.stringify([row.model, row.condition, row.variant])}
+                                    key={JSON.stringify([row.modelId, row.conditionId, row.variantId])}
                                     className="mb-4 block border-b border-stone-200 bg-white max-lg:rounded-xl lg:table-row"
                                 >
                                     {[
@@ -102,6 +98,7 @@ export default function Evidence({
                                         <Duration key="unacceptable" ms={row.unacceptableMs} />,
                                         row.toAcceptable,
                                         row.toUnacceptable,
+                                        <ResetEvidence key={row.freshness} control={control} row={row} />,
                                     ].map((value, i) => (
                                         <td key={columns[i]} className="block p-3 align-top lg:table-cell">
                                             <span

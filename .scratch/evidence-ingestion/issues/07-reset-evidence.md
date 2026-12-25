@@ -4,7 +4,7 @@
 
 Blocked by: 02 Inspect accumulated evidence
 
-Status: in-progress
+Status: claimed
 
 Branch: t3/evidence-reset-freshness
 Base: feature/evidence-ingestion 13e704fefc2ef1b7fc6c0b93cd6cd93e216e09be

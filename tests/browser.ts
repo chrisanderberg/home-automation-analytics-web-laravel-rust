@@ -254,7 +254,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     assert.equal(await description.inputValue(), 'Alternate schedule');
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await edited.click();
-    await archiveExperiment(page, detail, hasTouch, copied);
+    await archiveExperiment(page, detail, hasTouch, copied, database);
     await deleteDefinition(page, hasTouch);
     await deleteControl(page, hasTouch);
     await retiredDrafts(page, hasTouch);
@@ -520,7 +520,67 @@ async function deleteDefinition(page: Page, hasTouch: boolean) {
     assert.equal(await page.getByRole('checkbox', { name: /Show archived conditions/ }).count(), 0);
 }
 
-async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, copied: Map<string, string>) {
+async function resetArchivedEvidence(page: Page, hasTouch: boolean, database: string, strict: string) {
+    step = 'review and cancel an archived evidence reset';
+    const reset = (target: Page) => target.getByRole('button', { name: 'Reset Sunset / All / Default' });
+    const confirm = (target: Page) => target.getByRole('button', { name: 'Confirm reset' });
+    await reset(page).click();
+    const dialog = page.getByRole('dialog');
+    for (const value of [
+        'Porch lighting',
+        'Sunset',
+        'All',
+        'Default',
+        '9223372036854775807 ms',
+        '0 ms',
+        '9223372036854775807',
+        '9007199254740993',
+    ]) {
+        await dialog.getByText(value, { exact: true }).waitFor();
+    }
+    assert.equal(await dialog.getByText('Archived', { exact: true }).count(), 4);
+    assert.match(await dialog.innerText(), /delayed contribution.*senders/is);
+    assert(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth));
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await page.reload();
+    await reset(page).click();
+    step = 'require a new review when totals change';
+    const db = new DatabaseSync(database);
+    try {
+        db.prepare(`INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms)
+            SELECT control_id, model_id, condition_id, ?, 42 FROM combination_totals WHERE acceptable_ms = 9223372036854775807`).run(
+            strict,
+        );
+        db.exec('UPDATE combination_totals SET unacceptable_ms = 123 WHERE acceptable_ms = 9223372036854775807');
+    } finally {
+        db.close();
+    }
+    await confirm(page).click();
+    await page.getByRole('alert').filter({ hasText: 'Evidence changed' }).waitFor();
+    assert.equal(await dialog.count(), 0);
+    await reset(page).click();
+    await dialog.getByText('123 ms', { exact: true }).waitFor();
+    step = 'explain a concurrent archived reset';
+    const peer = await isolatedPage(page.context().browser()!, new URL(page.url()), page.viewportSize(), hasTouch);
+    await peer.page.goto(page.url());
+    await reset(peer.page).click();
+    await confirm(peer.page).click();
+    await reset(peer.page).waitFor({ state: 'hidden' });
+    await peer.close();
+    await confirm(page).click();
+    await page.getByRole('alert').filter({ hasText: 'already cleared' }).waitFor();
+    await page.reload();
+    await page.getByText('42 ms', { exact: true }).waitFor();
+    assert.equal(await reset(page).count(), 0);
+}
+
+async function archiveExperiment(
+    page: Page,
+    detail: string,
+    hasTouch: boolean,
+    copied: Map<string, string>,
+    database: string,
+) {
     step = 'archive definitions and suspend a control';
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const text = (name: string) => page.getByText(name, { exact: true });
@@ -571,6 +631,7 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
         await text(value).waitFor();
     }
     assert.equal(await text('Archived').count(), 4);
+    await resetArchivedEvidence(page, hasTouch, database, copied.get('evaluation variant Strict')!);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'restore All while suspended';
@@ -609,6 +670,9 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
     await page.reload();
     await text('Sunset').waitFor();
     await text('Default').waitFor();
+    assert(await button('Delete evaluation variant Default').isEnabled());
+    assert(await button('Delete evaluation variant Strict').isDisabled());
+    assert(await button('Delete model Sunset').isDisabled());
     for (const [label, id] of copied) assert.equal(await copyId(page, label, hasTouch), id);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
