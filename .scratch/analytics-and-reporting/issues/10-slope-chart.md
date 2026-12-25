@@ -24,3 +24,9 @@ Implementation commit `55d5aff65c8f87e2868e2bf7e4c500ca9bd855df` uses the table�
 - Desktop 1280×800 and mobile 375×812 verified crossing and coincident line positions, the excluded leader, unchanged rank, sorted table access, Swap, empty results, overlapping requests, history and failure recovery.
 - Parallel setup passed. Merging `feature/analytics-and-reporting` reported already up to date at the original base.
 - `./verify full` passed in 390.66 seconds with formatting, Clippy, 94 Rust tests, frontend checks and build, Chromium and 187 tooling tests. Independent review and integration remain with the coordinator.
+
+## Feature sync
+
+Merged `ab7269e7` into the ticket branch at `58edb271` with the original base preserved.
+The archived variant check failed with generic chart headings and passed once the axes reused the comparison labels.
+`./verify full` passed, including desktop and mobile Chromium and 187 tooling tests.
