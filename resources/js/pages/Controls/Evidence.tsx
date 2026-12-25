@@ -61,10 +61,12 @@ const columns = [
 export default function Evidence({
     control,
     rows,
+    refreshedAt,
     ...choices
 }: Choices & {
     control: { id: string; name: string; archived: boolean };
     rows: EvidenceRow[];
+    refreshedAt: number;
 }) {
     const { filters, matches } = useEvidenceFilters(rows, choices);
     return (
@@ -75,7 +77,7 @@ export default function Evidence({
                 </Link>
                 <h1 className="mt-7 mb-3 font-serif text-4xl">Evidence</h1>
                 <Identity {...control} />
-                <RefreshEvidence />
+                <RefreshEvidence refreshedAt={refreshedAt} />
                 {filters}
                 {matches.length === 0 ? (
                     <p className="mt-6 rounded-xl bg-white p-5">

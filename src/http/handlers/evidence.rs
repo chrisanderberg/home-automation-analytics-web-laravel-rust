@@ -65,6 +65,6 @@ pub async fn index(control: Control) -> laravel::Result<Page> {
     let control = json!({"id": id, "name": control.name, "archived": control.archived});
     Ok(inertia::render(
         "Controls/Evidence",
-        props! { control, rows, models, conditions, variants },
+        props! { control, rows, models, conditions, variants, refreshedAt => laravel::now().timestamp().as_millisecond() },
     ))
 }

@@ -236,6 +236,12 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     step = 'read initial refresh time';
     const original = await time.getAttribute('datetime');
     assert(original);
+    step = 'restore the evidence snapshot and refresh time from history';
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await page.getByText('Ready', { exact: true }).waitFor();
+    await page.goBack();
+    await page.getByText('9223372036854775807 ms', { exact: true }).waitFor();
+    assert.equal(await time.getAttribute('datetime'), original);
     step = 'select evidence choices';
     await filter('Model').selectOption(props.models[0].id);
     await filter('Condition').selectOption(props.conditions[1].id);

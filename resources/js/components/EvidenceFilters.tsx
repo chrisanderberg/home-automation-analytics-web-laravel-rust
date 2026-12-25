@@ -56,8 +56,8 @@ export function useEvidenceFilters<T extends Combination>(rows: T[], choices: Ch
     return { matches, filters };
 }
 
-export function RefreshEvidence() {
-    const [updated, setUpdated] = useState(() => new Date());
+export function RefreshEvidence({ refreshedAt }: { refreshedAt: number }) {
+    const updated = new Date(refreshedAt);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
     function failure() {
@@ -68,7 +68,6 @@ export function RefreshEvidence() {
         setBusy(true);
         setFailed(false);
         router.reload({
-            onSuccess: () => setUpdated(new Date()),
             onHttpException: failure,
             onNetworkError: failure,
             onError: failure,
