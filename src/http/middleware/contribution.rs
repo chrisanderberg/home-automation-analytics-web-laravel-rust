@@ -1,5 +1,6 @@
 use crate::actions::evidence;
-use crate::http::{duplicate_contribution, internal_error};
+use crate::http::{contribution_error, duplicate_contribution, internal_error, invalid_payload};
+use http_body_util::{BodyExt, LengthLimitError, Limited};
 use laravel::http::{Next, middleware};
 use laravel::{prelude::*, str::Uuid};
 use serde_json::json;
@@ -8,7 +9,7 @@ use serde_json::json;
 pub struct ContributionKey(pub Uuid);
 
 #[middleware]
-pub async fn check_contribution(mut request: Request, next: Next) -> Response {
+pub async fn check_contribution(request: Request, next: Next) -> Response {
     let mut headers = request.headers().get_all("idempotency-key").iter();
     let Some(header) = headers.next() else {
         return Json(json!({"error":"missing_idempotency_key"})).with_status(400);
@@ -25,9 +26,50 @@ pub async fn check_contribution(mut request: Request, next: Next) -> Response {
     // Request extraction loads JSON before the handler runs.
     match evidence::is_accepted(key).await {
         Ok(true) => return duplicate_contribution(),
-        Err(_) => return internal_error(),
+        Err(error) => return contribution_error(error),
         Ok(false) => {}
     }
+    let mut request = match load_contribution(request).await {
+        Ok(request) => request,
+        Err(response) => return response,
+    };
     request.extensions_mut().insert(ContributionKey(key));
     next.run(request).await
+}
+
+async fn load_contribution(request: Request) -> Result<Request, Response> {
+    let media = request.header("content-type").and_then(|value| value.split(';').next());
+    if !media.is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
+        || request.headers().get_all("content-type").iter().count() != 1
+    {
+        return Err(Json(json!({"error":"unsupported_media_type"})).with_status(415));
+    }
+    let mut http = request.into_http();
+    let body = std::mem::take(http.body_mut());
+    let bytes = match Limited::new(body, 4096).collect().await {
+        Ok(body) => body.to_bytes(),
+        Err(error) if error.is::<LengthLimitError>() => {
+            return Err(Json(json!({"error":"payload_too_large"})).with_status(413));
+        }
+        Err(_) => return Err(internal_error()),
+    };
+    if bytes.is_empty() {
+        return Err(malformed_json());
+    }
+    *http.body_mut() = bytes.clone().into();
+    let mut request = Request::from_http(http);
+    if request.load_input().await.is_err() {
+        // IgnoredAny checks syntax iteratively even beyond the framework's nesting limit.
+        if let Ok(json) = std::str::from_utf8(&bytes)
+            && serde_json::from_str::<serde::de::IgnoredAny>(json).is_ok()
+        {
+            return Err(invalid_payload());
+        }
+        return Err(malformed_json());
+    }
+    Ok(request)
+}
+
+fn malformed_json() -> Response {
+    Json(json!({"error":"malformed_json"})).with_status(400)
 }

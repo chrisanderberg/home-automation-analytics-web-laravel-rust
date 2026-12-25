@@ -302,3 +302,164 @@ async fn racing_deletion_either_protects_accepted_evidence_or_invalidates_the_co
     })
     .await;
 }
+
+async fn review_reset(operator: &Application, path: &str) -> Value {
+    let detail = inspect(operator, path).await;
+    let mut review = detail.assert_inertia().prop("rows.0").unwrap().clone();
+    review["confirmed"] = json!(true);
+    review
+}
+
+#[laravel::test]
+async fn reset_review_cannot_clear_identical_replacement_evidence() {
+    with_senders(async |sender, operator, body| {
+        let path = control_path(&body);
+        let evidence = format!("{path}/evidence");
+        submit(sender, KEY, &body).await.assert_no_content();
+        let review = review_reset(operator, &path).await;
+        operator.delete(&evidence).json(&review).await.assert_redirect();
+        submit(sender, NEXT, &body).await.assert_no_content();
+        operator
+            .delete(&evidence)
+            .json(review)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["confirmed"]);
+        super::assert_totals(operator, &body, "Weekend", ["1200", "3400", "5", "7"]).await;
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn racing_reset_preserves_the_new_contribution_in_either_write_order() {
+    with_senders(async |sender, operator, mut body| {
+        let path = control_path(&body);
+        let evidence = format!("{path}/evidence");
+        submit(sender, KEY, &body).await.assert_no_content();
+        let review = review_reset(operator, &path).await;
+        body["acceptable_ms"] = json!(1);
+        body["unacceptable_ms"] = json!(2);
+        body["to_acceptable"] = json!(3);
+        body["to_unacceptable"] = json!(4);
+        let (submission, reset) = tokio::join!(submit(sender, NEXT, &body), operator.delete(&evidence).json(&review));
+        submission.assert_no_content();
+        let totals = if reset.status() == 422 {
+            reset.assert_invalid(&["confirmed"]);
+            ["1201", "3402", "8", "11"]
+        } else {
+            reset.assert_redirect();
+            ["1", "2", "3", "4"]
+        };
+        operator
+            .delete(&evidence)
+            .json(review)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["confirmed"]);
+        super::assert_totals(operator, &body, "Weekend", totals).await;
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn reset_review_survives_a_contribution_to_another_condition() {
+    with_senders(async |sender, operator, mut body| {
+        let path = control_path(&body);
+        submit(sender, KEY, &body).await.assert_no_content();
+        let review = review_reset(operator, &path).await;
+        body["condition_id"] = inspect(operator, &path)
+            .await
+            .assert_inertia()
+            .prop("conditions.0.id")
+            .unwrap()
+            .clone();
+        submit(sender, NEXT, &body).await.assert_no_content();
+        operator
+            .delete(format!("{path}/evidence"))
+            .json(review)
+            .await
+            .assert_redirect();
+        super::assert_totals(operator, &body, "All", ["1200", "3400", "5", "7"]).await;
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn reset_and_control_name_reuse_never_release_accepted_keys() {
+    with_senders(async |sender, operator, body| {
+        let path = control_path(&body);
+        submit(sender, KEY, &body).await.assert_no_content();
+        submit(sender, NEXT, &body).await.assert_no_content();
+        let review = review_reset(operator, &path).await;
+        operator
+            .delete(format!("{path}/evidence"))
+            .json(review)
+            .await
+            .assert_redirect();
+        submit(sender, KEY, &body)
+            .await
+            .assert_status(409)
+            .assert_exact_json(json!({"error":"duplicate_contribution"}));
+        inspect(operator, &path)
+            .await
+            .assert_inertia()
+            .equals("rows", json!([]));
+
+        let deletion =
+            super::control_fixtures::reviewed_deletion(&operator.get(&path).header("X-Inertia", "true").await);
+        operator.delete(&path).json(deletion).await.assert_redirect();
+        let replacement = super::control_fixtures::create_control(operator, "Gate").await;
+        assert!(!replacement.ends_with(&path));
+        for key in [KEY, NEXT] {
+            for retry in [&body, &json!({"invalid":true})] {
+                submit(sender, key, retry)
+                    .await
+                    .assert_status(409)
+                    .assert_exact_json(json!({"error":"duplicate_contribution"}));
+            }
+        }
+        inspect(operator, &replacement)
+            .await
+            .assert_inertia()
+            .equals("rows", json!([]));
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn delayed_evidence_after_reset_requires_eligibility_and_renews_deletion_protection() {
+    with_senders(async |sender, operator, mut body| {
+        let path = control_path(&body);
+        submit(sender, KEY, &body).await.assert_no_content();
+        let review = review_reset(operator, &path).await;
+        let archive = format!("{path}/archive");
+        operator.put(&archive).await.assert_redirect();
+        operator
+            .delete(format!("{path}/evidence"))
+            .json(review)
+            .await
+            .assert_redirect();
+
+        body["acceptable_ms"] = json!(0);
+        body["to_acceptable"] = json!(9);
+        submit(sender, NEXT, &body)
+            .await
+            .assert_status(422)
+            .assert_exact_json(json!({"error":"inactive_combination"}));
+        inspect(operator, &path)
+            .await
+            .assert_inertia()
+            .equals("rows", json!([]));
+        operator.delete(&archive).await.assert_redirect();
+        submit(sender, NEXT, &body).await.assert_no_content();
+        let model = body["model_id"].as_str().unwrap();
+        operator
+            .delete(format!("{path}/models/{model}"))
+            .json(json!({"confirmed":true,"id":model,"revision":1}))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["confirmed"]);
+        super::assert_totals(operator, &body, "Weekend", ["0", "3400", "9", "7"]).await;
+    })
+    .await;
+}

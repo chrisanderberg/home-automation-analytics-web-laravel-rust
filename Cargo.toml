@@ -11,6 +11,7 @@ name = "app"
 
 [dependencies]
 hex = "0.4"
+http-body-util = "0.1"
 icu_casemap = "2"
 laravel-rust = { version = "0.4", features = ["database-sqlite", "redis", "sqs"] }
 mimalloc = "0.1"
@@ -30,5 +31,6 @@ debug = "line-tables-only"
 debug = false
 
 [dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 tempfile = "3"
 jsonschema = { version = "0.67.0", default-features = false }

@@ -2759,6 +2759,7 @@ name = "laravel-rust-skeleton"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "http-body-util",
  "icu_casemap",
  "jsonschema",
  "laravel-rust",
@@ -2770,6 +2771,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "tower",
  "tracing",
 ]
 

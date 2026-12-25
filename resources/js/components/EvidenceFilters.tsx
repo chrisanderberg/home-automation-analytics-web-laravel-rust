@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import type { Choices, Combination } from '../types/evidence';
+import type { Choices, Combination, EvidenceActions } from '../types/evidence';
 
 const all = { modelId: '', conditionId: '', variantId: '' };
 
@@ -54,9 +54,8 @@ export function useEvidenceFilters<T extends Combination>(rows: T[], choices: Ch
     return { matches, filters };
 }
 
-export function RefreshEvidence({ refreshedAt }: { refreshedAt: number }) {
+export function RefreshEvidence({ refreshedAt, busy, setBusy }: EvidenceActions & { refreshedAt: number }) {
     const updated = new Date(refreshedAt);
-    const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
     function failure() {
         setFailed(true);

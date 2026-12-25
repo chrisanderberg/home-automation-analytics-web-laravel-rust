@@ -1,20 +1,9 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { RefreshEvidence, useEvidenceFilters } from '../../components/EvidenceFilters';
-import type { Choices, Combination } from '../../types/evidence';
-
-type EvidenceRow = Combination & {
-    model: string;
-    modelArchived: boolean;
-    condition: string;
-    conditionArchived: boolean;
-    variant: string;
-    variantArchived: boolean;
-    acceptableMs: string;
-    unacceptableMs: string;
-    toAcceptable: string;
-    toUnacceptable: string;
-};
+import { ResetEvidence } from '../../components/ResetEvidence';
+import type { Choice, Choices, EvidenceRow } from '../../types/evidence';
 
 function Duration({ ms }: { ms: string }) {
     let remaining = BigInt(ms);
@@ -57,6 +46,7 @@ const columns = [
     'Unacceptable duration',
     'Transitions to acceptable',
     'Transitions to unacceptable',
+    'Action',
 ];
 
 export default function Evidence({
@@ -65,10 +55,12 @@ export default function Evidence({
     refreshedAt,
     ...choices
 }: Choices & {
-    control: { id: string; name: string; archived: boolean };
+    control: Choice;
     rows: EvidenceRow[];
     refreshedAt: number;
 }) {
+    const [busy, setBusy] = useState(false);
+    const { errors } = usePage().props;
     const { filters, matches } = useEvidenceFilters(rows, choices);
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
@@ -78,7 +70,12 @@ export default function Evidence({
                 </Link>
                 <h1 className="mt-7 mb-3 font-serif text-4xl">Evidence</h1>
                 <Identity {...control} />
-                <RefreshEvidence refreshedAt={refreshedAt} />
+                {errors.confirmed && (
+                    <p role="alert" className="mt-4 text-red-800">
+                        {errors.confirmed}
+                    </p>
+                )}
+                <RefreshEvidence busy={busy} setBusy={setBusy} refreshedAt={refreshedAt} />
                 {filters}
                 {matches.length === 0 ? (
                     <p className="mt-6 rounded-xl bg-white p-5">
@@ -113,6 +110,13 @@ export default function Evidence({
                                         <Duration key="unacceptable" ms={row.unacceptableMs} />,
                                         row.toAcceptable,
                                         row.toUnacceptable,
+                                        <ResetEvidence
+                                            key={row.freshness}
+                                            busy={busy}
+                                            setBusy={setBusy}
+                                            control={control}
+                                            row={row}
+                                        />,
                                     ].map((value, i) => (
                                         <td key={columns[i]} className="block p-3 align-top lg:table-cell">
                                             <span

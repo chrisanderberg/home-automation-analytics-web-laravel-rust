@@ -28,4 +28,8 @@ After merging `feature/evidence-ingestion` at `e03b3d7`, the focused Docker chec
 
 With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `python3 -B tests/recovery.py -k restore_evidence` passed (121.09 s) and `./verify full` passed (348.98 s). `git diff --check` passed.
 
+Merged `feature/evidence-ingestion` at `a044b15` without conflicts. The snapshot includes the freshness column and triggers, and the earlier-history fixture removes the freshness migration before dropping totals. The existing synthetic submissions satisfy strict validation. No compatibility edits were needed.
+
+With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `python3 -B tests/recovery.py -k restore_evidence` passed (15.349 s). The additional Docker checks for earlier migration history, suspended experiment upgrade and missing contribution registry passed together (109.983 s). `./verify full` passed unchanged (274.545 s) after two tooling failures. The setup rerun smoke request timed out in the first run (327.292 s), and checkout setup returned 1 in the inherited base path test in the second (264.286 s). `git diff --cached --check` passed.
+
 Clean CI, independent reviews and integration pending with the coordinator.

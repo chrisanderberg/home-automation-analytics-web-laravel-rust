@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 const EVIDENCE: &str = "/api/v1/evidence";
 const KEY: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const OTHER_KEY: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 fn token() -> String {
     "x".repeat(32)
@@ -64,9 +65,9 @@ async fn submit(app: &Application, key: &str, body: &Value) -> laravel::testing:
 }
 
 #[laravel::test]
-async fn inspection_counts_an_accepted_contribution_once_after_retry() {
+async fn retry_after_a_lost_response_confirms_acceptance_without_adding_again() {
     with_senders(async |app, peer, contribution| {
-        submit(app, KEY, &contribution).await.assert_no_content();
+        drop(submit(app, KEY, &contribution).await);
         submit(peer, KEY, &contribution)
             .await
             .assert_status(409)
@@ -147,9 +148,7 @@ async fn identical_measurements_with_fresh_keys_add_twice_and_retries_add_nothin
     with_senders(async |app, peer, mut contribution| {
         submit(app, KEY, &contribution).await.assert_no_content();
         submit(peer, KEY, &contribution).await.assert_status(409);
-        submit(peer, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", &contribution)
-            .await
-            .assert_no_content();
+        submit(peer, OTHER_KEY, &contribution).await.assert_no_content();
 
         // Fill exactly the remaining capacity. Each additional unit must then overflow.
         let fields = ["acceptable_ms", "unacceptable_ms", "to_acceptable", "to_unacceptable"];
@@ -244,9 +243,7 @@ async fn overflow_in_the_last_increment_preserves_all_totals_and_the_key_can_be_
     with_senders(async |app, peer, mut contribution| {
         let mut initial = contribution.clone();
         initial["to_unacceptable"] = json!(i64::MAX - 1);
-        submit(app, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", &initial)
-            .await
-            .assert_no_content();
+        submit(app, OTHER_KEY, &initial).await.assert_no_content();
 
         submit(peer, KEY, &contribution)
             .await
@@ -267,6 +264,300 @@ async fn overflow_in_the_last_increment_preserves_all_totals_and_the_key_can_be_
 
         contribution["to_unacceptable"] = json!(1);
         submit(app, KEY, &contribution).await.assert_no_content();
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn contribution_size_is_checked_after_the_key_and_before_json_parsing() {
+    with_senders(async |app, peer, contribution| {
+        let exact = format!("{:<4096}", contribution.to_string());
+        assert_eq!(exact.len(), 4096);
+        let send = async |body: String| {
+            app.post(EVIDENCE)
+                .token(token())
+                .header("idempotency-key", KEY)
+                .header("content-type", "application/json; charset=utf-8")
+                .header("content-length", body.len().to_string())
+                .body(body)
+                .await
+        };
+        for body in [format!("{exact} "), "{".repeat(4097)] {
+            send(body)
+                .await
+                .assert_status(413)
+                .assert_exact_json(json!({"error":"payload_too_large"}));
+        }
+        send(exact).await.assert_no_content();
+        for size in [4097, 2_100_000] {
+            send("{".repeat(size))
+                .await
+                .assert_status(409)
+                .assert_exact_json(json!({"error":"duplicate_contribution"}));
+        }
+        submit(peer, KEY, &contribution).await.assert_status(409);
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn contribution_errors_distinguish_json_syntax_from_media_type() {
+    with_senders(async |app, peer, contribution| {
+        let send = async |media: &str, body: &str| {
+            app.post(EVIDENCE)
+                .token(token())
+                .header("idempotency-key", KEY)
+                .header("content-type", media)
+                .body(body.to_owned())
+                .await
+        };
+        let nested = format!("{}{}", "[".repeat(129), "]".repeat(129));
+        for body in ["{", "", "{}{}", "  ", &nested[..nested.len() - 1]] {
+            send("application/json", body)
+                .await
+                .assert_status(400)
+                .assert_exact_json(json!({"error":"malformed_json"}));
+        }
+        send("application/json", &nested)
+            .await
+            .assert_status(422)
+            .assert_exact_json(json!({"error":"invalid_payload"}));
+        for media in [
+            "text/plain",
+            "application/problem+json",
+            "application/x-www-form-urlencoded",
+        ] {
+            send(media, &contribution.to_string())
+                .await
+                .assert_status(415)
+                .assert_exact_json(json!({"error":"unsupported_media_type"}));
+        }
+        submit(peer, KEY, &contribution).await.assert_no_content();
+        send("text/plain", "{")
+            .await
+            .assert_status(409)
+            .assert_exact_json(json!({"error":"duplicate_contribution"}));
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn contributions_require_discovery_uuid_strings_and_integer_literals() {
+    with_senders(async |app, peer, contribution| {
+        for field in ["control_id", "model_id", "condition_id", "variant_id"] {
+            let mut invalid = contribution.clone();
+            for value in [
+                Value::Null,
+                json!(1),
+                json!(contribution[field].as_str().unwrap().replace('-', "")),
+            ] {
+                invalid[field] = value;
+                submit(app, KEY, &invalid)
+                    .await
+                    .assert_status(422)
+                    .assert_exact_json(json!({"error":"invalid_payload"}));
+            }
+        }
+        for literal in ["1.0", "1e0", "9223372036854775808", "true", "null", r#""1""#] {
+            let body = contribution
+                .to_string()
+                .replace(r#""acceptable_ms":1200"#, &format!(r#""acceptable_ms":{literal}"#));
+            app.post(EVIDENCE)
+                .token(token())
+                .header("idempotency-key", KEY)
+                .header("content-type", "application/json")
+                .body(body)
+                .await
+                .assert_status(422)
+                .assert_exact_json(json!({"error":"invalid_payload"}));
+        }
+        submit(peer, KEY, &contribution).await.assert_no_content();
+    })
+    .await;
+}
+
+async fn assert_totals(app: &Application, contribution: &Value, condition: &str, totals: [&str; 4]) {
+    let control = contribution["control_id"].as_str().unwrap();
+    app.get(format!("/controls/{control}/evidence"))
+        .header("X-Inertia", "true")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("rows.0.condition", condition)
+        .equals("rows.0.acceptableMs", totals[0])
+        .equals("rows.0.unacceptableMs", totals[1])
+        .equals("rows.0.toAcceptable", totals[2])
+        .equals("rows.0.toUnacceptable", totals[3])
+        .missing("rows.1");
+}
+
+#[laravel::test]
+async fn a_retry_confirms_a_duplicate_only_after_the_first_writer_commits() {
+    with_senders(async |_, peer, contribution| {
+        let control = contribution["control_id"].as_str().unwrap();
+        let model = contribution["model_id"].as_str().unwrap();
+        let condition = contribution["condition_id"].as_str().unwrap();
+        let variant = contribution["variant_id"].as_str().unwrap();
+        laravel::db::transaction(async |tx| {
+            laravel::db::query!(
+                tx,
+                "INSERT INTO combination_totals
+                 (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable)
+                 VALUES ({control}, {model}, {condition}, {variant}, 1200, 3400, 5, 7)"
+            )
+            .statement()
+            .await?;
+            laravel::db::query!(tx, "INSERT INTO accepted_contributions (id) VALUES ({KEY})")
+                .statement()
+                .await?;
+
+            submit(peer, KEY, &contribution)
+                .await
+                .assert_status(503)
+                .assert_header("retry-after", "5")
+                .assert_exact_json(json!({"error":"temporarily_unavailable"}));
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+        submit(peer, KEY, &contribution)
+            .await
+            .assert_status(409)
+            .assert_exact_json(json!({"error":"duplicate_contribution"}));
+        assert_totals(peer, &contribution, "Weekend", ["1200", "3400", "5", "7"]).await;
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_busy_writer_leaves_totals_and_the_retry_key_untouched() {
+    with_senders(async |app, peer, contribution| {
+        submit(app, OTHER_KEY, &contribution).await.assert_no_content();
+        let response = laravel::db::transaction(async |_| {
+            let start = std::time::Instant::now();
+            let response = submit(peer, KEY, &contribution).await;
+            assert!(start.elapsed() >= std::time::Duration::from_secs(5));
+            Ok(response)
+        })
+        .await
+        .unwrap();
+        response
+            .assert_status(503)
+            .assert_header("retry-after", "5")
+            .assert_exact_json(json!({"error":"temporarily_unavailable"}));
+        let doc: Value = serde_json::from_str(include_str!("../docs/openapi.json")).unwrap();
+        let unavailable = &doc["paths"][EVIDENCE]["post"]["responses"]["503"];
+        let delay = response.header("retry-after").unwrap().parse::<u64>().unwrap();
+        assert!(jsonschema::is_valid(
+            &unavailable["headers"]["Retry-After"]["schema"],
+            &json!(delay)
+        ));
+        assert!(jsonschema::is_valid(
+            &unavailable["content"]["application/json"]["schema"],
+            &response.json()
+        ));
+        assert_totals(app, &contribution, "Weekend", ["1200", "3400", "5", "7"]).await;
+        submit(peer, KEY, &contribution).await.assert_no_content();
+        assert_totals(app, &contribution, "Weekend", ["2400", "6800", "10", "14"]).await;
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_failed_body_read_returns_a_sanitized_error_and_leaves_the_key_reusable() {
+    use http_body_util::{BodyExt, Limited};
+    use laravel::axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    with_senders(async |app, peer, contribution| {
+        let broken = Limited::new(Body::from("x"), 0).map_err(|_| std::io::Error::other("synthetic read failure"));
+        let request = Request::post(EVIDENCE)
+            .header("authorization", format!("Bearer {}", token()))
+            .header("idempotency-key", KEY)
+            .header("content-type", "application/json")
+            .body(Body::new(broken))
+            .unwrap();
+        let response = app.clone().into_router().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), 500);
+        assert!(!response.headers().contains_key("retry-after"));
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&bytes).unwrap(),
+            json!({"error":"internal_error"})
+        );
+        submit(peer, KEY, &contribution).await.assert_no_content();
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_registry_failure_rolls_back_the_addition_without_exposing_the_error() {
+    with_senders(async |app, peer, contribution| {
+        submit(app, OTHER_KEY, &contribution).await.assert_no_content();
+        laravel::db::query!(
+            "CREATE TRIGGER reject_registration BEFORE INSERT ON accepted_contributions
+             BEGIN SELECT RAISE(ABORT, 'synthetic storage failure'); END"
+        )
+        .statement()
+        .await
+        .unwrap();
+
+        submit(peer, KEY, &contribution)
+            .await
+            .assert_status(500)
+            .assert_header_missing("retry-after")
+            .assert_exact_json(json!({"error":"internal_error"}));
+        assert_totals(app, &contribution, "Weekend", ["1200", "3400", "5", "7"]).await;
+
+        laravel::db::query!("DROP TRIGGER reject_registration")
+            .statement()
+            .await
+            .unwrap();
+        submit(peer, KEY, &contribution).await.assert_no_content();
+        assert_totals(app, &contribution, "Weekend", ["2400", "6800", "10", "14"]).await;
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn concurrent_distinct_keys_accumulate_both_contributions() {
+    with_senders(async |app, peer, contribution| {
+        let mut other = contribution.clone();
+        other["acceptable_ms"] = json!(1);
+        other["unacceptable_ms"] = json!(2);
+        other["to_acceptable"] = json!(3);
+        other["to_unacceptable"] = json!(4);
+        let (first, second) = tokio::join!(submit(app, KEY, &contribution), submit(peer, OTHER_KEY, &other));
+        first.assert_no_content();
+        second.assert_no_content();
+        assert_totals(peer, &contribution, "Weekend", ["1201", "3402", "8", "11"]).await;
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn concurrent_reuse_across_conditions_only_counts_the_winner() {
+    with_senders(async |app, peer, weekend| {
+        let lookup = peer
+            .post("/api/v1/experiments/lookup")
+            .token(token())
+            .json(json!({"name":"Gate"}))
+            .await;
+        lookup.assert_ok();
+        let mut all = weekend.clone();
+        all["condition_id"] = lookup.json()["conditions"][0]["id"].clone();
+        let (first, second) = tokio::join!(submit(app, KEY, &weekend), submit(peer, KEY, &all));
+        let (winner, duplicate, condition) = if first.status() == 204 {
+            (first, second, "Weekend")
+        } else {
+            (second, first, "All")
+        };
+        winner.assert_no_content();
+        duplicate
+            .assert_status(409)
+            .assert_exact_json(json!({"error":"duplicate_contribution"}));
+        assert_totals(peer, &weekend, condition, ["1200", "3400", "5", "7"]).await;
     })
     .await;
 }

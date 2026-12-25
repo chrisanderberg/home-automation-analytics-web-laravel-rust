@@ -43,6 +43,11 @@ fn check(doc: &Value, path: &str, status: u16, response: TestResponse) {
         response.assert_header("www-authenticate", "Bearer");
     }
     assert_eq!(response.status().as_u16(), status, "{method} {path}");
+    if status == 204 {
+        response.assert_no_content();
+        assert!(documented.get("description").is_some() && documented.get("content").is_none());
+        return;
+    }
     assert_eq!(response.header("content-type"), Some("application/json"));
     let schema = &documented["content"]["application/json"]["schema"];
     assert!(
@@ -152,7 +157,7 @@ async fn openapi_experiment_lookup(app: Application) {
 
 async fn check_auth(app: &Application, status: u16, credential: Option<String>) {
     let doc = contract();
-    for path in [LIST, LOOKUP, DEFINITION, EXPERIMENT] {
+    for path in [LIST, LOOKUP, DEFINITION, EXPERIMENT, EVIDENCE] {
         let request = if path == LIST {
             app.get(path)
         } else {
@@ -254,16 +259,24 @@ fn openapi_examples_and_coverage() {
         }
     }
     let paths = doc["paths"].as_object().unwrap();
-    assert_eq!(paths.len(), 4);
+    assert_eq!(paths.len(), 5);
     for (path, item) in paths {
         let operations = item.as_object().unwrap();
         assert_eq!(operations.len(), 1);
         let operation = &item[if path == LIST { "get" } else { "post" }];
         let responses = operation["responses"].as_object().unwrap();
-        assert_eq!(responses.len(), if path == LIST { 3 } else { 5 });
+        assert_eq!(
+            responses.len(),
+            match path.as_str() {
+                LIST => 3,
+                EVIDENCE => 9,
+                _ => 5,
+            }
+        );
         let examples = responses
-            .values()
-            .map(|r| response_spec(&doc, r))
+            .iter()
+            .filter(|(status, _)| *status != "204")
+            .map(|(_, r)| response_spec(&doc, r))
             .chain(operation.get("requestBody"));
         for message in examples {
             let media = &message["content"]["application/json"];
@@ -273,4 +286,85 @@ fn openapi_examples_and_coverage() {
             );
         }
     }
+}
+
+#[laravel::test(app = configured)]
+async fn openapi_evidence_submission(app: Application) {
+    let doc = contract();
+    let operation = &doc["paths"][EVIDENCE]["post"];
+    let header = &operation["parameters"][0];
+    assert_eq!(header["name"], "Idempotency-Key");
+    assert_eq!(header["in"], "header");
+    assert_eq!(header["required"], true);
+    let key = header["example"].as_str().unwrap();
+    assert!(is_valid_against_schema(&doc, &header["schema"], &json!(key)));
+    let request = &operation["requestBody"];
+    assert_eq!(request["required"], true);
+    let media = &request["content"]["application/json"];
+    let schema = &media["schema"];
+    let mut body = media["example"].clone();
+    let post = || app.post(EVIDENCE).token(token());
+    let missing = post().json(&body).await;
+    missing.assert_exact_json(json!({"error":"missing_idempotency_key"}));
+    check(&doc, EVIDENCE, 400, missing);
+    for invalid in [
+        key.replace('-', ""),
+        format!("{key},{key}"),
+        "aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa".into(),
+        "aaaaaaaa-aaaa-4aaa-0aaa-aaaaaaaaaaaa".into(),
+    ] {
+        assert!(!is_valid_against_schema(&doc, &header["schema"], &json!(invalid)));
+        let response = post().header("idempotency-key", invalid).json(&body).await;
+        response.assert_exact_json(json!({"error":"invalid_idempotency_key"}));
+        check(&doc, EVIDENCE, 400, response);
+    }
+    let send = || post().header("idempotency-key", key);
+    check(&doc, EVIDENCE, 415, send().body("{}").await);
+    let raw = || send().header("content-type", "application/json");
+    check(&doc, EVIDENCE, 400, raw().body("{").await);
+    let id = create_control(&app, "Porch").await;
+    app.post(format!("/controls/{id}/models"))
+        .json(json!({"name":"Timer"}))
+        .await
+        .assert_redirect();
+    let experiment = lookup(&app, &doc, EXPERIMENT, json!({"name":"Porch"}), 200).await;
+    body["control_id"] = json!(id);
+    body["model_id"] = experiment["models"][0]["id"].clone();
+    body["variant_id"] = experiment["variants"][0]["id"].clone();
+    body["condition_id"] = experiment["conditions"][0]["id"].clone();
+    let increments = ["acceptable_ms", "unacceptable_ms", "to_acceptable", "to_unacceptable"];
+    for field in increments {
+        body[field] = json!(0);
+    }
+    let mut extra = body.clone();
+    extra["extra"] = json!(1);
+    extra["acceptable_ms"] = json!(1);
+    let mut excessive = body.clone();
+    excessive["acceptable_ms"] = json!(9223372036854775808u64);
+    for invalid in [&body, &extra, &excessive] {
+        assert!(!is_valid_against_schema(&doc, schema, invalid));
+        let response = send().json(invalid).await;
+        response.assert_exact_json(json!({"error":"invalid_payload"}));
+        check(&doc, EVIDENCE, 422, response);
+    }
+    for field in increments {
+        body[field] = json!(i64::MAX);
+    }
+    assert!(is_valid_against_schema(&doc, schema, &body));
+    let archive = format!("/controls/{id}/archive");
+    app.put(&archive).await.assert_redirect();
+    let inactive = send().json(&body).await;
+    inactive.assert_exact_json(json!({"error":"inactive_combination"}));
+    check(&doc, EVIDENCE, 422, inactive);
+    app.delete(&archive).await.assert_redirect();
+    let exact = format!("{:<4096}", body.to_string());
+    check(&doc, EVIDENCE, 413, raw().body(format!("{exact} ")).await);
+    check(&doc, EVIDENCE, 204, raw().body(exact).await);
+    check(&doc, EVIDENCE, 409, raw().body("{").await);
+    let overflow = post()
+        .header("idempotency-key", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        .json(&body)
+        .await;
+    overflow.assert_exact_json(json!({"error":"aggregate_overflow"}));
+    check(&doc, EVIDENCE, 422, overflow);
 }
