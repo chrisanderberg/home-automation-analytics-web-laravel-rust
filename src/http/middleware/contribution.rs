@@ -1,5 +1,5 @@
 use crate::actions::evidence;
-use crate::http::{duplicate_contribution, internal_error};
+use crate::http::{contribution_error, duplicate_contribution};
 use laravel::http::{Next, middleware};
 use laravel::{prelude::*, str::Uuid};
 use serde_json::json;
@@ -25,7 +25,7 @@ pub async fn check_contribution(mut request: Request, next: Next) -> Response {
     // Request extraction loads JSON before the handler runs.
     match evidence::is_accepted(key).await {
         Ok(true) => return duplicate_contribution(),
-        Err(_) => return internal_error(),
+        Err(error) => return contribution_error(error),
         Ok(false) => {}
     }
     request.extensions_mut().insert(ContributionKey(key));
