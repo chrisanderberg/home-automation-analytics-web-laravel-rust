@@ -16,3 +16,20 @@ User stories: 4, 8, 10, 13, 14, 29
 - [ ] Verify renaming and name reuse never redirect pending submissions. Reactivation allows new contributions alongside retained totals. Overlapping conditions and All receive only explicitly submitted increments.
 - [ ] Protect the control and every affected definition from deletion while any evidence remains, even under archival. Unrelated entries remain eligible.
 - [ ] Exercise HTTP races with archive and deletion using clients sharing disposable SQLite. Require a consistent outcome, with no orphaned evidence or lost accepted contribution. Check duplicate precedence after archival.
+
+## Comments
+
+The first HTTP test reproduced invalid_combination for an archived model.
+The acceptance transaction now distinguishes missing or mismatched references
+from a matching combination with any archived member. Existing identity,
+duplicate, deletion and serialization behavior passed the added coverage.
+
+Setup with `./setup --parallel` passed. All 16 tests in
+`cargo test --locked --test evidence` passed, including eight lifecycle
+tests with independent clients sharing disposable SQLite. Both HTTP races
+check the observed outcome and retry without requiring a particular winner.
+
+The feature tip remained at eee610e. `./verify full` passed on 074aab2
+in 294503 ms, including 69 Rust tests, formatting, strict Clippy,
+frontend checks and build, Chromium and 174 tooling tests. Ticket remains
+claimed for coordinator clean CI, review and integration.
