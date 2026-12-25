@@ -247,7 +247,7 @@ class Recovery(Installation):
 
         inertia_headers = {"X-Inertia": "true"}
 
-        def check_totals(expected):
+        def check_totals(copies):
             with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
                 client.request("GET", path + "/evidence", headers=inertia_headers)
                 response = client.getresponse()
@@ -259,7 +259,9 @@ class Recovery(Installation):
                 self.assertEqual(response.status, 200)
                 row, = json.loads(response.read())["props"]["rows"]
                 fields = ("acceptableMs", "unacceptableMs", "toAcceptable", "toUnacceptable")
-                self.assertEqual(tuple(row[field] for field in fields), expected)
+                totals = [row[field] for field in fields]
+                expected = [str(value * copies) for value in (1200, 3400, 5, 7)]
+                self.assertTrue(totals == expected, "Evidence totals changed")
 
         container, port = self.start_app()
         submit(before, 204)
@@ -268,12 +270,12 @@ class Recovery(Installation):
 
         container, port = self.start_app()
         submit(after, 204)
-        check_totals(("2400", "6800", "10", "14"))
+        check_totals(copies=2)
         self.command("docker", "stop", container)
         self.command("./restore", self.project, self.archive, "--replace")
 
         _, port = self.start_app()
-        check_totals(("1200", "3400", "5", "7"))
+        check_totals(copies=1)
         for group, identifier in (("models", model), ("conditions", condition), ("variants", variant)):
             with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
                 client.request("DELETE", f"{path}/{group}/{identifier}",
@@ -282,11 +284,12 @@ class Recovery(Installation):
                                 "Sec-Fetch-Site": "same-origin"})
                 response = client.getresponse()
                 self.assertEqual(response.status, 422)
-                self.assertIn("confirmed", json.loads(response.read())["errors"])
+                errors = json.loads(response.read())["errors"]
+                self.assertTrue("confirmed" in errors, "Missing deletion confirmation error")
         submit(before, 409)
-        check_totals(("1200", "3400", "5", "7"))
+        check_totals(copies=1)
         submit(after, 204)
-        check_totals(("2400", "6800", "10", "14"))
+        check_totals(copies=2)
 
     def test_edits_and_archival_preserve_combination_totals(self):
         control, model, condition, variant = self.create_combination()
