@@ -189,6 +189,12 @@ function Results({ rows, conditions, eligible }: Population) {
                 <div
                     role="region"
                     aria-label="Rankings matrix"
+                    onFocus={({ currentTarget, target }) => {
+                        if (!target.matches('td > button:focus-visible')) return;
+                        const corner = currentTarget.querySelector('thead th')!.getBoundingClientRect();
+                        currentTarget.style.scrollPadding = `${corner.height + 4}px 4px 4px ${corner.width + 4}px`;
+                        target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                    }}
                     tabIndex={0}
                     className="mt-6 max-h-[65vh] overflow-auto rounded-xl bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
                 >

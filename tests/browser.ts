@@ -184,6 +184,37 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     }
     await page.getByRole('cell', { name: /20\.13%.*Rank 1.*Top rank/ }).waitFor();
 
+    step = 'keep keyboard focus clear of sticky rankings headings';
+    const matrixButtons = matrix.getByRole('button', { name: /Inspect/ });
+    const viewport = page.viewportSize()!;
+    await matrix.focus();
+    for (const [index, key] of [
+        [0, 'Tab'],
+        [1, 'Tab'],
+        [0, 'Shift+Tab'],
+    ] as const) {
+        if (key === 'Shift+Tab' && hasTouch) {
+            step = 'tab back below the sticky condition headings in a short viewport';
+            await page.setViewportSize({ ...viewport, height: 220 });
+            await matrix.evaluate((element) => (element.scrollTop = element.scrollHeight));
+            assert(await matrix.evaluate((element) => element.scrollTop > 0));
+        }
+        await page.keyboard.press(key);
+        assert(
+            await matrixButtons.nth(index).evaluate((button) => {
+                const { left, right, top, bottom } = button.getBoundingClientRect();
+                return (
+                    button.matches(':focus-visible') &&
+                    [left + 5, right - 5].every((x) =>
+                        [top + 5, bottom - 5].every((y) => button.contains(document.elementFromPoint(x, y))),
+                    )
+                );
+            }),
+        );
+    }
+
+    if (hasTouch) await page.setViewportSize(viewport);
+
     step = 'switch to a compact list and reorder the same ranked and missing results';
     await submit('Strict', undefined, 'All');
     const list = page.getByRole('button', { name: 'List', exact: true });

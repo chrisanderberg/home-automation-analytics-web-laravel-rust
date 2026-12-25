@@ -35,3 +35,11 @@ arrived. Both views now inspect the displayed result and retain archive
 labels. The custom population journey verifies the archived pair's rank
 and clears the list when defaults are restored. `./verify full` passed
 at both widths, including all 187 tooling tests.
+
+Spec review follow-up reproduced the hidden first Inspect button at
+375×812 by hit-testing the focused button after scrolling fully right.
+Keyboard focus now scrolls clear of the measured sticky row and column
+headings. Chromium passed forward and reverse tabbing, including a short
+viewport with vertical scrolling, and the existing touch and desktop
+journeys. `./verify full` passed with all 187 tooling tests. Feature tip
+`3754a68` was already included.
