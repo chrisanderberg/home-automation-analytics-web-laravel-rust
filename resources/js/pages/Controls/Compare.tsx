@@ -300,11 +300,7 @@ function Results({
                                         <td>{alternative.rank}</td>
                                         <td className="whitespace-nowrap">{change} pp</td>
                                         <td className="font-semibold whitespace-nowrap">
-                                            {movement > 0
-                                                ? `Climb +${movement}`
-                                                : movement < 0
-                                                  ? `Fall ${movement}`
-                                                  : 'Unchanged 0'}
+                                            {movementPresentation(movement).label}
                                         </td>
                                     </tr>
                                 );
@@ -315,6 +311,16 @@ function Results({
             )}
         </>
     );
+}
+
+function movementPresentation(movement: number) {
+    if (movement > 0) {
+        return { direction: 'Climb', label: `Climb +${movement}`, stroke: '#15695f', strokeDasharray: undefined };
+    }
+    if (movement < 0) {
+        return { direction: 'Fall', label: `Fall ${movement}`, stroke: '#a44121', strokeDasharray: '8 5' };
+    }
+    return { direction: 'Unchanged', label: 'Unchanged 0', stroke: '#475569', strokeDasharray: undefined };
 }
 
 function SlopeChart({ rows, labels }: { rows: Row[]; labels: Labels }) {
@@ -355,20 +361,23 @@ function SlopeChart({ rows, labels }: { rows: Row[]; labels: Labels }) {
                         )),
                     )}
                     <svg className="h-full w-full overflow-visible">
-                        {rows.map((row, index) => (
-                            <line
-                                key={index}
-                                x1="0"
-                                x2="100%"
-                                y1={y(row.baseline.rank)}
-                                y2={y(row.alternative.rank)}
-                                stroke={row.movement > 0 ? '#15695f' : row.movement < 0 ? '#a44121' : '#475569'}
-                                strokeDasharray={row.movement < 0 ? '8 5' : undefined}
-                                strokeWidth={selected === row ? 5 : 3}
-                                strokeLinecap="round"
-                                opacity={selected && selected !== row ? 0.14 : 1}
-                            />
-                        ))}
+                        {rows.map((row, index) => {
+                            const { stroke, strokeDasharray } = movementPresentation(row.movement);
+                            return (
+                                <line
+                                    key={index}
+                                    x1="0"
+                                    x2="100%"
+                                    y1={y(row.baseline.rank)}
+                                    y2={y(row.alternative.rank)}
+                                    stroke={stroke}
+                                    strokeDasharray={strokeDasharray}
+                                    strokeWidth={selected === row ? 5 : 3}
+                                    strokeLinecap="round"
+                                    opacity={selected && selected !== row ? 0.14 : 1}
+                                />
+                            );
+                        })}
                         {(['baseline', 'alternative'] as const).map((side) =>
                             Array.from(counts[side].keys(), (rank) => (
                                 <circle
@@ -402,7 +411,7 @@ function SlopeChart({ rows, labels }: { rows: Row[]; labels: Labels }) {
                                     {label('baseline', row.baseline.rank)} →{' '}
                                     {label('alternative', row.alternative.rank)}
                                 </strong>
-                                {row.movement > 0 ? 'Climb' : row.movement < 0 ? 'Fall' : 'Unchanged'}
+                                {movementPresentation(row.movement).direction}
                             </span>
                         </button>
                     ))}
