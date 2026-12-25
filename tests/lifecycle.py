@@ -180,6 +180,7 @@ PAYLOAD = "synthetic_payload_marker"
 
 
 class Lifecycle(Installation):
+    _increments = (73158429, 48296513, 3928167, 6285914)
     tokens = ()
     evidence_markers = ()
 
@@ -324,9 +325,7 @@ class Lifecycle(Installation):
         row, = self.request("GET", f"{path}/evidence", 200)["props"]["rows"]
         self.assertTrue([row["modelId"], row["conditionId"], row["variantId"]] == ids[1:],
                         "Evidence combination changed")
-        totals = [row[field] for field in ("acceptableMs", "unacceptableMs", "toAcceptable", "toUnacceptable")]
-        expected = [str(value * copies) for value in (73158429, 48296513, 3928167, 6285914)]
-        self.assertTrue(totals == expected, "Evidence totals changed")
+        self.assert_evidence_totals(row, copies)
 
     def test_invalid_key_retries_without_serving_until_stopped(self):
         self.use_disposable_port()

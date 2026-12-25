@@ -127,6 +127,12 @@ class InterruptibleTest(unittest.TestCase):
 
 
 class Installation(InterruptibleTest):
+    def assert_evidence_totals(self, row, copies):
+        fields = ("acceptableMs", "unacceptableMs", "toAcceptable", "toUnacceptable")
+        totals = [row[field] for field in fields]
+        expected = [str(value * copies) for value in self._increments]
+        self.assertTrue(totals == expected, "Evidence totals changed")
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -177,6 +183,8 @@ class Installation(InterruptibleTest):
 
 
 class Recovery(Installation):
+    _increments = (1200, 3400, 5, 7)
+
     def setUp(self):
         super().setUp()
         self.command(*self.compose, "create", "--build", "app")
@@ -258,10 +266,7 @@ class Recovery(Installation):
                     response = client.getresponse()
                 self.assertEqual(response.status, 200)
                 row, = json.loads(response.read())["props"]["rows"]
-                fields = ("acceptableMs", "unacceptableMs", "toAcceptable", "toUnacceptable")
-                totals = [row[field] for field in fields]
-                expected = [str(value * copies) for value in (1200, 3400, 5, 7)]
-                self.assertTrue(totals == expected, "Evidence totals changed")
+                self.assert_evidence_totals(row, copies)
 
         container, port = self.start_app()
         submit(before, 204)

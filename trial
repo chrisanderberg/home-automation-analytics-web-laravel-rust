@@ -215,10 +215,17 @@ def submit_evidence(root, request, pending, accepted):
             raise
         return
     if status == 422:
-        pending.unlink(missing_ok=True)
-        if error == "inactive_combination":
-            sys.exit("Rejected. The combination is inactive. Refresh evidence to check unchanged totals.")
-        sys.exit("Rejected. Check the definitions and totals in Garden lights.")
+        message = ("Rejected. The combination is inactive. Refresh evidence to check unchanged totals."
+                   if error == "inactive_combination" else
+                   "Rejected. Check the definitions and totals in Garden lights.")
+        try:
+            pending.unlink(missing_ok=True)
+            sys.exit(message)
+        except GUIDE_ERRORS:
+            # After removal, retry would replay an unrelated accepted key.
+            if pending.exists():
+                sys.exit(f"{message} Pending record remains. Run ./trial retry {root.name} before sending again.")
+            sys.exit(message)
     recovery = "Restart the trial and " if status == 401 else "Wait and "
     sys.exit(f"Submission failed (HTTP {status}). {recovery}run ./trial retry {root.name}.")
 

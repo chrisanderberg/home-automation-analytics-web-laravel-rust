@@ -537,6 +537,56 @@ Path.replace = interrupt
                         self.assertTrue(replay in self.command("retry", "sample").stdout)
                     self.assert_recovery_command(output, recovery)
 
+    def test_rejected_sender_cleanup(self):
+        with self.start("sample", "--scenario", "populated"):
+            self.assertTrue("Accepted" in self.command("send", "sample").stdout)
+            (self.root / "sitecustomize.py").write_text("""
+from pathlib import Path
+import json
+import os
+import signal
+import uuid
+
+load = json.load
+unlink = Path.unlink
+
+def unknown_model(*args, **kwargs):
+    data = load(*args, **kwargs)
+    if isinstance(data, dict) and "models" in data:
+        for model in data["models"]:
+            model["id"] = str(uuid.uuid4())
+    return data
+
+def interrupt(path, *args, **kwargs):
+    if path.name != "sender.pending":
+        return unlink(path, *args, **kwargs)
+    if os.environ["CLEANUP"] == "failure":
+        raise PermissionError("private diagnostic")
+    if os.environ["CLEANUP"] == "before":
+        signal.raise_signal(signal.SIGINT)
+    unlink(path, *args, **kwargs)
+    signal.raise_signal(signal.SIGINT)
+
+json.load = unknown_model
+Path.unlink = interrupt
+""")
+            for boundary in ("after", "before", "failure"):
+                with self.subTest(boundary=boundary):
+                    self.env.update(PYTHONPATH=str(self.root), CLEANUP=boundary)
+                    result = self.command("send", "sample")
+                    del self.env["PYTHONPATH"]
+                    self.assertNotEqual(result.returncode, 0)
+                    output = result.stdout + result.stderr
+                    self.assert_sender_output_private(output)
+                    self.assertFalse("private diagnostic" in output)
+                    self.assertTrue("Rejected" in output, "Missing rejection guidance")
+                    if boundary == "after":
+                        self.assertFalse("./trial retry" in output)
+                    else:
+                        self.assert_recovery_command(output, "retry")
+                        self.assertTrue("Rejected" in self.command("retry", "sample").stderr)
+                    self.assertTrue("Duplicate" in self.command("retry", "sample").stdout)
+
     def test_interrupted_acceptance_output(self):
         with self.start("sample", "--scenario", "populated"):
             with open("/dev/full", "wb") as full:
