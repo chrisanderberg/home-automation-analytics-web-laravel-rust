@@ -1,3 +1,5 @@
+mod control_fixtures;
+
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 
@@ -268,3 +270,6 @@ async fn overflow_in_the_last_increment_preserves_all_totals_and_the_key_can_be_
     })
     .await;
 }
+
+#[path = "evidence/lifecycle.rs"]
+mod lifecycle;
