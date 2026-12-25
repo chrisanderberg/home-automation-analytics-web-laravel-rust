@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 
-import { type Choices, type Combination, RefreshEvidence, useEvidenceFilters } from '../../components/EvidenceFilters';
+import { RefreshEvidence, useEvidenceFilters } from '../../components/EvidenceFilters';
+import type { Choices, Combination } from '../../types/evidence';
 
 type EvidenceRow = Combination & {
     model: string;

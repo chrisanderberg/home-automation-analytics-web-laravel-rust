@@ -1,9 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
-type Choice = { id: string; name: string; archived: boolean };
-export type Choices = { models: Choice[]; conditions: Choice[]; variants: Choice[] };
-export type Combination = { modelId: string; conditionId: string; variantId: string };
+import type { Choices, Combination } from '../types/evidence';
 
 const all = { modelId: '', conditionId: '', variantId: '' };
 
