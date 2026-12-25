@@ -945,18 +945,50 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
             }
         }
         let report = format!("{path}/compare");
+        let fixed = props["models"][1]["id"].as_str().unwrap();
+        let weekend = body["condition_id"].as_str().unwrap();
+        app.get(format!("{report}?models={fixed}&conditions={weekend}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("rows.0.model.name", "Fixed")
+            .equals("rows.0.baseline.rank", 1)
+            .equals("rows.0.alternative.rank", 1)
+            .equals("summary.unchanged", 1)
+            .equals("exclusions", json!([]));
+        let other = app.post("/controls").json(json!({"name":"Other"})).await;
+        let other = app
+            .get(other.header("location").unwrap())
+            .header("X-Inertia", "true")
+            .await
+            .json();
+        let foreign = other["props"]["conditions"][0]["id"].as_str().unwrap();
+        for filter in [
+            "models=none".to_owned(),
+            format!("models={weekend}"),
+            format!("conditions={fixed}"),
+            format!("conditions={foreign}"),
+        ] {
+            app.get(format!("{report}?{filter}"))
+                .header("X-Inertia", "true")
+                .await
+                .assert_inertia()
+                .equals("rows", json!([]))
+                .equals("exclusions", json!([]))
+                .equals("summary", Value::Null);
+        }
         app.get(&report)
             .header("X-Inertia", "true")
             .await
             .assert_inertia()
-            .equals("rows.0.model", "Fixed")
-            .equals("rows.0.condition", "Weekend")
+            .equals("rows.0.model.name", "Fixed")
+            .equals("rows.0.condition.name", "Weekend")
             .equals("rows.0.baseline.score", "60.00%")
             .equals("rows.0.baseline.rank", 1)
             .equals("rows.0.alternative.score", "70.01%")
             .equals("rows.0.alternative.rank", 3)
-            .equals("exclusions.1.model", "Absent")
-            .equals("exclusions.1.condition", "Weekend")
+            .equals("exclusions.1.model.name", "Absent")
+            .equals("exclusions.1.condition.name", "Weekend")
             .equals("exclusions.1.baseline.score", "90.00%")
             .equals("exclusions.1.baseline.details.acceptableMs", "90000")
             .equals("exclusions.1.baseline.rank", Value::Null)
@@ -966,7 +998,7 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
             .missing("exclusions.1.change")
             .equals("exclusions.0.baseline.status", "No evidence")
             .equals("exclusions.0.alternative.status", "No evidence")
-            .equals("exclusions.5.model", "Timer")
+            .equals("exclusions.5.model.name", "Timer")
             .missing("exclusions.6")
             .equals("rows.0.change", "+10.00")
             .equals(
@@ -990,7 +1022,7 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
             .header("X-Inertia", "true")
             .await
             .assert_inertia()
-            .equals("rows.0.model", "Fixed")
+            .equals("rows.0.model.name", "Fixed")
             .equals("summary.climbs", 1)
             .equals("summary.falls", 2)
             .equals("summary.largestClimb", 2)
@@ -1042,8 +1074,8 @@ async fn compare_explains_both_sides_when_no_pair_qualifies() {
             .assert_inertia()
             .equals("rows", json!([]))
             .equals("summary", Value::Null)
-            .equals("exclusions.0.condition", "All")
-            .equals("exclusions.1.condition", "Weekend")
+            .equals("exclusions.0.condition.name", "All")
+            .equals("exclusions.1.condition.name", "Weekend")
             .equals("exclusions.1.baseline.status", "Insufficient evidence")
             .equals(
                 "exclusions.1.baseline.reasons",

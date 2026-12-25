@@ -222,6 +222,10 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     assert.match(await items.first().innerText(), ranked);
     assert.match(await items.last().innerText(), missing);
     await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Condition' });
+    step = 'bookmark the Rankings list with its sort order';
+    await page.waitForURL(/sort=condition/);
+    assert.equal(new URL(page.url()).searchParams.get('view'), 'list');
+    assert.equal(new URL(page.url()).searchParams.get('sort'), 'condition');
     assert.match(await items.first().innerText(), missing);
     assert.match(await items.last().innerText(), ranked);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -255,6 +259,8 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     assert.equal(await variant.inputValue(), '');
     assert.equal(await page.getByRole('table').count(), 0);
     await variant.selectOption({ label: 'Default' });
+    await items.first().waitFor();
+    await grid.click();
     await page.getByRole('table').waitFor();
     assert.equal(await warning.count(), 0);
     assert.equal(await page.getByRole('cell', { name: 'No evidence' }).count(), 2);
@@ -929,7 +935,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     const sort = page.getByRole('button', { name: 'Alternative rank' });
     if (hasTouch) await sort.tap();
     else await sort.press('Enter');
-    assert.match(await rows.first().innerText(), /Light/);
+    await rows.first().filter({ hasText: 'Light' }).waitFor();
     step = 'trace shared ranks including two pairs on the same slope';
     const chart = page.getByRole('button', { name: 'Slope chart', exact: true });
     const table = page.getByRole('button', { name: 'Table', exact: true });
@@ -966,16 +972,19 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await table.click();
-    assert.match(await rows.first().innerText(), /Light/);
+    await rows.first().filter({ hasText: 'Light' }).waitFor();
     step = 'reverse chart slopes with Swap';
     await chart.click();
+    await slopes.waitFor();
     const swap = page.getByRole('button', { name: 'Swap' });
     if (hasTouch) await swap.tap();
     else await swap.press('Enter');
+    step = 'read swapped slopes';
     await slopes.getByRole('button', { name: /Fixed All 3 → 1 Climb/ }).waitFor();
     await slopes.getByRole('button', { name: /Light All 1 tied → 2 tied Fall/ }).waitFor();
     await summary.getByText('1 climb · 2 falls · 1 unchanged').waitFor();
     await table.click();
+    step = 'read swapped table';
     await page.getByRole('row', { name: /Fixed All 70.00% .* 3 60.00% .* 1 -10.00 pp Climb [+]2/ }).waitFor();
     assert.equal(await rows.count(), 4);
     assert.deepEqual(await extremes.allInnerTexts(), ['2 places\nFixed · All', '1 place\nLight · All\nSunset · All']);
@@ -1008,6 +1017,15 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await chart.click();
     await slopes.waitFor();
     assert(await slopes.getByText('Alternative · Strict (Archived)').isVisible());
+    step = 'combine rapid changes to both comparison filters';
+    const filters = page.getByRole('group', { name: 'Models', exact: true });
+    await filters.getByLabel('Light').uncheck();
+    await filters.getByLabel('Sunset').uncheck();
+    await page.getByText('4 selected · 2 compared · 2 excluded').waitFor();
+    await page.goBack();
+    await page.getByText('6 selected · 4 compared · 2 excluded').waitFor();
+    await slopes.waitFor();
+    step = 'keep a pending baseline while selecting an alternative';
     const first = page.waitForRequest('**/compare?*');
     const [wide] = await baseline.selectOption({ label: 'Wide' });
     await first;
@@ -1025,6 +1043,8 @@ async function compareVariants(page: Page, hasTouch: boolean) {
 
     step = 'restore the previous comparison and swap a pending choice';
     await page.goBack();
+    await slopes.waitFor();
+    await table.click();
     await original.waitFor();
     await alternative.selectOption({ label: 'Zero' });
     if (hasTouch) await swap.tap();
@@ -1056,6 +1076,62 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await summary.getByText('Rank-one pairs stayed the same.').waitFor();
     await summary.getByText('0 climbs · 0 falls · 4 unchanged').waitFor();
     assert.deepEqual(await extremes.allInnerTexts(), ['None', 'None']);
+
+    step = 'carry an archived baseline and an empty model selection into Compare';
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await page.getByRole('link', { name: 'Rankings' }).click();
+    step = 'choose Strict from Rankings';
+    await page.getByRole('combobox', { name: 'Evaluation variant' }).selectOption({ label: 'Strict (Archived)' });
+    step = 'persist Strict as the Rankings variant';
+    await page.waitForURL(/variant=/);
+    step = 'clear Rankings models';
+    const models = page.getByRole('group', { name: 'Models', exact: true });
+    await models.getByRole('button', { name: 'Clear' }).click();
+    await page.waitForURL(/models=none/);
+    step = 'follow Compare with no models';
+    await compare.click();
+    await page.getByText('Choose at least one model.').waitFor();
+    assert.equal(await baseline.inputValue(), props.variants[1].id);
+    assert.equal(await alternative.inputValue(), props.variants[0].id);
+    step = 'select Fixed directly in Compare';
+    await models.getByLabel('Fixed').check();
+    await page.getByText('1 selected · 1 compared · 0 excluded').waitFor();
+    step = 'select all conditions directly in Compare';
+    await page.getByRole('group', { name: 'Conditions' }).getByRole('button', { name: 'Select all' }).click();
+    await page.waitForURL(/conditions=/);
+    await page.getByText('1 selected · 1 compared · 0 excluded').waitFor();
+    step = 'sort the single shared pair';
+    await page.getByRole('row', { name: /Fixed.*Unchanged/ }).waitFor();
+    await sort.click();
+    await page.locator('th[aria-sort="ascending"]').filter({ hasText: 'Alternative rank' }).waitFor();
+    await chart.click();
+    await slopes.waitFor();
+    step = 'navigate comparison presentation history';
+    const bookmark = page.url();
+    assert(!/Fixed|Strict|Default/.test(bookmark));
+    await page.goBack();
+    await page.locator('th[aria-sort="ascending"]').filter({ hasText: 'Alternative rank' }).waitFor();
+    await page.goForward();
+    await slopes.waitFor();
+    step = 'reopen the chart with current evidence';
+    await seedVariant(props.variants[0].id, [0, 20]);
+    await table.click();
+    await page.getByRole('row', { name: /Fixed.*60.00%/ }).waitFor();
+    await page.goto(bookmark);
+    await slopes.waitFor();
+    await table.click();
+    await page.getByRole('row', { name: /Fixed.*40.00%/ }).waitFor();
+
+    step = 'identify archived models and conditions throughout a bookmarked comparison';
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    for (const target of ['model Fixed', 'condition All']) {
+        const archive = page.getByRole('button', { name: 'Archive ' + target, exact: true });
+        await archive.click();
+        await archive.waitFor({ state: 'hidden' });
+    }
+    await page.goto(bookmark);
+    await slopes.getByText('Fixed (Archived)').waitFor();
+    await slopes.getByRole('button', { name: /Fixed \(Archived\) All \(Archived\)/ }).waitFor();
 }
 
 async function retiredDrafts(page: Page, hasTouch: boolean) {

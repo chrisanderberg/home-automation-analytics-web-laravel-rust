@@ -1,12 +1,14 @@
-import { Link, router } from '@inertiajs/react';
+import { ReportFilters, action, label as choiceLabel } from '../../components/ReportFilters';
+import { usePresentation, useReportSelection } from '../../components/report';
+import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
-import type { ResultCell } from '../../types/results';
+import type { ResultCell, ReportPopulation } from '../../types/results';
 
 type ReportPair = {
-    model: string;
-    condition: string;
+    model: Choice;
+    condition: Choice;
     baseline: ResultCell;
     alternative: ResultCell;
 };
@@ -25,42 +27,28 @@ type Summary = {
     largestFall: number | null;
     leadersChanged: boolean;
 };
-type Props = Pair & {
-    control: Choice;
-    variants: Choice[];
-    rows: Row[];
-    exclusions: ReportPair[];
-    summary: Summary | null;
-};
+type Props = Pair &
+    ReportPopulation & {
+        control: Choice;
+        variants: Choice[];
+        rows: Row[];
+        exclusions: ReportPair[];
+        summary: Summary | null;
+    };
 
 export default function Compare(props: Props) {
     const { control, variants, rows, exclusions } = props;
-    const [view, setView] = useState('Table');
-    const [pending, setPending] = useState<Pair | null>(null);
-    const [failed, setFailed] = useState(false);
-    const { baseline, alternative } = pending ?? props;
+    const { pending, failed, update, modelIds, conditionIds, custom } = useReportSelection(props);
+    const baseline = pending?.get('baseline') ?? props.baseline;
+    const alternative = pending?.get('alternative') ?? props.alternative;
     const path = `/controls/${control.id}`;
     function visit(left: string | null, right: string | null) {
-        const pair = { baseline: left, alternative: right };
-        setPending(pair);
-        setFailed(false);
-        router.get(
-            `${path}/compare`,
-            { baseline: left ?? '', alternative: right ?? '' },
-            {
-                preserveState: true,
-                onNetworkError: () => {
-                    setFailed(true);
-                    return false;
-                },
-                onFinish: () => setPending((current) => (current === pair ? null : current)),
-            },
-        );
+        update({ baseline: left ?? '', alternative: right ?? '' });
     }
     function variantName(id: string | null) {
         const variant = variants.find((v) => v.id === id);
         if (!variant) return '';
-        return variant.name + (variant.archived ? ' (Archived)' : '');
+        return choiceLabel(variant);
     }
     const labels = {
         baseline: `Baseline · ${variantName(baseline)}`,
@@ -112,6 +100,23 @@ export default function Compare(props: Props) {
                         Swap
                     </button>
                 </div>
+                <div className="mb-5">
+                    <div className="flex flex-wrap justify-between items-center">
+                        <strong>{custom ? 'Custom population' : 'Default population'}</strong>
+                        <button className={action} onClick={() => update()}>
+                            Restore defaults
+                        </button>
+                    </div>
+                    <ReportFilters
+                        modelOptions={props.modelOptions}
+                        conditionOptions={props.conditionOptions}
+                        modelIds={modelIds}
+                        conditionIds={conditionIds}
+                        variants={variants}
+                        path={path}
+                        update={update}
+                    />
+                </div>
                 {failed && <p role="alert">Could not load the comparison. Try again.</p>}
                 {pending ? (
                     <p role="status">Loading comparison…</p>
@@ -133,7 +138,7 @@ export default function Compare(props: Props) {
                         </p>
                         {props.summary && <MovementSummary summary={props.summary} rows={rows} />}
                         {rows.length ? (
-                            <Results rows={rows} labels={labels} view={view} setView={setView} />
+                            <Results rows={rows} labels={labels} />
                         ) : (
                             <p>No pairs are rankable in both variants.</p>
                         )}
@@ -145,11 +150,11 @@ export default function Compare(props: Props) {
                                 <ul aria-label="Excluded pairs" className="divide-y divide-slate-200">
                                     {exclusions.map((pair) => (
                                         <li
-                                            key={JSON.stringify([pair.model, pair.condition])}
+                                            key={pair.model.id + pair.condition.id}
                                             className="grid gap-3 py-4 sm:grid-cols-3"
                                         >
                                             <h2 className="font-semibold">
-                                                {pair.model} · {pair.condition}
+                                                {choiceLabel(pair.model)} · {choiceLabel(pair.condition)}
                                             </h2>
                                             {(['baseline', 'alternative'] as const).map((side) => (
                                                 <div key={side}>
@@ -185,8 +190,8 @@ function MovementSummary({ summary, rows }: { summary: Summary; rows: Row[] }) {
                     {rows
                         .filter((row) => row.movement === movement)
                         .map(({ model, condition }) => (
-                            <li key={JSON.stringify([model, condition])}>
-                                {model} · {condition}
+                            <li key={model.id + condition.id}>
+                                {choiceLabel(model)} · {choiceLabel(condition)}
                             </li>
                         ))}
                 </ul>
@@ -240,7 +245,7 @@ function Score({
             ))}
             <ScoreDetails
                 cell={cell}
-                label={`${pair.model} · ${pair.condition} · ${labels[side]}`}
+                label={`${choiceLabel(pair.model)} · ${choiceLabel(pair.condition)} · ${labels[side]}`}
                 eligible={eligible}
             />
         </>
@@ -248,8 +253,8 @@ function Score({
 }
 
 const columns = {
-    Model: (row: Row) => row.model,
-    Condition: (row: Row) => row.condition,
+    Model: (row: Row) => row.model.name,
+    Condition: (row: Row) => row.condition.name,
     'Baseline score': (row: Row) => -row.baseline.rank,
     'Baseline rank': (row: Row) => row.baseline.rank,
     'Alternative score': (row: Row) => -row.alternative.rank,
@@ -259,18 +264,11 @@ const columns = {
 };
 type Column = keyof typeof columns;
 
-function Results({
-    rows,
-    labels,
-    view,
-    setView,
-}: {
-    labels: Labels;
-    rows: Row[];
-    view: string;
-    setView: (view: string) => void;
-}) {
-    const [sort, setSort] = useState<{ column: Column; descending: boolean }>({ column: 'Model', descending: false });
+function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
+    const { query, present } = usePresentation();
+    const view = query.get('view') === 'chart' ? 'Slope chart' : 'Table';
+    const column = (Object.keys(columns) as Column[]).find((key) => key === query.get('sort')) ?? 'Model';
+    const sort = { column, descending: query.get('direction') === 'desc' };
     const value = columns[sort.column];
     const sorted = [...rows].sort((a, b) => {
         const left = value(a),
@@ -294,7 +292,7 @@ function Results({
                         key={option}
                         aria-pressed={view === option}
                         className="rounded-lg px-4 py-2 font-semibold aria-pressed:bg-[#15695f] aria-pressed:text-white"
-                        onClick={() => setView(option)}
+                        onClick={() => present({ view: option === 'Table' ? 'table' : 'chart' })}
                     >
                         {option}
                     </button>
@@ -323,7 +321,10 @@ function Results({
                                             <button
                                                 className="text-left underline"
                                                 onClick={() =>
-                                                    setSort({ column, descending: selected && !sort.descending })
+                                                    present({
+                                                        sort: column,
+                                                        direction: selected && !sort.descending ? 'desc' : 'asc',
+                                                    })
                                                 }
                                             >
                                                 {column}
@@ -340,9 +341,9 @@ function Results({
                             {sorted.map((row) => {
                                 const { model, condition, baseline, alternative, change, movement } = row;
                                 return (
-                                    <tr key={JSON.stringify([model, condition])} className="border-t border-slate-200">
-                                        <th scope="row">{model}</th>
-                                        <td>{condition}</td>
+                                    <tr key={model.id + condition.id} className="border-t border-slate-200">
+                                        <th scope="row">{choiceLabel(model)}</th>
+                                        <td>{choiceLabel(condition)}</td>
                                         <td>
                                             <Score pair={row} side="baseline" labels={labels} eligible={rows.length} />
                                         </td>
@@ -455,14 +456,14 @@ function SlopeChart({ rows, labels }: { rows: Row[]; labels: Labels }) {
                 <div className="grid gap-2">
                     {rows.map((row) => (
                         <button
-                            key={JSON.stringify([row.model, row.condition])}
+                            key={row.model.id + row.condition.id}
                             aria-pressed={selected === row}
                             onClick={() => setSelected(selected === row ? null : row)}
                             className="flex items-center justify-between gap-2 rounded-lg border border-slate-300 px-3 py-2 text-left aria-pressed:border-[#15695f] aria-pressed:bg-[#e2ece8] aria-pressed:ring-1"
                         >
                             <span>
-                                <strong className="block">{row.model}</strong>
-                                {row.condition}
+                                <strong className="block">{choiceLabel(row.model)}</strong>
+                                {choiceLabel(row.condition)}
                             </span>
                             <span className="text-right text-sm whitespace-nowrap">
                                 <strong className="block">

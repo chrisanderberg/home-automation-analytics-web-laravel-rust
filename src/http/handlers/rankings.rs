@@ -1,4 +1,4 @@
-use crate::actions::rankings::{self, Choice};
+use crate::actions::rankings;
 use crate::models::Control;
 use laravel::db;
 use laravel::head::{self, Head};
@@ -18,20 +18,9 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
     let id = control.id;
     let (control, models, conditions, variants, variant_id, totals) = db::transaction(async |_| {
         let control = Control::find_or_fail(id).await?;
-        let models =
-            db::query!("SELECT id, name, archived FROM strategy_models WHERE control_id = {id} ORDER BY name_key")
-                .select_as::<Choice>()
-                .await?;
-        let conditions =
-            db::query!("SELECT id, name, archived FROM conditions WHERE control_id = {id} ORDER BY name_key")
-                .select_as::<Choice>()
-                .await?;
+        let (models, conditions) = rankings::population_options(id).await?;
         let variants = rankings::evaluation_variants(id).await?;
-        let variant_id = match &selection.variant {
-            Some(selected) => variants.iter().find(|v| v.id.to_string() == *selected),
-            None => variants.iter().find(|v| !v.archived),
-        }
-        .map(|v| v.id);
+        let variant_id = rankings::selected_variant(&variants, selection.variant.as_deref(), None);
         let totals = if let Some(variant) = variant_id {
             rankings::totals(id, variant).await?
         } else {
@@ -43,8 +32,8 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
     let control = json!({"id":id,"name":control.name,"archived":control.archived});
     let model_options = models;
     let condition_options = conditions;
-    let models = selected(&model_options, selection.models.as_deref());
-    let conditions = selected(&condition_options, selection.conditions.as_deref());
+    let models = rankings::selected(&model_options, selection.models.as_deref());
+    let conditions = rankings::selected(&condition_options, selection.conditions.as_deref());
     let model_ids: Vec<_> = models.iter().map(|model| model.id).collect();
     let rows = if variant_id.is_some() && !conditions.is_empty() {
         rankings::matrix(models, &conditions, totals)
@@ -56,16 +45,4 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
         props! {control, conditions, variants, variantId => variant_id, rows,
         modelOptions => model_options, conditionOptions => condition_options, modelIds => model_ids},
     ))
-}
-
-fn selected(options: &[Choice], filter: Option<&str>) -> Vec<Choice> {
-    let Some(filter) = filter else {
-        return options.iter().filter(|choice| !choice.archived).cloned().collect();
-    };
-    let ids: std::collections::HashSet<_> = filter.split(',').collect();
-    options
-        .iter()
-        .filter(|choice| ids.contains(choice.id.to_string().as_str()))
-        .cloned()
-        .collect()
 }

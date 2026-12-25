@@ -1,3 +1,5 @@
+import type { Choice } from './evidence';
+
 export type ResultCell = {
     score: string | null;
     precise: string | null;
@@ -13,4 +15,11 @@ export type ResultCell = {
         recoveryRate: string | null;
         observed: string | null;
     } | null;
+};
+
+export type ReportPopulation = {
+    modelOptions: Choice[];
+    conditionOptions: Choice[];
+    modelIds: string[];
+    conditionIds: string[];
 };
