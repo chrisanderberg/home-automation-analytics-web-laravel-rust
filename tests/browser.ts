@@ -88,6 +88,49 @@ async function manualCopy(page: Page, hasTouch: boolean, expected: string, unava
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
+async function resetDuringIngestion(page: Page, copied: Map<string, string>) {
+    step = 'review evidence before a second contribution arrives';
+    const submit = async () => {
+        const response = await page.request.post(new URL('/api/v1/evidence', page.url()).href, {
+            headers: {
+                Authorization: `Bearer ${process.env.ANALYTICS_API_TOKEN}`,
+                'Idempotency-Key': crypto.randomUUID(),
+            },
+            data: {
+                control_id: copied.get('control Porch lighting'),
+                model_id: copied.get('model Sunset'),
+                condition_id: copied.get('condition Rainy'),
+                variant_id: copied.get('evaluation variant Strict'),
+                acceptable_ms: 1200,
+                unacceptable_ms: 3400,
+                to_acceptable: 5,
+                to_unacceptable: 7,
+            },
+        });
+        assert.equal(response.status(), 204);
+    };
+    await submit();
+    await page.getByRole('button', { name: 'Refresh evidence' }).click();
+    const reset = page.getByRole('button', { name: 'Reset Sunset / Rainy / Strict' });
+    const dialog = page.getByRole('dialog');
+    const confirm = dialog.getByRole('button', { name: 'Confirm reset' });
+    await reset.click();
+    await dialog.getByText('1200 ms', { exact: true }).waitFor();
+    await submit();
+    step = 'require fresh review after ingestion conflicts with confirmation';
+    await confirm.click();
+    await page.getByRole('alert').filter({ hasText: 'Evidence changed' }).waitFor();
+    assert.equal(await dialog.count(), 0);
+    await reset.click();
+    for (const value of ['2400 ms', '6800 ms', '10', '14']) {
+        await dialog.getByText(value, { exact: true }).waitFor();
+    }
+    await confirm.click();
+    await page.getByText('No evidence yet.').waitFor();
+    await page.reload();
+    await page.getByText('No evidence yet.').waitFor();
+}
+
 async function controls(page: Page, url: URL, hasTouch: boolean, database: string) {
     step = 'empty controls and separate comparison';
     await page.goto(url.href);
@@ -190,6 +233,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     step = 'inspect a ready control without evidence';
     await page.getByRole('link', { name: 'Evidence', exact: true }).click();
     await page.getByText('No evidence yet.').waitFor();
+    await resetDuringIngestion(page, copied);
     await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'reject deletion when evidence arrives during confirmation';
     const remove = page.getByRole('button', { name: 'Delete model Sunset' });

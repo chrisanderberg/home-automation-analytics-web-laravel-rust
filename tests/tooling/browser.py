@@ -27,7 +27,7 @@ def stage(name):
 
 
 @contextmanager
-def application(*, with_database=False):
+def application(*, with_database=False, token=""):
     with stage("build"):
         app = build_artifact(stderr=subprocess.DEVNULL)["executable"]
     host = "127.0.0.1"
@@ -35,7 +35,7 @@ def application(*, with_database=False):
         sock.bind((host, 0))
         port = sock.getsockname()[1]
     url = f"http://{host}:{port}/"
-    env = dict(APP_ENV="testing", APP_DEBUG="false", APP_URL=url,
+    env = dict(ANALYTICS_API_TOKEN=token, APP_ENV="testing", APP_DEBUG="false", APP_URL=url,
                APP_KEY="base64:" + base64.b64encode(os.urandom(32)).decode(),
                DB_CONNECTION="sqlite", DATABASE_URL="sqlite://test.sqlite?mode=rwc",
                OTEL_SDK_DISABLED="true")
@@ -67,11 +67,11 @@ def application(*, with_database=False):
 
 
 @stage("journey")
-def journey(url, *args):
+def journey(url, *args, token=""):
     with ExitStack() as stack:
         node = launch_server(
             stack, ["node", "tests/browser.ts", url, *args], timeout=3, cwd=ROOT,
-            env=dict(PATH=os.environ["PATH"], PLAYWRIGHT_BROWSERS_PATH="0"),
+            env=dict(PATH=os.environ["PATH"], PLAYWRIGHT_BROWSERS_PATH="0", ANALYTICS_API_TOKEN=token),
         )
         return node.wait()
 
@@ -86,8 +86,9 @@ if __name__ == "__main__":
         if supplied := os.environ.get("BROWSER_TEST_URL"):
             sys.exit(journey(supplied))
         for width in ("1280", "375"):
-            with application(with_database=True) as (url, database):
-                result = journey(url, width, database)
+            token = os.urandom(32).hex()
+            with application(with_database=True, token=token) as (url, database):
+                result = journey(url, width, database, token=token)
             if result:
                 sys.exit(result)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, RuntimeError):
