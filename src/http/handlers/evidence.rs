@@ -50,7 +50,25 @@ pub async fn index(control: Control) -> laravel::Result<Page> {
     Ok(inertia::render("Controls/Evidence", props! { control, rows }))
 }
 
-async fn contribution(request: &Request) -> Option<Contribution> {
+pub async fn store(request: Request) -> Response {
+    let Some(input) = parse_contribution(&request).await else {
+        return invalid_payload();
+    };
+    let key = request
+        .extension::<ContributionKey>()
+        .expect("contribution middleware")
+        .0;
+    match evidence::accept(key, input).await {
+        Ok(Acceptance::InvalidPayload) => invalid_payload(),
+        Ok(Acceptance::InvalidCombination) => Json(json!({"error":"invalid_combination"})).with_status(422),
+        Ok(Acceptance::Duplicate) => duplicate_contribution(),
+        Ok(Acceptance::Overflow) => Json(json!({"error":"aggregate_overflow"})).with_status(422),
+        Ok(Acceptance::Accepted) => NoContent.into_response(),
+        Err(_) => internal_error(),
+    }
+}
+
+async fn parse_contribution(request: &Request) -> Option<Contribution> {
     // Laravel's input map loses repeated fields and Serde also accepts positional arrays.
     let bytes = request.content()?;
     if bytes.iter().find(|byte| !byte.is_ascii_whitespace()) != Some(&b'{') {
@@ -60,20 +78,6 @@ async fn contribution(request: &Request) -> Option<Contribution> {
     request.validate::<Contribution>().await.ok()
 }
 
-pub async fn store(request: Request) -> Response {
-    let Some(input) = contribution(&request).await else {
-        return Json(json!({"error":"invalid_payload"})).with_status(422);
-    };
-    let key = request
-        .extension::<ContributionKey>()
-        .expect("contribution middleware")
-        .0;
-    match evidence::accept(key, input).await {
-        Ok(Acceptance::InvalidPayload) => Json(json!({"error":"invalid_payload"})).with_status(422),
-        Ok(Acceptance::InvalidCombination) => Json(json!({"error":"invalid_combination"})).with_status(422),
-        Ok(Acceptance::Duplicate) => duplicate_contribution(),
-        Ok(Acceptance::Overflow) => Json(json!({"error":"aggregate_overflow"})).with_status(422),
-        Ok(Acceptance::Accepted) => NoContent.into_response(),
-        Err(_) => internal_error(),
-    }
+fn invalid_payload() -> Response {
+    Json(json!({"error":"invalid_payload"})).with_status(422)
 }

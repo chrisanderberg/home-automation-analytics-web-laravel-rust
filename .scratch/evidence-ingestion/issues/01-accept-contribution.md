@@ -41,3 +41,7 @@ Spec review passed. Addressed the three Standards findings by renaming both chec
 The new HTTP regression test failed in 2.793 s when a positional array returned 204. All six focused evidence tests passed in 4.219 s after the fix. The regression covers repeated fields, positional arrays and reuse of the rejected key. The negative increment test also checks the exact JSON error.
 
 After Standards fixes, `./verify full` passed in 255.29 s, including 58 Rust tests, frontend checks and build, desktop and mobile Chromium and 174 tooling tests. The feature tip remained at 13e704f. Clean CI, re-review and integration remain with the coordinator.
+
+Addressed both remaining Standards findings. Moved the private parser below `store` and named it `parse_contribution`. Decoding failures and `Acceptance::InvalidPayload` now share one `invalid_payload()` response following the discovery handler pattern.
+
+All six evidence HTTP tests passed before and after the refactor (0.531 s and 3.419 s). `./verify full` passed in 224.97 s including 174 tooling tests. The feature tip remained at 13e704f. CI, re-review and integration remain with the coordinator.
