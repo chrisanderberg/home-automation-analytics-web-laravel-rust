@@ -12,7 +12,15 @@ Base: feature/evidence-ingestion at eee610e91a278bb4bf04bbe3f8647f2de9901f09
 
 User stories: 11, 12, 14, 15, 16, 17
 
-- [ ] Simultaneous submissions of one key add at most once across combinations. Concurrent distinct keys accumulate exactly once each without overwriting totals.
-- [ ] Allow up to five seconds for SQLite write access. On persistent contention return 503 temporarily_unavailable with Retry-After, distinct from disabled configuration. Return a sanitized 500 for unexpected internal failure.
-- [ ] Prove through shared-database HTTP tests that a failed first attempt leaves all totals unchanged and the key reusable. Retry a lost response with the same key and verify duplicate confirmation and unchanged totals.
-- [ ] Exercise contention recovery and verify precise totals through public behavior using synthetic clients.
+- [x] Simultaneous submissions of one key add at most once across combinations. Concurrent distinct keys accumulate exactly once each without overwriting totals.
+- [x] Allow up to five seconds for SQLite write access. On persistent contention return 503 temporarily_unavailable with Retry-After, distinct from disabled configuration. Return a sanitized 500 for unexpected internal failure.
+- [x] Prove through shared-database HTTP tests that a failed first attempt leaves all totals unchanged and the key reusable. Retry a lost response with the same key and verify duplicate confirmation and unchanged totals.
+- [x] Exercise contention recovery and verify precise totals through public behavior using synthetic clients.
+
+## Implementation and verification
+
+Laravel for Rust 0.4.0 already reserves the SQLite writer at transaction start and defaults to a five-second busy timeout. The new contention test initially received 500 after that wait. Both registry lookup and acceptance now translate SQLite Busy and Locked errors to 503 temporarily_unavailable with a five-second Retry-After. Other failures retain the sanitized 500 internal_error.
+
+Independent clients sharing a migrated disposable SQLite file verified concurrent accumulation, one winner across competing conditions, and duplicate confirmation after discarding the first response. A blocked writer and an injected registry failure each preserved all four inspected totals and allowed the original key to succeed after recovery. Existing transaction behavior passed those race and rollback checks without changes.
+
+Setup passed with `./setup --parallel`. All 12 tests in `cargo test --test evidence` passed in 5.22 s. The feature tip remained at the recorded base. `./verify full` passed in 290.459 s including formatting, Clippy, 65 Rust tests, frontend checks and build, Chromium and 174 tooling tests. Clean CI, independent reviews and integration remain with the coordinator.
