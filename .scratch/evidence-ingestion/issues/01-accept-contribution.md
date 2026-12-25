@@ -13,7 +13,7 @@ Base: feature/evidence-ingestion at 9dfa895c5f6f9bfdd100d0940f4e14f8f1d1edaa
 User stories: 1, 2, 4, 5, 6, 7, 8, 11, 12, 13, 14
 
 - [x] Share discovery’s installation bearer credential. Missing or short configuration disables both APIs with 503 while browser management works. Reject unauthorized requests with 401 before consulting accepted keys.
-- [x] Accept one contribution through the versioned evidence endpoint using discovered identifiers and a sender-generated UUIDv4 Idempotency-Key. Add the four increments only to the explicit combination. Treat absent totals as zero and preserve existing aggregates.
+- [x] Accept one contribution through the versioned evidence endpoint using discovered identifiers and a sender-generated UUIDv4 Idempotency-Key. Add the four increments only to the explicit combination. Start missing stored aggregates at zero and preserve existing aggregates. Require all four request increments exactly once, with explicit zeros for unchanged measurements and at least one positive increment.
 - [x] Commit totals and key together before returning empty 204. Keep only accepted identifiers in a permanent, unlinked registry. Discard payloads and keep requests out of logs.
 - [x] After authentication and key validation, recognize a key regardless of UUID letter case before inspecting the body or combination. Return 409 duplicate_contribution even for changed input. A fresh key with identical measurements adds again.
 - [x] Exercise discovery, submission and retry through Rust HTTP tests using disposable SQLite and synthetic data. Verify persistence through independent requests and existing deletion protection without depending on the Evidence page.
@@ -45,3 +45,13 @@ After Standards fixes, `./verify full` passed in 255.29 s, including 58 Rust tes
 Addressed both remaining Standards findings. Moved the private parser below `store` and named it `parse_contribution`. Decoding failures and `Acceptance::InvalidPayload` now share one `invalid_payload()` response following the discovery handler pattern.
 
 All six evidence HTTP tests passed before and after the refactor (0.531 s and 3.419 s). `./verify full` passed in 224.97 s including 174 tooling tests. The feature tip remained at 13e704f. CI, re-review and integration remain with the coordinator.
+
+## CodeRabbit review
+
+Disputed the suggestion to default omitted increments to zero. The [request contract](../spec.md#L58) rejects omissions and [allows explicit zeros](../spec.md#L71). The [glossary](../../../GLOSSARY.md#L119) defines a contribution as exactly four increments. The [addition rule](../spec.md#L77) initializes missing stored totals only. Kept all four fields required without Serde defaults. The HTTP test omits each increment in turn, checks 422 invalid_payload and then submits three explicit zeros and one positive increment with the same key.
+
+Added a mixed overflow case. The first three increments fit and the last exceeds the remaining capacity. After 422 aggregate_overflow, inspection shows all four original values. Retrying the same key with the final increment reduced to one returns 204.
+
+Converted every evidence HTTP test to the argument-free async form of `#[laravel::test]` documented in Laravel for Rust 0.4.0. Each test retains two independent clients sharing its own disposable SQLite file. All eight tests passed in 2.080 s with `cargo test --test evidence`. Both new cases passed against existing behavior without application changes.
+
+`./verify full` passed in 238.68 s, including 60 Rust tests, frontend checks and build, Chromium and 174 tooling tests. The feature tip remained at 13e704f. CI and repeat review remain with the coordinator.

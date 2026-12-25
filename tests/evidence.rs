@@ -61,7 +61,7 @@ async fn submit(app: &Application, key: &str, body: &Value) -> laravel::testing:
         .await
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn inspection_counts_an_accepted_contribution_once_after_retry() {
     with_senders(async |app, peer, contribution| {
         submit(app, KEY, &contribution).await.assert_no_content();
@@ -88,7 +88,7 @@ async fn inspection_counts_an_accepted_contribution_once_after_retry() {
     .await;
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn accepted_evidence_protects_only_the_discovered_combination() {
     with_senders(async |app, peer, contribution| {
         submit(app, KEY, &contribution).await.assert_no_content();
@@ -112,7 +112,7 @@ async fn accepted_evidence_protects_only_the_discovered_combination() {
     .await;
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn retry_checks_authentication_then_the_key_before_reading_input() {
     with_senders(async |app, peer, contribution| {
         submit(app, KEY, &contribution).await.assert_no_content();
@@ -140,7 +140,7 @@ async fn retry_checks_authentication_then_the_key_before_reading_input() {
     .await;
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn identical_measurements_with_fresh_keys_add_twice_and_retries_add_nothing() {
     with_senders(async |app, peer, mut contribution| {
         submit(app, KEY, &contribution).await.assert_no_content();
@@ -172,7 +172,7 @@ async fn identical_measurements_with_fresh_keys_add_twice_and_retries_add_nothin
     .await;
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn a_failed_first_attempt_leaves_its_key_available() {
     with_senders(async |app, peer, contribution| {
         let mut invalid = contribution.clone();
@@ -189,7 +189,7 @@ async fn a_failed_first_attempt_leaves_its_key_available() {
     .await;
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn contribution_requires_an_object_without_repeated_fields() {
     with_senders(async |app, peer, contribution| {
         let positional = json!([
@@ -214,6 +214,57 @@ async fn contribution_requires_an_object_without_repeated_fields() {
                 .assert_exact_json(json!({"error":"invalid_payload"}));
         }
         submit(peer, KEY, &contribution).await.assert_no_content();
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn partial_contributions_require_explicit_zeros() {
+    with_senders(async |app, peer, mut contribution| {
+        for field in ["acceptable_ms", "unacceptable_ms", "to_acceptable", "to_unacceptable"] {
+            let mut incomplete = contribution.clone();
+            incomplete.as_object_mut().unwrap().remove(field);
+            submit(app, KEY, &incomplete)
+                .await
+                .assert_status(422)
+                .assert_exact_json(json!({"error":"invalid_payload"}));
+        }
+        contribution["acceptable_ms"] = json!(0);
+        contribution["unacceptable_ms"] = json!(0);
+        contribution["to_acceptable"] = json!(0);
+        submit(peer, KEY, &contribution).await.assert_no_content();
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn overflow_in_the_last_increment_preserves_all_totals_and_the_key_can_be_retried() {
+    with_senders(async |app, peer, mut contribution| {
+        let mut initial = contribution.clone();
+        initial["to_unacceptable"] = json!(i64::MAX - 1);
+        submit(app, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", &initial)
+            .await
+            .assert_no_content();
+
+        submit(peer, KEY, &contribution)
+            .await
+            .assert_status(422)
+            .assert_exact_json(json!({"error":"aggregate_overflow"}));
+
+        let control = contribution["control_id"].as_str().unwrap();
+        app.get(format!("/controls/{control}/evidence"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_ok()
+            .assert_inertia()
+            .equals("rows.0.acceptableMs", "1200")
+            .equals("rows.0.unacceptableMs", "3400")
+            .equals("rows.0.toAcceptable", "5")
+            .equals("rows.0.toUnacceptable", "9223372036854775806")
+            .missing("rows.1");
+
+        contribution["to_unacceptable"] = json!(1);
+        submit(app, KEY, &contribution).await.assert_no_content();
     })
     .await;
 }
