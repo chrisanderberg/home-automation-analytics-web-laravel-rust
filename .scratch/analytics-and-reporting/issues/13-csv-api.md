@@ -4,7 +4,11 @@
 
 Blocked by: 02
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: t3/implement-csv-api
+
+Base: f07769e7263587dfd1bca618123db4fe866f9d68
 
 [Analytics and reporting](../spec.md)
 
