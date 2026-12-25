@@ -4,7 +4,11 @@
 
 Blocked by: 02 Inspect accumulated evidence
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: t3/implement-evidence-ingestion-ticket-06
+
+Base: 13e704fefc2ef1b7fc6c0b93cd6cd93e216e09be
 
 User stories: 19, 21, 22, 24
 
