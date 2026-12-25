@@ -1,10 +1,25 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 
 let step = 'read journey arguments';
+
+async function downloadEvidence(page: Page, hasTouch: boolean) {
+    step = 'download complete evidence and check spreadsheet guidance';
+    const link = page.getByRole('link', { name: 'Download full control CSV' });
+    await page.getByText(/spreadsheets may interpret names as formulas.*import text columns as text/i).waitFor();
+    const pending = page.waitForEvent('download');
+    if (hasTouch) await link.tap();
+    else await link.press('Enter');
+    const download = await pending;
+    const id = new URL(page.url()).pathname.split('/')[2];
+    assert.match(download.suggestedFilename(), new RegExp(`^evidence-${id}-[0-9]{8}T[0-9]{6}Z[.]csv$`));
+    const csv = readFileSync(await download.path(), 'utf8');
+    await download.delete();
+    return csv.trimEnd().split('\r\n');
+}
 
 async function assertFieldError(field: Locator, alert: Locator, help?: string | null) {
     await alert.waitFor();
@@ -397,6 +412,12 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
                 'INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable) VALUES (?, ?, ?, ?, 42, 0, 0, 0)',
             )
             .run(...ids);
+        const rows = await downloadEvidence(page, hasTouch);
+        assert.equal(rows.length, 5);
+        assert(rows.some((row) => row.endsWith(',9223372036854775807,0,9223372036854775807,9007199254740993')));
+        assert(rows.some((row) => row.endsWith(',42,0,0,0')));
+        assert.equal(rows.filter((row) => row.endsWith(',0,0,0,0')).length, 2);
+        await empty.waitFor();
         step = 'refresh after change';
         await refresh.click();
         step = 'find refreshed row';
@@ -1014,6 +1035,8 @@ async function archiveExperiment(
     for (const label of ['Archived: Sunset', 'Archived: All', 'Archived: Default']) {
         assert.equal(await page.getByRole('option', { name: label, exact: true }).count(), 1);
     }
+    const archivedRows = await downloadEvidence(page, hasTouch);
+    assert(archivedRows.some((row) => row.includes(',Porch lighting,true,') && row.includes(',Sunset,true,')));
     await resetArchivedEvidence(page, hasTouch, database, copied.get('evaluation variant Strict')!);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByRole('link', { name: 'Back to control' }).click();
