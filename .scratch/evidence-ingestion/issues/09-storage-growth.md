@@ -22,3 +22,17 @@ User stories: 33, 34
 - `./setup --parallel` passed. The initial test failed at the first target with zero accepted keys instead of 1,000. After adding the authenticated workload, `python3 -B tests/deployment.py Deployment.test_evidence_storage_growth` passed in 55.916 seconds. The full native deployment suite passed all eight tests in 79.76 seconds.
 - Both runs started at 184,320 bytes. At 10,000 distinct accepted keys the snapshots grew by 462,848 and 466,944 bytes. The guide includes intermediate samples, allocation variability, annual projections and backup implications.
 - The feature tip remained at eee610e. `./verify full` passed in 540 seconds with 61 Rust tests, frontend checks and build, desktop and mobile Chromium and 174 tooling tests. Clean CI, independent reviews and integration remain with the coordinator.
+
+## Verification after lifecycle and contention changes
+
+Merged `feature/evidence-ingestion` at `88048cf` into `513fc7f` without conflicts.
+At `d2015ec`, `python3 -B tests/deployment.py Deployment.test_evidence_storage_growth`
+passed in 25.873 s. With 4,096-byte pages and a 184,320-byte baseline,
+the snapshots grew by 45,056, 229,376 and 446,464 bytes at 1,000, 5,000
+and 10,000 accepted keys. The final 44.6 bytes per key remains below the
+guide's 50-byte planning estimate. Recalculating all three annual key counts
+and nine MiB projections from the reporting intervals confirmed the table.
+
+`TMPDIR=$HOME/.cache/haa-ci-tmp ./verify full` passed in 274.24 s.
+The focused storage run overlapped full verification. Clean CI, independent
+reviews and integration remain with the coordinator.
