@@ -2,6 +2,9 @@ use super::*;
 use laravel::testing::TestResponse;
 use serde_json::Value;
 
+const CSV: &str = "/api/v1/controls/{control_id}/evidence.csv";
+const UNKNOWN: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
 fn contract() -> Value {
     let file = std::fs::read("docs/openapi.json").expect("missing discovery contract");
     let doc: Value = serde_json::from_slice(&file).expect("invalid discovery contract");
@@ -32,7 +35,7 @@ fn response_spec<'a>(doc: &'a Value, response: &'a Value) -> &'a Value {
 }
 
 fn check(doc: &Value, path: &str, status: u16, response: TestResponse) {
-    let method = if path == LIST { "get" } else { "post" };
+    let method = if matches!(path, LIST | CSV) { "get" } else { "post" };
     let operation = &doc["paths"][path][method];
     assert!(operation.get("security").is_none());
     let documented = response_spec(doc, &operation["responses"][status.to_string()]);
@@ -157,8 +160,10 @@ async fn openapi_experiment_lookup(app: Application) {
 
 async fn check_auth(app: &Application, status: u16, credential: Option<String>) {
     let doc = contract();
-    for path in [LIST, LOOKUP, DEFINITION, EXPERIMENT, EVIDENCE] {
-        let request = if path == LIST {
+    for path in [LIST, LOOKUP, DEFINITION, EXPERIMENT, EVIDENCE, CSV] {
+        let request = if path == CSV {
+            app.get(CSV.replace("{control_id}", UNKNOWN))
+        } else if path == LIST {
             app.get(path)
         } else {
             app.post(path).json(json!({}))
@@ -259,16 +264,21 @@ fn openapi_examples_and_coverage() {
         }
     }
     let paths = doc["paths"].as_object().unwrap();
-    assert_eq!(paths.len(), 5);
+    assert_eq!(paths.len(), 6);
     for (path, item) in paths {
         let operations = item.as_object().unwrap();
         assert_eq!(operations.len(), 1);
-        let operation = &item[if path == LIST { "get" } else { "post" }];
+        let operation = &item[if matches!(path.as_str(), LIST | CSV) {
+            "get"
+        } else {
+            "post"
+        }];
         let responses = operation["responses"].as_object().unwrap();
         assert_eq!(
             responses.len(),
             match path.as_str() {
                 LIST => 3,
+                CSV => 4,
                 EVIDENCE => 9,
                 _ => 5,
             }
@@ -279,7 +289,8 @@ fn openapi_examples_and_coverage() {
             .map(|(_, r)| response_spec(&doc, r))
             .chain(operation.get("requestBody"));
         for message in examples {
-            let media = &message["content"]["application/json"];
+            let content = &message["content"];
+            let media = content.get("text/csv").unwrap_or(&content["application/json"]);
             assert!(
                 is_valid_against_schema(&doc, &media["schema"], &media["example"]),
                 "{path} example violates OpenAPI"
@@ -367,4 +378,39 @@ async fn openapi_evidence_submission(app: Application) {
         .await;
     overflow.assert_exact_json(json!({"error":"aggregate_overflow"}));
     check(&doc, EVIDENCE, 422, overflow);
+}
+
+#[laravel::test(app = configured)]
+async fn openapi_unknown_csv_control(app: Application) {
+    let doc = contract();
+    let compact = create_control(&app, "Empty").await.replace('-', "");
+    for id in [UNKNOWN, "invalid", &compact] {
+        let response = app.get(CSV.replace("{control_id}", id)).token(token()).await;
+        check(&doc, CSV, 404, response);
+    }
+}
+
+#[laravel::test(app = configured)]
+async fn openapi_csv_attachment(app: Application) {
+    let doc = contract();
+    let id = create_control(&app, "Empty").await;
+    let operation = &doc["paths"][CSV]["get"];
+    let parameter = &operation["parameters"][0];
+    assert_eq!(parameter["name"], "control_id");
+    assert_eq!(parameter["in"], "path");
+    assert_eq!(parameter["required"], true);
+    assert!(is_valid_against_schema(&doc, &parameter["schema"], &json!(id)));
+    let file = app.get(CSV.replace("{control_id}", &id)).token(token()).await;
+    file.assert_ok()
+        .assert_header("content-type", "text/csv; charset=utf-8");
+    let success = &operation["responses"]["200"];
+    for name in ["Content-Disposition", "Cache-Control"] {
+        let header = &success["headers"][name];
+        assert_eq!(header["required"], true);
+        let actual = file.header(name).unwrap();
+        assert!(is_valid_against_schema(&doc, &header["schema"], &json!(actual)));
+    }
+    let media = &success["content"]["text/csv"];
+    assert_eq!(media["example"], file.text());
+    assert!(is_valid_against_schema(&doc, &media["schema"], &json!(file.text())));
 }

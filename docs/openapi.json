@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Experiment discovery and evidence",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "description": "Breaking changes require a new major URL version. All examples are synthetic. Keep names in JSON bodies and credentials in the Authorization header. Store permanent IDs because a reused name resolves to its current holder. Archiving a control suspends the experiment without changing its definitions."
     },
     "security": [
@@ -35,6 +35,61 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/DiscoveryUnavailable"
+                    }
+                }
+            }
+        },
+        "/api/v1/controls/{control_id}/evidence.csv": {
+            "get": {
+                "operationId": "downloadEvidence",
+                "summary": "Download complete evidence for an active or archived control",
+                "parameters": [
+                    {
+                        "name": "control_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/components/schemas/Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "UTF-8 CSV attachment without BOM. One snapshot of every model, condition and variant combination including archived definitions, ordered by their names then IDs. Missing totals are zero. Empty experiments return only the header. Names are preserved verbatim, so import name columns as text to avoid spreadsheet formulas.",
+                        "headers": {
+                            "Content-Disposition": {
+                                "required": true,
+                                "description": "Control UUID and UTC download time.",
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^attachment; filename=\"evidence-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}-[0-9]{8}T[0-9]{6}Z\\.csv\"$"
+                                }
+                            },
+                            "Cache-Control": {
+                                "required": true,
+                                "schema": {
+                                    "const": "no-store"
+                                }
+                            }
+                        },
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "description": "Header and column order as shown. IDs are UUIDs, archived flags are lowercase true or false, and totals are exact decimal integers."
+                                },
+                                "example": "control_id,control_name,control_archived,model_id,model_name,model_archived,condition_id,condition_name,condition_archived,variant_id,variant_name,variant_archived,acceptable_ms,unacceptable_ms,to_acceptable,to_unacceptable\r\n"
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ControlNotFound"
                     },
                     "503": {
                         "$ref": "#/components/responses/DiscoveryUnavailable"
@@ -426,7 +481,7 @@
             "bearerAuth": {
                 "type": "http",
                 "scheme": "bearer",
-                "description": "Send one Authorization header with Bearer followed by the installation's ANALYTICS_API_TOKEN. Authentication precedes lookup and submission."
+                "description": "Send one Authorization header with Bearer followed by the installation's ANALYTICS_API_TOKEN. Authentication precedes lookup, submission and export."
             }
         },
         "schemas": {
@@ -721,7 +776,7 @@
                 }
             },
             "ControlNotFound": {
-                "description": "No current control with this name.",
+                "description": "No current control with this name or identifier.",
                 "content": {
                     "application/json": {
                         "schema": {

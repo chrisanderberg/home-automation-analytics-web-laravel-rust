@@ -6,7 +6,7 @@ const HEADER: &str = "control_id,control_name,control_archived,model_id,model_na
 
 #[laravel::test]
 async fn empty_control_downloads_only_the_csv_header() {
-    with_senders(async |_, operator, _| {
+    with_senders(async |sender, operator, _| {
         let path = create_control(operator, "Empty").await;
         let id = path.rsplit('/').next().unwrap();
         operator.freeze_time();
@@ -20,6 +20,12 @@ async fn empty_control_downloads_only_the_csv_header() {
                 &format!("attachment; filename=\"evidence-{id}-{stamp}.csv\""),
             );
         assert_eq!(file.bytes(), HEADER.as_bytes());
+        let api = sender
+            .get(format!("/api/v1/controls/{id}/evidence.csv"))
+            .token(super::token())
+            .await;
+        api.assert_ok();
+        assert_eq!(api.bytes(), file.bytes());
     })
     .await;
 }
@@ -63,6 +69,12 @@ async fn archived_export_includes_every_combination_with_exact_names_flags_and_t
         }
         let file = operator.get(format!("{path}/evidence.csv?model={timer}")).await;
         file.assert_ok();
+        let api = sender
+            .get(format!("/api/v1{path}/evidence.csv"))
+            .token(super::token())
+            .await;
+        api.assert_ok();
+        assert_eq!(api.bytes(), file.bytes());
         assert!(file.bytes().starts_with(HEADER.as_bytes()));
         let mut reader = csv::Reader::from_reader(file.bytes().as_ref());
         let mut rows = reader.records();

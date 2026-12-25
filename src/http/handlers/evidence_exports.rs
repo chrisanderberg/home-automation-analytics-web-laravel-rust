@@ -62,3 +62,23 @@ pub async fn show(control: Control) -> laravel::Result<Download> {
         .content_type("text/csv; charset=utf-8")
         .with_header("cache-control", "no-store"))
 }
+
+pub mod api {
+    use super::*;
+    use laravel::str::Uuid;
+    use serde_json::json;
+
+    pub async fn show(Params(control_id): Params<String>) -> laravel::Result<Response> {
+        let missing = || Json(json!({"error":"control_not_found"})).with_status(404);
+        if control_id.len() != 36 {
+            return Ok(missing());
+        }
+        let Ok(id) = control_id.parse::<Uuid>() else {
+            return Ok(missing());
+        };
+        let Some(control) = Control::find(id).await? else {
+            return Ok(missing());
+        };
+        Ok(super::show(control).await?.into_response())
+    }
+}
