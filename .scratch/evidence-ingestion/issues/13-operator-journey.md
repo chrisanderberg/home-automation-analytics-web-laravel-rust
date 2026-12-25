@@ -4,7 +4,7 @@
 
 Blocked by: 04 Enforce experiment lifecycle during ingestion, 06 Filter and refresh evidence, 08 Protect resets against concurrent ingestion
 
-Status: resolved
+Status: claimed
 
 Branch: t3/implement-evidence-ingestion-issue-13
 Base: feature/evidence-ingestion a044b15ed01d350f8cc43ca574f081cea2265d7d
@@ -21,3 +21,4 @@ User stories: 18, 19, 21, 22, 24, 25, 26, 28, 29, 30, 35
 - The launcher test first failed on the missing send command, then passed in 2.888 s. It checks private diagnostics, isolated retry state, restart and whole-trial reset. Rejected authentication initially lacked retry guidance and passed after correction in 1.111 s.
 - The rehearsal first failed on missing start guidance. The mobile journey and desktop restart then passed in 3.900 s with the real sender. See [operator walkthrough](../../../docs/trial.md#rehearse-evidence-ingestion).
 - With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./setup --parallel` succeeded. The feature tip remained at the claimed base. `./verify full` passed in 345.05 s on 7c0255bf2473d341b499b8a4ec5b2703e431e9b6 including formatting, Clippy, 85 Rust tests, frontend checks and build, both Chromium viewports and 176 tooling tests. Clean CI, reviews, integration and acceptance remain with the coordinator.
+- Spec passed. Addressed the Standards finding “Mysterious Name” by renaming the argument in `run()` to `databaseOrTrialRoot`. Behavior is unchanged. The feature tip remained at the original base. With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 295.53 s, including 176 tooling tests in 249.789 s.

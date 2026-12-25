@@ -1158,7 +1158,7 @@ async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean, 
 }
 
 async function run() {
-    const [, , target, width, database, scenario] = process.argv;
+    const [, , target, width, databaseOrTrialRoot, scenario] = process.argv;
     const viewports = [
         { viewport: { width: 1280, height: 800 }, hasTouch: false },
         { viewport: { width: 375, height: 812 }, hasTouch: true },
@@ -1168,7 +1168,7 @@ async function run() {
     assert(selected.length > 0);
     if (width && !scenario) {
         step = 'require an existing disposable SQLite file for controls';
-        assert(database && lstatSync(database).isFile());
+        assert(databaseOrTrialRoot && lstatSync(databaseOrTrialRoot).isFile());
     }
     step = 'launch Chromium (run ./setup to install it)';
     const browser = await chromium.launch();
@@ -1180,12 +1180,12 @@ async function run() {
             step = 'open isolated page';
             const { page, close } = await isolatedPage(browser, url, viewport, hasTouch);
             if (scenario) {
-                await trial(page, url, scenario, hasTouch, database);
+                await trial(page, url, scenario, hasTouch, databaseOrTrialRoot);
                 await close();
                 continue;
             }
             await welcome(page, url);
-            if (width) await controls(page, url, hasTouch, database);
+            if (width) await controls(page, url, hasTouch, databaseOrTrialRoot);
             await close();
         }
     } finally {
