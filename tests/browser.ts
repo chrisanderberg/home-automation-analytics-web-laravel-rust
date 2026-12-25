@@ -89,9 +89,18 @@ async function manualCopy(page: Page, hasTouch: boolean, expected: string, unava
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
-async function resetDuringIngestion(page: Page, copied: Map<string, string>) {
+async function cancelUnconfirmedReset(page: Page) {
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Confirm reset' }).click();
+    const alert = dialog.getByRole('alert');
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /couldn’t confirm.*reset.*cancel.*refresh.*before trying again/is);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+}
+
+async function resetDuringIngestion(page: Page, copied: Map<string, string>, hasTouch: boolean) {
     step = 'review evidence before a second contribution arrives';
-    const submit = async () => {
+    const submit = async (variant = 'Strict') => {
         const response = await page.request.post(new URL('/api/v1/evidence', page.url()).href, {
             headers: {
                 Authorization: `Bearer ${process.env.ANALYTICS_API_TOKEN}`,
@@ -101,7 +110,7 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>) {
                 control_id: copied.get('control Porch lighting'),
                 model_id: copied.get('model Sunset'),
                 condition_id: copied.get('condition Rainy'),
-                variant_id: copied.get('evaluation variant Strict'),
+                variant_id: copied.get(`evaluation variant ${variant}`),
                 acceptable_ms: 1200,
                 unacceptable_ms: 3400,
                 to_acceptable: 5,
@@ -130,6 +139,57 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>) {
     await page.getByText('No evidence yet.').waitFor();
     await page.reload();
     await page.getByText('No evidence yet.').waitFor();
+
+    step = 'review the same evidence in two sessions';
+    await submit();
+    await submit('Default');
+    await page.reload();
+    await reset.click();
+    const peer = await isolatedPage(page.context().browser()!, new URL(page.url()), page.viewportSize(), hasTouch);
+    await loseCommittedResetResponse(peer.page, page.url());
+    await peer.close();
+
+    step = 'reject the old confirmation after identical totals return';
+    await submit();
+    await confirm.click();
+    await page.getByRole('alert').filter({ hasText: 'Evidence changed' }).waitFor();
+    await page.reload();
+    await reset.click();
+    await dialog.getByText('1200 ms', { exact: true }).waitFor();
+    await confirm.click();
+    await page.getByRole('button', { name: 'Reset Sunset / Rainy / Default' }).click();
+    await confirm.click();
+    await page.getByText('No evidence yet.').waitFor();
+}
+
+async function loseCommittedResetResponse(page: Page, url: string) {
+    step = 'lose the response after the server resets evidence';
+    await page.goto(url);
+    const reset = page.getByRole('button', { name: 'Reset Sunset / Rainy / Strict' });
+    const unrelated = page.locator('tbody tr').filter({
+        has: page.getByRole('button', { name: 'Reset Sunset / Rainy / Default' }),
+    });
+    const before = await unrelated.innerText();
+    await reset.click();
+    let redirected = false;
+    await page.route(
+        '**/evidence',
+        async (route) => {
+            if (route.request().method() === 'DELETE') {
+                const response = await route.fetch({ maxRedirects: 0 }).catch(() => null);
+                redirected = response?.status() === 303;
+            }
+            await route.abort();
+        },
+        { times: 1 },
+    );
+    await cancelUnconfirmedReset(page);
+    step = 'verify the intercepted DELETE redirected before response loss';
+    assert(redirected);
+    step = 'refresh after cancellation and verify only the reviewed evidence cleared';
+    await page.getByRole('button', { name: 'Refresh evidence' }).click();
+    await reset.waitFor({ state: 'detached' });
+    assert.equal(await unrelated.innerText(), before);
 }
 
 async function controls(page: Page, url: URL, hasTouch: boolean, database: string) {
@@ -206,7 +266,13 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     }
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url.origin });
     const copied = new Map<string, string>();
-    for (const label of ['control Porch lighting', 'model Sunset', 'condition Rainy', 'evaluation variant Strict']) {
+    for (const label of [
+        'control Porch lighting',
+        'model Sunset',
+        'condition Rainy',
+        'evaluation variant Strict',
+        'evaluation variant Default',
+    ]) {
         copied.set(label, await copyId(page, label, hasTouch));
     }
     step = 'confirm configuration and definitions after reload';
@@ -234,7 +300,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     step = 'inspect a ready control without evidence';
     await page.getByRole('link', { name: 'Evidence', exact: true }).click();
     await page.getByText('No evidence yet.').waitFor();
-    await resetDuringIngestion(page, copied);
+    await resetDuringIngestion(page, copied, hasTouch);
     await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'reject deletion when evidence arrives during confirmation';
     const remove = page.getByRole('button', { name: 'Delete model Sunset' });
@@ -721,16 +787,12 @@ async function resetArchivedEvidence(page: Page, hasTouch: boolean, database: st
     await page.reload();
     await refreshBeforeReset(page);
     await reset(page).click();
-    step = 'recover from a lost reset response';
+    step = 'recover when the reset request never reaches the server';
     await page.route('**/evidence', (route) => route.abort(), { times: 1 });
-    await confirm(page).click();
-    const alert = dialog.getByRole('alert');
-    await alert.waitFor();
-    assert.match(await alert.innerText(), /couldn’t confirm.*reset.*cancel.*refresh.*before trying again/is);
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await cancelUnconfirmedReset(page);
     await refreshBeforeReset(page);
     await reset(page).click();
-    assert.equal(await alert.count(), 0);
+    assert.equal(await dialog.getByRole('alert').count(), 0);
     step = 'require a new review when totals change';
     const db = new DatabaseSync(database);
     try {

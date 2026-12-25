@@ -27,8 +27,10 @@ Setup passed with `./setup --parallel`. All 12 tests in `cargo test --test evide
 
 Merged `feature/evidence-ingestion` at `e03b3d7` into `aa28195`, retaining the contention tests and ticket 04 lifecycle module. With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 259.455 s. All 20 evidence tests passed, including eight lifecycle tests. Clean CI and independent reviews remain with the coordinator.
 
-Integrated 94c990a0f701fa8a3f9fb24d3c54781e26243ca9 into
-feature/evidence-ingestion by fast-forward. Clean CI passed full verification
-and Docker checks against e03b3d7. Independent Standards and Spec reviews
+Clean CI passed full verification and Docker checks on commit
+`94c990a0f701fa8a3f9fb24d3c54781e26243ca9`. The receipt’s `target_tip`
+`e03b3d7b9ae27b2f91e9495961865599113f3ecc` was the destination branch tip
+before feature/evidence-ingestion fast-forwarded to the tested commit.
+Independent Standards and Spec reviews
 each reported zero findings. CodeRabbit passed. The review receipt passed
 before and after integration.
