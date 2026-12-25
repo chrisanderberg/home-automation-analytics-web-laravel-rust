@@ -31,6 +31,11 @@ export function useEvidenceFilters<T extends Combination>(rows: T[], choices: Ch
                         onChange={(event) => select({ ...selected, [key]: event.target.value })}
                     >
                         <option value="">Any</option>
+                        {selected[key] && !options.some((option) => option.id === selected[key]) && (
+                            <option value={selected[key]}>
+                                Deleted {label.toLowerCase()} ({selected[key]})
+                            </option>
+                        )}
                         {options.map((option) => (
                             <option key={option.id} value={option.id}>
                                 {option.name}

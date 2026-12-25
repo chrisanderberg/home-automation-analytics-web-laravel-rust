@@ -240,6 +240,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     await filter('Model').selectOption(props.models[0].id);
     await filter('Condition').selectOption(props.conditions[1].id);
     await filter('Evaluation variant').selectOption(props.variants[1].id);
+    const previous = page.getByText('9223372036854775807 ms', { exact: true });
     const empty = page.getByText('No evidence matches these filters.');
     step = 'wait for filtered empty state';
     await empty.waitFor();
@@ -256,7 +257,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
         await refresh.click();
         step = 'find refreshed row';
         await page.getByText('42 ms', { exact: true }).waitFor();
-        assert.equal(await page.locator('tbody tr').count(), 1);
+        assert(await previous.isHidden());
         const success = await time.getAttribute('datetime');
         assert.notEqual(success, original);
         await page.route('**/evidence', (route) => route.abort(), { times: 1 });
@@ -282,9 +283,39 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     }
     step = 'clear selections';
     await page.getByRole('button', { name: 'Clear filters' }).click();
-    await page.getByText('9223372036854775807 ms').waitFor();
+    await previous.waitFor();
     for (const label of ['Model', 'Condition', 'Evaluation variant'])
         assert.equal(await filter(label).inputValue(), '');
+    step = 'select a condition before another operator deletes it';
+    const condition = filter('Condition');
+    const rainy = copied.get('condition Rainy')!;
+    await condition.selectOption(rainy);
+    await empty.waitFor();
+    const other = await isolatedPage(page.context().browser()!, url, page.viewportSize(), hasTouch);
+    await other.page.goto(detail);
+    await other.page.getByRole('button', { name: 'Delete condition Rainy' }).click();
+    await other.page.getByRole('button', { name: 'Confirm deletion' }).click();
+    const editRainy = other.page.getByRole('button', { name: 'Edit condition Rainy' });
+    await editRainy.waitFor({ state: 'hidden' });
+    await other.page.getByRole('button', { name: 'Add condition' }).click();
+    await other.page.getByLabel('Name', { exact: true }).fill('Rainy');
+    await other.page.getByRole('button', { name: 'Save condition' }).click();
+    await editRainy.waitFor();
+    await other.close();
+    step = 'retain the deleted condition after its name is reused';
+    await refresh.click();
+    await condition.locator(`option[value="${rainy}"]`).filter({ hasText: 'Rainy' }).waitFor({ state: 'detached' });
+    assert.equal(await condition.inputValue(), rainy);
+    assert.equal(await condition.locator('option:checked').textContent(), `Deleted condition (${rainy})`);
+    const replacement = await condition.getByRole('option', { name: 'Rainy', exact: true }).getAttribute('value');
+    assert(replacement && replacement !== rainy);
+    copied.set('condition Rainy', replacement);
+    await empty.waitFor();
+    assert(await previous.isHidden());
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await previous.waitFor();
+    assert.equal(await condition.inputValue(), '');
+    assert.equal(await condition.getByRole('option', { name: /Deleted condition/ }).count(), 0);
     await page.getByRole('link', { name: 'Back to control' }).click();
     await page.getByText('Ready', { exact: true }).waitFor();
     assert.equal(await page.getByText(/Evidence prevents deletion/).count(), 4);
