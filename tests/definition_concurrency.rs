@@ -468,7 +468,7 @@ async fn control_deletion_rechecks_archived_evidence_and_allows_cleared_totals()
     .await;
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn evidence_refresh_sees_archives_committed_after_control_binding() {
     with_clients(async |app, peer| {
         let path = create_control(app, "Gate").await;
@@ -523,6 +523,99 @@ async fn evidence_refresh_sees_archives_committed_after_control_binding() {
             .equals("control.archived", true)
             .equals("rows.0.modelArchived", true)
             .equals("models.0.archived", true);
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn only_one_review_can_clear_evidence_even_when_identical_totals_return() {
+    with_clients(async |app, peer| {
+        let path = create_control(app, "Gate").await;
+        let other = create_control(app, "Porch").await;
+        app.post(format!("{path}/models"))
+            .json(json!({"name":"Timer"}))
+            .await
+            .assert_redirect();
+        let detail = inertia_page(app, &path).await;
+        let page = detail.assert_inertia();
+        let id = |key: &str| page.prop(key).unwrap().as_str().unwrap();
+        let control = id("control.id");
+        let model = id("models.0.id");
+        let condition = id("conditions.0.id");
+        let variant = id("variants.0.id");
+        let insert = async || {
+            laravel::db::query!(
+                "INSERT INTO combination_totals (control_id,model_id,condition_id,variant_id,
+                acceptable_ms,unacceptable_ms,to_acceptable,to_unacceptable)
+                VALUES ({control},{model},{condition},{variant},9223372036854775807,2,3,9007199254740993)"
+            )
+            .statement()
+            .await
+            .unwrap();
+        };
+        insert().await;
+        let url = format!("{path}/evidence");
+        let review = async |client: &Application| {
+            let response = inertia_page(client, &url).await;
+            let mut data = response.assert_inertia().prop("rows.0").unwrap().clone();
+            data["confirmed"] = json!(true);
+            data
+        };
+        let original = review(app).await;
+        for field in [
+            "confirmed",
+            "acceptableMs",
+            "unacceptableMs",
+            "toAcceptable",
+            "toUnacceptable",
+            "modelId",
+            "conditionId",
+            "variantId",
+        ] {
+            let mut wrong = original.clone();
+            wrong[field] = if field == "confirmed" { json!(false) } else { json!("1") };
+            app.delete(&url).json(wrong).await.assert_unprocessable();
+        }
+        app.delete(format!("{other}/evidence"))
+            .json(original.clone())
+            .await
+            .assert_unprocessable();
+        assert_eq!(review(peer).await, original);
+        laravel::db::query!("UPDATE combination_totals SET to_acceptable = 4 WHERE control_id = {control}")
+            .statement()
+            .await
+            .unwrap();
+        laravel::db::query!("UPDATE combination_totals SET to_acceptable = 3 WHERE control_id = {control}")
+            .statement()
+            .await
+            .unwrap();
+        app.delete(&url)
+            .json(original)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["confirmed"]);
+        let first = review(app).await;
+        let second = review(peer).await;
+        let (a, b) = tokio::join!(async { app.delete(&url).json(first.clone()).await }, async {
+            peer.delete(&url).json(second).await
+        });
+        if a.status().is_redirection() {
+            b.assert_unprocessable().assert_invalid(&["confirmed"]);
+        } else {
+            a.assert_unprocessable().assert_invalid(&["confirmed"]);
+            b.assert_redirect();
+        }
+        inertia_page(app, &url).await.assert_inertia().equals("rows", json!([]));
+        insert().await;
+        app.delete(&url)
+            .json(first)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["confirmed"]);
+        inertia_page(peer, &url)
+            .await
+            .assert_inertia()
+            .equals("rows.0.acceptableMs", "9223372036854775807");
     })
     .await;
 }

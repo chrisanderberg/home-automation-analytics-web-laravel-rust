@@ -273,6 +273,7 @@ class Recovery(Installation):
         self.assertFalse(self.archive.exists())
 
     def revert_to_before_totals(self):
+        self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000011_add_evidence_freshness'")
         self.sql("DROP TABLE accepted_contributions")
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000010_register_contributions'")
         self.sql("DROP TABLE combination_totals")
