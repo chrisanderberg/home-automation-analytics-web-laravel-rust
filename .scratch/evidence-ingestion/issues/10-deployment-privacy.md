@@ -43,3 +43,11 @@ Verified merge 8e23a590fcd7397ddbf18cae628d7b4d8f8cdaba with
 `TMPDIR=$HOME/.cache/haa-ci-tmp` and synthetic data. Both focused checks
 listed above passed in 221.49 s. The subsequent `./verify full` passed
 in 251.69 s, including all 174 tooling tests in 194.148 s.
+
+## Verification after issue 08
+
+Merged feature tip a044b15ed01d350f8cc43ca574f081cea2265d7d without
+conflicts, preserving the original claimed base. Verified merge
+611a000b82e62443f70f9d674d0b09cab00f779f with synthetic data and
+`TMPDIR=$HOME/.cache/haa-ci-tmp`. `./verify full` passed in 321.24 s,
+including all 174 tooling tests in 252.206 s.
