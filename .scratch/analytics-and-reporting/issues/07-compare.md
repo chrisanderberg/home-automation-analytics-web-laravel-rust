@@ -4,7 +4,9 @@
 
 Blocked by: 01
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: `t3/compare-analytics-reports` from `feature/analytics-and-reporting` at `3fa8b89788a4961ee5ba9f10aa63d0fc3e558047`.
 
 [Analytics and reporting](../spec.md)
 
