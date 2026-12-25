@@ -1,9 +1,9 @@
 {
     "openapi": "3.1.0",
     "info": {
-        "title": "Experiment discovery",
-        "version": "1.0.0",
-        "description": "Read-only discovery. Breaking changes require a new major URL version. All examples are synthetic. Keep names in JSON bodies and credentials in the Authorization header. Store permanent IDs because a reused name resolves to its current holder. Archiving a control suspends the experiment without changing its definitions."
+        "title": "Experiment discovery and evidence",
+        "version": "1.1.0",
+        "description": "Breaking changes require a new major URL version. All examples are synthetic. Keep names in JSON bodies and credentials in the Authorization header. Store permanent IDs because a reused name resolves to its current holder. Archiving a control suspends the experiment without changing its definitions."
     },
     "security": [
         {
@@ -205,6 +205,220 @@
                     }
                 }
             }
+        },
+        "/api/v1/evidence": {
+            "post": {
+                "operationId": "submitEvidence",
+                "summary": "Add one contribution to one active combination",
+                "description": "Use permanent IDs from discovery. Each field must occur exactly once in one JSON object of at most 4,096 bytes. Authentication and key checks precede body validation. Correct rejected submissions with the same key. Retry uncertain outcomes with the original key.",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": true,
+                        "description": "Send exactly one random UUIDv4 per contribution. Keys are case-insensitive and permanent across this installation. Keep the same key for retries.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+                        },
+                        "example": "b728cdce-5d60-4b30-8e30-25393963f144"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Contribution"
+                            },
+                            "example": {
+                                "control_id": "2c758d80-d047-4f3d-9525-7c3426b36a1a",
+                                "model_id": "989451cd-e55b-47d4-a281-fcdae0eba560",
+                                "condition_id": "9affbd84-d507-49cd-a022-7a67d4425888",
+                                "variant_id": "45267c77-7866-4463-9681-c8df519d63e9",
+                                "acceptable_ms": 1000,
+                                "unacceptable_ms": 0,
+                                "to_acceptable": 1,
+                                "to_unacceptable": 0
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "The increments and key committed together. Discard the pending contribution."
+                    },
+                    "400": {
+                        "description": "Supply the missing header, correct an invalid or repeated key, or fix JSON syntax.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["error"],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "enum": [
+                                                "missing_idempotency_key",
+                                                "invalid_idempotency_key",
+                                                "malformed_json"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "error": "missing_idempotency_key"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "409": {
+                        "description": "The key was accepted previously. This confirms the key alone, even if the body changed. A sender retrying its own submission may discard it.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["error"],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "enum": ["duplicate_contribution"]
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "error": "duplicate_contribution"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Reduce the request body to at most 4,096 bytes.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["error"],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "enum": ["payload_too_large"]
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "error": "payload_too_large"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Use Content-Type application/json.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["error"],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "enum": ["unsupported_media_type"]
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "error": "unsupported_media_type"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Correct the payload, supply identifiers belonging to one combination, reactivate archived entries, or reduce increments that would overflow any signed 64-bit total. No changes committed.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["error"],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "enum": [
+                                                "invalid_payload",
+                                                "invalid_combination",
+                                                "inactive_combination",
+                                                "aggregate_overflow"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "error": "invalid_payload"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Unexpected failure. Keep the original key for any retry.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["error"],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "enum": ["internal_error"]
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "error": "internal_error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Configure ANALYTICS_API_TOKEN with at least 32 characters for discovery_unavailable. For temporarily_unavailable, retry with the original key after the indicated delay.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["error"],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "enum": ["discovery_unavailable", "temporarily_unavailable"]
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "error": "discovery_unavailable"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Delay in seconds for temporarily_unavailable only.",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -212,7 +426,7 @@
             "bearerAuth": {
                 "type": "http",
                 "scheme": "bearer",
-                "description": "Send one Authorization header with Bearer followed by the installation's ANALYTICS_API_TOKEN. Authentication precedes lookup."
+                "description": "Send one Authorization header with Bearer followed by the installation's ANALYTICS_API_TOKEN. Authentication precedes lookup and submission."
             }
         },
         "schemas": {
@@ -377,6 +591,84 @@
                         "const": "discovery_unavailable"
                     }
                 }
+            },
+            "Increment": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "maximum": 9223372036854775807,
+                "description": "Use a JSON integer literal without decimal point or exponent. Use lossless serialization above the JavaScript safe integer range."
+            },
+            "Contribution": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "control_id",
+                    "model_id",
+                    "condition_id",
+                    "variant_id",
+                    "acceptable_ms",
+                    "unacceptable_ms",
+                    "to_acceptable",
+                    "to_unacceptable"
+                ],
+                "properties": {
+                    "control_id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "model_id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "condition_id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "variant_id": {
+                        "$ref": "#/components/schemas/Id"
+                    },
+                    "acceptable_ms": {
+                        "$ref": "#/components/schemas/Increment"
+                    },
+                    "unacceptable_ms": {
+                        "$ref": "#/components/schemas/Increment"
+                    },
+                    "to_acceptable": {
+                        "$ref": "#/components/schemas/Increment"
+                    },
+                    "to_unacceptable": {
+                        "$ref": "#/components/schemas/Increment"
+                    }
+                },
+                "anyOf": [
+                    {
+                        "properties": {
+                            "acceptable_ms": {
+                                "minimum": 1
+                            }
+                        }
+                    },
+                    {
+                        "properties": {
+                            "unacceptable_ms": {
+                                "minimum": 1
+                            }
+                        }
+                    },
+                    {
+                        "properties": {
+                            "to_acceptable": {
+                                "minimum": 1
+                            }
+                        }
+                    },
+                    {
+                        "properties": {
+                            "to_unacceptable": {
+                                "minimum": 1
+                            }
+                        }
+                    }
+                ],
+                "description": "Send all four independent increments, at least one positive. Durations are whole milliseconds. Counts are user-initiated transitions to the named state. Use explicit zeros for unchanged measurements."
             }
         },
         "responses": {

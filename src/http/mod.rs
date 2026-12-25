@@ -18,5 +18,13 @@ fn contribution_error(error: laravel::Error) -> Response {
             .with_status(503)
             .with_header("retry-after", "5");
     }
+    internal_error()
+}
+
+fn internal_error() -> Response {
     Json(json!({"error":"internal_error"})).with_status(500)
+}
+
+fn invalid_payload() -> Response {
+    Json(json!({"error":"invalid_payload"})).with_status(422)
 }

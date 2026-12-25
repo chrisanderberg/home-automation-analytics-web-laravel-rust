@@ -1,6 +1,7 @@
 """Exercise production configuration with Compose v2 and the local ./setup build."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from http.client import HTTPConnection
 from io import StringIO
 import json
@@ -14,6 +15,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import uuid
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
@@ -88,6 +90,60 @@ class Deployment(InterruptibleTest):
             server.kill()
             server.communicate()
             self.fail("Server failed to stop")
+
+    def test_evidence_storage_growth(self):
+        token = secrets.token_hex(32)
+        server = self.start(token=token)
+        with closing(HTTPConnection("127.0.0.1", int(self.port), timeout=10)) as client:
+            deadline = time.monotonic() + 10
+            while server.poll() is None and time.monotonic() < deadline:
+                try:
+                    client.connect()
+                    break
+                except ConnectionRefusedError:
+                    time.sleep(0.05)
+            else:
+                self.fail("Production server did not start")
+
+            def post(path, data, status, **headers):
+                client.request("POST", path, json.dumps(data),
+                               {"Content-Type": "application/json", **headers})
+                response = client.getresponse()
+                self.assertEqual(response.status, status)
+                body = response.read()
+                return response, body
+
+            browser = {"Sec-Fetch-Site": "same-origin"}
+            created, _ = post("/controls", {"name": CONTROL}, 302, **browser)
+            control = urlsplit(created.getheader("Location")).path
+            post(f"{control}/models", {"name": DEFINITION}, 302, **browser)
+            auth = {"Authorization": f"Bearer {token}"}
+            _, body = post("/api/v1/experiments/lookup", {"name": CONTROL}, 200, **auth)
+            experiment = json.loads(body)
+            contribution = {
+                "control_id": experiment["control"]["id"],
+                "model_id": experiment["models"][0]["id"],
+                "condition_id": experiment["conditions"][0]["id"],
+                "variant_id": experiment["variants"][0]["id"],
+                "acceptable_ms": 1, "unacceptable_ms": 0, "to_acceptable": 0, "to_unacceptable": 0,
+            }
+            accepted = 0
+            for target in (0, 1000, 5000, 10000):
+                while accepted < target:
+                    headers = {**auth, "Idempotency-Key": str(uuid.uuid4())}
+                    _, receipt = post("/api/v1/evidence", contribution, 204, **headers)
+                    self.assertFalse(receipt, "Expected an empty acknowledgment")
+                    accepted += 1
+                snapshot = self.database.with_name("snapshot.sqlite")
+                with closing(sqlite3.connect(self.database)) as source, closing(sqlite3.connect(snapshot)) as copy:
+                    source.backup(copy)
+                    page_size = copy.execute("PRAGMA page_size").fetchone()[0]
+                size = snapshot.stat().st_size
+                if target == 0:
+                    baseline = size
+                print(f"Accepted keys {accepted}, page bytes {page_size}, snapshot bytes {size}, growth {size - baseline}")
+            self.assertGreater(size, baseline)
+        check_private(self.stop(server), [token.encode(), *PRIVATE_MARKERS])
 
     def test_discovery_rotation(self):
         old, new = secrets.token_hex(32), secrets.token_hex(32)
