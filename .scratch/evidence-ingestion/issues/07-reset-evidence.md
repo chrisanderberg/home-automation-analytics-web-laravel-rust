@@ -4,7 +4,10 @@
 
 Blocked by: 02 Inspect accumulated evidence
 
-Status: ready-for-agent
+Status: in-progress
+
+Branch: t3/evidence-reset-freshness
+Base: feature/evidence-ingestion 13e704fefc2ef1b7fc6c0b93cd6cd93e216e09be
 
 User stories: 25, 26, 27, 28, 29, 30
 
