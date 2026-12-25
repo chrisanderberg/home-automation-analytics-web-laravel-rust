@@ -4,7 +4,7 @@
 
 Blocked by: None (can start immediately)
 
-Status: claimed
+Status: resolved
 
 Branch: `t3/analytics-trial`
 
@@ -25,10 +25,17 @@ User stories: 45
 - Documented the four totals, independent calculation, ranking examples and fresh submission in [the trial guide](../../../docs/trial.md). The analytics tests inspect the rendered Evidence page through HTTP. Report UI and Docker acceptance remain with ticket 15.
 - Red checks rejected the unknown scenario, then exposed missing archived evidence and an unavailable sender. Both focused tests passed with the seeded examples, including simultaneous trials, restart, duplicate retry, reset and diagnostic privacy checks.
 - `./setup --parallel`, `./verify focused tooling test_analytics_trial`, `./verify full` and `git diff --check` passed. Full verification included 85 Rust tests, frontend checks and build, desktop and mobile Chromium, and 187 tooling tests.
-- Feature merge was already up to date at the recorded base. Independent reviews and integration remain with the coordinator.
+- Feature merge was already up to date at the recorded base.
 
 ## Review follow-up
 
 - Confirmed the **Clear filters** label in Evidence and added that step after inspecting Exact so the updated Sunset row remains visible.
 - Shared the sender assertions across both scenarios. A temporary successful exit for **Nothing to retry** caused the analytics test to fail as expected. Restored the launcher and verified both success and failure cases.
 - Focused tooling checks for `test_analytics_trial` and `test_evidence_sender`, `./verify full` (187 tooling tests) and `git diff --check` passed. The feature branch remains at the recorded base.
+
+## Integration
+
+Independent CI passed after the sender assertion and walkthrough fixes.
+Standards, Spec and CodeRabbit each reported zero findings. Review receipts
+passed before and after the local fast-forward of `feature/analytics-and-reporting`
+to `291ba0f826e4839b4a822d9da80a9ef692a237ac`.
