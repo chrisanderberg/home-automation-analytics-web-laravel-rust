@@ -429,6 +429,22 @@ async fn evidence_protects_only_the_combination_and_its_control(app: Application
             (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable)
             VALUES ({control}, {model}, {condition}, {variant}, {acceptable}, {unacceptable}, {to_acceptable}, {to_unacceptable})")
             .statement().await.unwrap();
+        let response = app.get(format!("{path}/evidence")).await;
+        let inspection = response.assert_inertia();
+        inspection.component("Controls/Evidence");
+        app.get(format!("{other}/evidence"))
+            .await
+            .assert_inertia()
+            .equals("rows", json!([]));
+        if (acceptable, unacceptable, to_acceptable, to_unacceptable) == (0, 0, 0, 0) {
+            inspection.equals("rows", json!([]));
+        } else {
+            inspection
+                .equals("rows.0.acceptableMs", acceptable.to_string())
+                .equals("rows.0.unacceptableMs", unacceptable.to_string())
+                .equals("rows.0.toAcceptable", to_acceptable.to_string())
+                .equals("rows.0.toUnacceptable", to_unacceptable.to_string());
+        }
         if acceptable > 0 && unacceptable > 0 {
             app.get(&path)
                 .await

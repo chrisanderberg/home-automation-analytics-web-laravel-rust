@@ -1,0 +1,124 @@
+import { Link } from '@inertiajs/react';
+
+type EvidenceRow = {
+    model: string;
+    modelArchived: boolean;
+    condition: string;
+    conditionArchived: boolean;
+    variant: string;
+    variantArchived: boolean;
+    acceptableMs: string;
+    unacceptableMs: string;
+    toAcceptable: string;
+    toUnacceptable: string;
+};
+
+function Duration({ ms }: { ms: string }) {
+    let remaining = BigInt(ms);
+    const parts = [];
+    for (const [unit, size] of [
+        ['d', 86400000n],
+        ['h', 3600000n],
+        ['m', 60000n],
+        ['s', 1000n],
+        ['ms', 1n],
+    ] as const) {
+        const count = remaining / size;
+        if (count) parts.push(`${count}${unit}`);
+        remaining %= size;
+    }
+    return (
+        <>
+            <span>{parts.join(' ') || '0s'}</span>
+            <small className="block text-slate-600">{ms} ms</small>
+        </>
+    );
+}
+
+function Identity({ name, archived }: { name: string; archived: boolean }) {
+    return (
+        <>
+            <span className="font-semibold">{name}</span>
+            <span className={archived ? 'block text-sm text-amber-900' : 'block text-sm text-[#15695f]'}>
+                {archived ? 'Archived' : 'Active'}
+            </span>
+        </>
+    );
+}
+
+const columns = [
+    'Model',
+    'Condition',
+    'Evaluation variant',
+    'Acceptable duration',
+    'Unacceptable duration',
+    'Transitions to acceptable',
+    'Transitions to unacceptable',
+];
+
+export default function Evidence({
+    control,
+    rows,
+}: {
+    control: { id: string; name: string; archived: boolean };
+    rows: EvidenceRow[];
+}) {
+    return (
+        <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
+            <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
+                <Link className="font-semibold text-[#15695f] underline" href={`/controls/${control.id}`}>
+                    Back to control
+                </Link>
+                <h1 className="mt-7 mb-3 font-serif text-4xl">Evidence</h1>
+                <Identity {...control} />
+                {rows.length === 0 ? (
+                    <p className="mt-6 rounded-xl bg-white p-5">No evidence yet.</p>
+                ) : (
+                    <table className="mt-6 block w-full table-fixed text-left text-sm tabular-nums lg:table">
+                        <thead className="max-lg:sr-only">
+                            <tr>
+                                {columns.map((label) => (
+                                    <th key={label} scope="col" className="p-3 align-bottom">
+                                        {label}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody className="block lg:table-row-group">
+                            {rows.map((row) => (
+                                <tr
+                                    key={JSON.stringify([row.model, row.condition, row.variant])}
+                                    className="mb-4 block border-b border-stone-200 bg-white max-lg:rounded-xl lg:table-row"
+                                >
+                                    {[
+                                        <Identity key="model" name={row.model} archived={row.modelArchived} />,
+                                        <Identity
+                                            key="condition"
+                                            name={row.condition}
+                                            archived={row.conditionArchived}
+                                        />,
+                                        <Identity key="variant" name={row.variant} archived={row.variantArchived} />,
+                                        <Duration key="acceptable" ms={row.acceptableMs} />,
+                                        <Duration key="unacceptable" ms={row.unacceptableMs} />,
+                                        row.toAcceptable,
+                                        row.toUnacceptable,
+                                    ].map((value, i) => (
+                                        <td key={columns[i]} className="block p-3 align-top lg:table-cell">
+                                            <span
+                                                aria-hidden="true"
+                                                className="block text-xs font-semibold text-slate-600 lg:hidden"
+                                            >
+                                                {columns[i]}
+                                            </span>
+                                            <div>{value}</div>
+                                        </td>
+                                    ))}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </main>
+        </div>
+    );
+}
