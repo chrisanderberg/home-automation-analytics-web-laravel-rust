@@ -4,7 +4,7 @@
 
 Blocked by: None (can start immediately)
 
-Status: claimed
+Status: resolved
 
 Branch: t3/control-csv-export
 
@@ -44,3 +44,8 @@ Merged feature/analytics-and-reporting at 3fa8b89 into the CSV candidate.
 Resolved the route conflict by keeping both Rankings and the Evidence CSV
 download. ./verify full passed in 350405 ms, including Rust and frontend
 checks, both Chromium journeys and 187 tooling tests.
+
+Independent CI passed full and Docker checks for b9609294b9b8acdc685b26714aadbb65a0dec459
+against 3fa8b89788a4961ee5ba9f10aa63d0fc3e558047. Standards, Spec and
+CodeRabbit reported zero findings. The review receipt passed before and
+after the feature fast-forward.
