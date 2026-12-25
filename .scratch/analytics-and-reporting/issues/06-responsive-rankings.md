@@ -4,7 +4,7 @@
 
 Blocked by: 01
 
-Status: claimed
+Status: resolved
 
 Claimed on `t3/responsive-rankings` from `feature/analytics-and-reporting` at `f07769e7263587dfd1bca618123db4fe866f9d68`.
 
@@ -27,7 +27,6 @@ in global rank order with unrankable pairs last and also sorts by name.
 375×812 and 187 tooling tests. Synthetic evidence arriving during a report
 left both views unchanged until reload, then both tied leaders retained
 rank one after sorting. The feature branch was already up to date.
-Independent review and integration remain with the coordinator.
 
 Merged the feature tip at `ab7269e` into the ticket branch. Chromium first
 failed to inspect a missing result in the sorted list after new evidence
@@ -65,3 +64,11 @@ Inspect buttons, checked reverse navigation after scrolling both axes,
 and verified the pinned archived label cleared the Model heading.
 The earlier desktop, portrait and landscape journeys and `npm run check`
 also passed.
+
+## Integration
+
+Independent CI passed full and Docker checks for
+820190e0fe22ea4fb144b42bf69d11bd84b2d56e against
+f67e5188e27a5d91c24f90b8e7c44d8057f7ef96. After the keyboard focus
+fixes, Standards, Spec and CodeRabbit reported zero findings.
+The review receipt passed before and after the feature fast-forward.
