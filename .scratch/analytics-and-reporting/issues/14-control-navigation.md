@@ -12,6 +12,14 @@ Branch: `t3/control-navigation` from `feature/analytics-and-reporting` at `74950
 
 User stories: 1, 20, 37, 41, 42
 
-- [ ] Make the four destinations consistent and accessible for active, incomplete and archived controls. Preserve control identity and archive labeling.
-- [ ] Offer the full download and spreadsheet warning on all three applicable views. Export fresh totals independently of report filters and generation time.
-- [ ] Verify desktop and mobile navigation, keyboard and touch, and downloads from each view, including a filtered or stale report and an archived control.
+- [x] Make the four destinations consistent and accessible for active, incomplete and archived controls. Preserve control identity and archive labeling.
+- [x] Offer the full download and spreadsheet warning on all three applicable views. Export fresh totals independently of report filters and generation time.
+- [x] Verify desktop and mobile navigation, keyboard and touch, and downloads from each view, including a filtered or stale report and an archived control.
+
+## Implementation and verification
+
+Commit `828cccb78dc9d1a2d67c663010d81967ab097b3a` adds the shared control navigation and marks the current page. Experiment replaces the Back to control label in the app and trial guide. Rankings and Compare reuse EvidenceDownload and the existing full-control endpoint.
+
+Chromium first failed to find the navigation on an incomplete control. The journey now follows direct links, waits for the selected page and verifies control identity. Both reports initially failed at the missing spreadsheet guidance. Rankings downloaded all four combinations including fresh Strict totals submitted after opening Default. Both archived report downloads matched the Evidence CSV. Existing filtered Evidence coverage passed.
+
+`./setup --parallel` passed. Merging `feature/analytics-and-reporting` reported already up to date at the claimed base. `./verify full` passed in 348494 ms with formatting, Clippy, 94 Rust tests, TypeScript, frontend checks and build, keyboard and touch journeys at 1280×800 and 375×812, and 187 tooling tests. Ticket remains claimed for coordinator CI, reviews and integration.
