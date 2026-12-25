@@ -4,7 +4,7 @@
 
 Blocked by: 02 Inspect accumulated evidence
 
-Status: claimed
+Status: resolved
 
 Branch: t3/evidence-reset-freshness
 Base: feature/evidence-ingestion 13e704fefc2ef1b7fc6c0b93cd6cd93e216e09be
@@ -68,3 +68,10 @@ User stories: 25, 26, 27, 28, 29, 30
 
 - Merged `feature/evidence-ingestion` at `d09975105fec7b90c7337dcf3632d1ee3f78ba96` into `27d0470` without conflicts. The original ticket base remains unchanged. The strict submission contract and same-key contention regression both passed.
 - With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed on `37e290f9a18455685cd48a704cff48a8c1c06101` in 458,792 ms. Checks covered formatting, Clippy, 80 Rust tests (25 evidence tests in 5.59 s), frontend checks and build, desktop and mobile Chromium and 174 tooling tests in 354.477 s. The coordinator handles clean CI, reviews and integration.
+
+## Integration
+
+Fast-forwarded feature/evidence-ingestion to 1b0e7c3d04c9e8f0fd18b4009137643d61d800fc.
+Clean CI passed full verification and Docker checks. Standards and Spec
+each reported zero findings. CodeRabbit passed. Review checks passed
+before and after integration.
