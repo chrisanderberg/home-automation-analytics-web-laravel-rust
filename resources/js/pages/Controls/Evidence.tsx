@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { EvidenceDownload } from '../../components/EvidenceDownload';
 import { RefreshEvidence, useEvidenceFilters } from '../../components/EvidenceFilters';
 import { ResetEvidence } from '../../components/ResetEvidence';
 import type { Choice, Choices, EvidenceRow } from '../../types/evidence';
@@ -70,6 +71,7 @@ export default function Evidence({
                 </Link>
                 <h1 className="mt-7 mb-3 font-serif text-4xl">Evidence</h1>
                 <Identity {...control} />
+                <EvidenceDownload controlId={control.id} />
                 {errors.confirmed && (
                     <p role="alert" className="mt-4 text-red-800">
                         {errors.confirmed}

@@ -562,5 +562,7 @@ async fn concurrent_reuse_across_conditions_only_counts_the_winner() {
     .await;
 }
 
+#[path = "evidence/export.rs"]
+mod export;
 #[path = "evidence/lifecycle.rs"]
 mod lifecycle;

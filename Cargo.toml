@@ -10,6 +10,7 @@ publish = false
 name = "app"
 
 [dependencies]
+csv = "1.4"
 hex = "0.4"
 http-body-util = "0.1"
 icu_casemap = "2"
