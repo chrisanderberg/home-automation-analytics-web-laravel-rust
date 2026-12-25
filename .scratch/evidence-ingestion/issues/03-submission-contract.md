@@ -4,7 +4,7 @@
 
 Blocked by: 01 Accept an authenticated evidence contribution
 
-Status: claimed
+Status: resolved
 
 Branch: t3/evidence-ingestion-03-tests
 
@@ -77,3 +77,10 @@ into 3c0fdfb without conflicts. The original ticket base remains unchanged.
 With TMPDIR set to $HOME/.cache/haa-ci-tmp, `./verify full` passed on
 97617a7 in 237.393 s, including 174 tooling tests in 194.735 s.
 Clean CI, reviews and feature integration remain with the coordinator.
+
+## Feature integration
+
+Fast-forwarded feature/evidence-ingestion to bef45286755b9d6c66dfcfc1a97a62d9dc82e30b.
+Clean CI passed full verification and Docker checks. Standards and Spec
+each reported zero findings. CodeRabbit passed. Review checks passed
+before and after integration.
