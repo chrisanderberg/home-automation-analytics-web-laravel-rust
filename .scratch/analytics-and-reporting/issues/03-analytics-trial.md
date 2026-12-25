@@ -4,7 +4,11 @@
 
 Blocked by: None (can start immediately)
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: `t3/analytics-trial`
+
+Base: feature/analytics-and-reporting at `9b43dc53e58573f7e24bf2dfc96c1f3f1d45f041`
 
 [Analytics and reporting](../spec.md)
 
