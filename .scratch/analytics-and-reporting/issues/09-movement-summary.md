@@ -35,3 +35,11 @@ pending selections, empty comparisons and changes in tied leaders.
 
 `./verify full` passed in 300.643 seconds with 97 Rust tests, frontend checks
 and build, desktop and mobile Chromium, and 187 tooling tests.
+
+## Integration
+
+Independent CI passed full and Docker checks for
+`6d8ebb576303b7bbc253362ac7b871f64db1fcd0` against
+`3754a68abdb381a893829837e0748b318b2af196`. Standards, Spec and
+CodeRabbit each reported zero findings. The review receipt passed
+before and after the fast-forward to feature/analytics-and-reporting.
