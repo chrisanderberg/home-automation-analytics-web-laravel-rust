@@ -4,7 +4,7 @@
 
 Blocked by: None (can start immediately)
 
-Status: claimed
+Status: resolved
 
 Branch: t3/implement-rankings
 
@@ -37,3 +37,15 @@ Chromium sizes passed after the fix, including choosing Default and seeing
 the warning clear. All four focused Rust tests passed. HTTP/Inertia verifies
 that archiving the selected variant leaves the remaining option available
 without substituting it or showing its rows.
+
+### Integration
+
+Independent CI passed full and Docker checks for 0d931813a23cee70250f3624e5333f9682534c65
+against c1772437d1c82e728089d60d73d902bf81c5c54a. Standards, Spec and
+CodeRabbit finished with zero findings. The coordinator checked the
+one-direction transition concern against Fixed time / Weekday and the HTTP
+tests. A fresh review passed unchanged.
+
+The review receipt passed before and after the feature fast-forward.
+The saved CI receipt still matches the original target tip. Running CI
+check against the advanced target reports a mismatch as expected.
