@@ -98,3 +98,11 @@ Restored src/testing.rs exactly from 2d44e44 with refresh_database on every Lara
 With only the parent recheck from 227c774 temporarily removed, all three cases in cargo test --locked --test definition_concurrency returned 500 on a foreign key violation. Restoring that check made all three pass with 404 and empty replacements.
 
 With TMPDIR=/var/tmp and CPUs 0–7, concurrent ./verify full and ./verify docker passed in 448,458 ms overall. Full took 262,552 ms including 52 Rust tests, frontend checks and build, Chromium at 1280×800 and 375×812 and 174 tooling tests. Rebuilt production assets after tooling. Docker passed 6 lifecycle, 7 deployment and 14 recovery tests.
+
+### Operator decision on normalized blank names
+
+The operator resolved the CodeRabbit question by requesting an explicit empty-name guard after normalization and mixed whitespace coverage while preserving current behavior. Commit e2c135585161e97152b9957e73d8d2cf15b7133e rejects an empty display name with a required error on name before counting characters or computing the matching key.
+
+Before the guard, the expanded HTTP test passed with default middleware. U+2003, U+00A0, U+00A0 followed by a tab and U+2003 followed by U+00A0 each returned 422 with a required error on name for creation and editing of controls, models, conditions and evaluation variants (32 requests). Temporarily excluding name from TrimStrings in the test application produced a 302 on the first request before the guard. With the guard, all 32 passed under that same exclusion. Restored the test application unchanged and all 19 controls tests passed.
+
+With TMPDIR=/var/tmp and CPUs 0–7, concurrent verification passed on that commit. ./verify full took 261,170 ms including 52 Rust tests, frontend checks and build, desktop and mobile Chromium and 174 tooling tests. Rebuilt production assets after tooling. ./verify docker took 450,569 ms including 6 lifecycle, 7 deployment and 14 recovery tests. Only this comment changed afterward.
