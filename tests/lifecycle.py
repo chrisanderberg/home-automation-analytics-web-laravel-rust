@@ -131,6 +131,10 @@ class Privacy(unittest.TestCase):
             assert_private_failure(lambda: installation.check_diagnostics(marker),
                                    "Disclosure in deployment diagnostics")
 
+        for rejection in (b"duplicate_contribution", b'{"error":"invalid_payload"}', b"INVALID_LOOKUP"):
+            assert_private_failure(lambda: installation.check_diagnostics(rejection),
+                                   "Disclosure in deployment diagnostics")
+
         with patch.object(installation, "request", return_value={"props": {
             "status": "Archived", "control": {"name": "", "id": "1", "description": ""},
         }}) as request:
@@ -197,9 +201,9 @@ class Lifecycle(Installation):
             check_private(response.headers.as_bytes(), self.credentials)
             check_private(body, self.credentials)
             if path == "/api/v1/evidence" or response.status >= 400:
-                self.check_diagnostics(response.headers.as_bytes())
+                self.check_response_privacy(response.headers.as_bytes())
             if response.status >= 400:
-                self.check_diagnostics(body)
+                self.check_response_privacy(body)
             self.assertEqual(response.status, status)
             if status == 204:
                 self.assertTrue(body == b"", "Expected an empty acknowledgment")
@@ -341,7 +345,7 @@ class Lifecycle(Installation):
         else:
             self.fail("Docker did not retry startup")
         logs = self.stop_and_check_logs(container)
-        self.assertIn(b"Invalid application key", logs)
+        self.assertTrue(b"Invalid application key" in logs, "Missing startup diagnostic")
 
     def use_disposable_port(self):
         override = self.root / "ports.yaml"
@@ -408,7 +412,7 @@ class Lifecycle(Installation):
                                headers={"User-Agent": "synthetic_agent", "Accept": "application/json"})
             response = connection.getresponse()
             self.assertEqual(response.status, 404)
-            self.check_diagnostics(response.read())
+            self.check_response_privacy(response.read())
         finally:
             connection.close()
         self.address = address
@@ -427,6 +431,16 @@ class Lifecycle(Installation):
         return logs.stdout
 
     def check_diagnostics(self, output):
+        self.check_response_privacy(output)
+        check_private(output.lower(), [
+            b"unauthorized", b"discovery_unavailable", b"invalid_lookup", b"control_not_found",
+            b"definition_not_found", b"missing_idempotency_key", b"invalid_idempotency_key",
+            b"malformed_json", b"duplicate_contribution", b"payload_too_large", b"unsupported_media_type",
+            b"invalid_payload", b"invalid_combination", b"inactive_combination", b"aggregate_overflow",
+            b"internal_error", b"temporarily_unavailable",
+        ])
+
+    def check_response_privacy(self, output):
         markers = [
             b"synthetic_missing", b"synthetic_query", b"synthetic_agent", b"synthetic_sunset",
             CONTROL_NAME.encode(), MODEL_NAME.encode(), DESCRIPTION.encode(), PAYLOAD.encode(),
