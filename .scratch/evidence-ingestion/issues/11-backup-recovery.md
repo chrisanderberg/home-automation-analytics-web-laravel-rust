@@ -4,7 +4,7 @@
 
 Blocked by: 01 Accept an authenticated evidence contribution
 
-Status: claimed
+Status: resolved
 
 Branch: t3/implement-evidence-recovery
 
@@ -34,4 +34,4 @@ With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `python3 -B tests/recovery.py -k restore_
 
 Merged ticket 10 from `feature/evidence-ingestion` at `c01f47f` without conflicts. No recovery changes were needed. With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 230.425 s, including 174 tooling tests in 185.371 s. `git diff --cached --check` passed.
 
-Clean CI, independent reviews and integration pending with the coordinator.
+Clean CI passed full verification and Docker checks, including 16 recovery tests. Independent Standards and Spec reviews each reported zero findings. CodeRabbit passed. Review checks passed before and after fast-forwarding `feature/evidence-ingestion` to `e19c46c8c2e56a30bbc7cb3571828a7f50182e4a`.
