@@ -63,3 +63,8 @@ User stories: 25, 26, 27, 28, 29, 30
 - A writer holding the same key can still roll back. If the five-second wait expires before acceptance can be confirmed, HTTP 503 `temporarily_unavailable` with `Retry-After: 5` tells the sender to retry with the original key. Only a committed key warrants HTTP 409 `duplicate_contribution`. An earlier 409 could cause the sender to discard evidence that never committed.
 - The new shared SQLite HTTP test holds the key and totals in one uncommitted transaction. Against the pre-merge handlers the retry returned 500 instead of 503. With ticket 05 it passed in 5.14 s, including the retry header, 409 after commit and all four totals counted once on the Evidence page.
 - With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 260,086 ms, including 75 Rust tests, desktop and mobile Chromium and 174 tooling tests. Clean CI, reviews and integration remain with the coordinator.
+
+## Tickets 09 and 03 integration
+
+- Merged `feature/evidence-ingestion` at `d09975105fec7b90c7337dcf3632d1ee3f78ba96` into `27d0470` without conflicts. The original ticket base remains unchanged. The strict submission contract and same-key contention regression both passed.
+- With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed on `37e290f9a18455685cd48a704cff48a8c1c06101` in 458,792 ms. Checks covered formatting, Clippy, 80 Rust tests (25 evidence tests in 5.59 s), frontend checks and build, desktop and mobile Chromium and 174 tooling tests in 354.477 s. The coordinator handles clean CI, reviews and integration.
