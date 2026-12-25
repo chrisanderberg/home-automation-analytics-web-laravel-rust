@@ -358,6 +358,35 @@ signal.pause()
             self.assertIn("press Enter", self.command("discover", "sample", input="").stderr)
         self.assertFalse(session.exists())
 
+    def test_evidence_rehearsal(self):
+        with self.start("sample", "--scenario", "populated") as (url, guide):
+            self.assertTrue("./trial send sample" in guide)
+            self.assertEqual(browser.journey(url.geturl(), "375", str(self.root), "rehearsal"), 0)
+        with self.start("sample") as (url, _):
+            self.assertEqual(browser.journey(url.geturl(), "1280", str(self.root), "restarted"), 0)
+
+    def test_evidence_sender(self):
+        def check(action, expected, name="sample", success=True):
+            result = self.command(action, name)
+            output = result.stdout + result.stderr
+            self.assertFalse(re.search(
+                r"(?i)authorization|bearer|[0-9a-f]{64}|[0-9a-f-]{36}|acceptable_ms|control_id|traceback", output
+            ), "Private sender output detected")
+            self.assertEqual(result.returncode == 0, success)
+            self.assertTrue(expected in output, "Missing sender guidance")
+
+        with self.start("sample", "--scenario", "populated"):
+            check("send", "Accepted")
+            check("retry", "Duplicate")
+            with self.start("other", "--scenario", "populated"):
+                check("retry", "Nothing to retry", "other", False)
+        check("retry", "Start a local", success=False)
+        with self.start("sample"):
+            check("retry", "Duplicate")
+        self.assertEqual(self.command("reset", "sample").returncode, 0)
+        with self.start("sample"):
+            check("retry", "Nothing to retry", success=False)
+
     def test_discovery_requires_running_populated_trial(self):
         with self.start("blank", "--scenario", "empty"):
             for name in ("missing", "blank"):
@@ -366,6 +395,8 @@ signal.pause()
                 self.assertIn(f"./trial start {name} --scenario populated", result.stderr)
 
     def test_discovery_rejected_credential_is_private(self):
+        with self.start("sample", "--scenario", "populated"):
+            self.assertEqual(self.command("send", "sample").returncode, 0)
         app = self.root / test_setup.APP
         app.rename(self.root / "app")
         app.write_text(f'''#!/bin/sh
@@ -379,7 +410,10 @@ exec "{self.root}/app" "$@"
             result = self.command("discover", "sample", input="")
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue("401" in result.stderr and "Restart" in result.stderr)
-            output = guide + self.get(url)[0] + result.stdout + result.stderr
+            retry = self.command("retry", "sample")
+            self.assertNotEqual(retry.returncode, 0)
+            self.assertTrue("401" in retry.stderr and "./trial retry sample" in retry.stderr)
+            output = guide + self.get(url)[0] + result.stdout + result.stderr + retry.stdout + retry.stderr
             pattern = r"(?i)authorization|bearer|[0-9a-f]{64}|synthetic-replacement|unauthorized"
             self.assertTrue(re.search(pattern, output) is None, "Private discovery output detected")
 

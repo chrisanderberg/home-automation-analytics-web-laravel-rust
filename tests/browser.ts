@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
@@ -1025,9 +1026,89 @@ async function isolatedPage(
     return { page, close };
 }
 
-async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean) {
+async function evidenceRehearsal(page: Page, cwd: string, restarted: boolean) {
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const link = (name: string) => page.getByRole('link', { name, exact: true }).click();
+    const text = (name: string) => page.getByText(name, { exact: true }).waitFor();
+    const sender = (action: string, expected: string, status = 0) => {
+        const result = spawnSync('./trial', [action, 'sample'], { cwd, encoding: 'utf8', timeout: 10000 });
+        assert.equal(result.status, status);
+        const output = result.stdout + result.stderr;
+        assert(!/bearer|authorization|[a-f0-9]{64}|[a-f0-9-]{36}|acceptable_ms|control_id/i.test(output));
+        assert(output.includes(expected));
+    };
+    const refresh = async () => {
+        const response = page.waitForResponse('**/evidence');
+        await button('Refresh evidence').click();
+        await response;
+        await button('Refresh evidence').click({ trial: true });
+    };
+    const filters = async (state: string) => {
+        const selections = [
+            ['Model', state + ': Sunset'],
+            ['Condition', 'Active: All'],
+            ['Evaluation variant', 'Active: Default'],
+        ].map(([name, label]) => ({ select: page.getByRole('combobox', { name, exact: true }), label }));
+        for (const { select, label } of selections) await select.selectOption({ label });
+        return async () => {
+            for (const { select, label } of selections)
+                assert.equal(await select.locator(':checked').innerText(), label);
+        };
+    };
+    const totals = async () => {
+        for (const value of ['90000 ms', '5000 ms', '2', '1']) await text(value);
+    };
+    const show = page.getByRole('checkbox', { name: 'Show archived models (1)' });
+    const remove = button('Delete model Sunset');
+    await page.getByRole('link', { name: /Garden lights/ }).click();
+    if (!restarted) {
+        step = 'accumulate trial evidence through the sender';
+        await link('Evidence');
+        await text('60000 ms');
+        const active = await filters('Active');
+        sender('send', 'Accepted');
+        await refresh();
+        await totals();
+        await active();
+        sender('retry', 'Duplicate');
+        await refresh();
+        await totals();
+        await active();
+        step = 'reject a fresh trial contribution after archive';
+        await link('Back to control');
+        await button('Archive model Sunset').click();
+        await show.check();
+        assert(await remove.isDisabled());
+        sender('send', 'inactive', 1);
+        await link('Evidence');
+        await text('Archived');
+        await totals();
+        step = 'clear archived trial evidence while preserving filters';
+        const archived = await filters('Archived');
+        await button('Reset Sunset / All / Default').click();
+        await button('Confirm reset').click();
+        await text('No evidence yet.');
+        await archived();
+        await button('Clear filters').click();
+        await link('Back to control');
+    }
+    step = 'verify archived deletion eligibility and duplicate protection after clearing';
+    await show.check();
+    assert(await remove.isEnabled());
+    await link('Evidence');
+    await text('No evidence yet.');
+    sender('retry', 'Duplicate');
+    await refresh();
+    await text('No evidence yet.');
+    await page.reload();
+    await text('No evidence yet.');
+}
+
+async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean, cwd: string) {
     step = 'check trial collection';
     await page.goto(url.href);
+    if (scenario === 'rehearsal' || scenario === 'restarted')
+        return evidenceRehearsal(page, cwd, scenario === 'restarted');
     if (scenario === 'empty') {
         const first = page.getByRole('button', { name: 'Create your first control' });
         await first.waitFor();
@@ -1099,7 +1180,7 @@ async function run() {
             step = 'open isolated page';
             const { page, close } = await isolatedPage(browser, url, viewport, hasTouch);
             if (scenario) {
-                await trial(page, url, scenario, hasTouch);
+                await trial(page, url, scenario, hasTouch, database);
                 await close();
                 continue;
             }

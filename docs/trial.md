@@ -96,6 +96,48 @@ If authentication fails, restart the trial and rerun the command.
 If you pressed Enter too soon, rerun before saving. If Timer is missing
 or Clock already exists in any capitalization, use a fresh name for the trial or reset it.
 
+## Rehearse evidence ingestion
+
+Use two terminals in this checkout and an unused trial name. Like discovery,
+the sender requires a running local populated trial without `--protected-origin`.
+It discovers Garden lights, Sunset, All and Default by name. Leave these names
+unchanged. The launcher handles authentication. Keep the trial directory private.
+
+Each send uses a fresh key. Retry uses the pending key after an uncertain
+outcome, otherwise the most recently accepted key. The sender saves those
+keys and their target identifiers privately in the trial directory. If
+interrupted, run `./trial retry rehearsal` before sending again.
+
+1. Run `./trial start rehearsal --scenario populated` and open the printed URL.
+   Open **Garden lights** then **Evidence**. Sunset / All / Default starts
+   with 60000 ms acceptable, 0 ms unacceptable and zero transitions.
+   Choose **Active: Sunset**, **Active: All** and **Active: Default**.
+2. In the second terminal run `./trial send rehearsal`. Expect **Accepted**.
+   Choose **Refresh evidence**. Check that the three filters remain selected
+   and the totals now read 90000 ms, 5000 ms, 2 to acceptable and 1 to
+   unacceptable. Run `./trial retry rehearsal`. Expect **Duplicate**.
+   Refresh again and check the totals are unchanged.
+3. Choose **Back to control** and **Archive model Sunset**. Show archived
+   models. Deletion is blocked. Run `./trial send rehearsal` again. Expect
+   rejection of this fresh contribution because the combination is inactive.
+   Open **Evidence** and check Sunset is archived and the totals are unchanged.
+4. Select **Archived: Sunset**, **Active: All** and **Active: Default**.
+   Choose **Reset** on that row. Review the four values and the delayed
+   contribution warning. Coordinate pending submissions before a real reset.
+   Choose **Confirm reset**. Check all three filters remain selected, then
+   clear them and check there is no evidence. Return to the control and
+   show archived models. Sunset should now allow deletion. Leave it archived.
+5. Run `./trial retry rehearsal`. Expect **Duplicate** for the earlier
+   accepted contribution. Reopen **Evidence** and check it remains empty.
+   Stop with Ctrl+C and run `./trial start rehearsal`. Reopen the printed
+   URL, check Sunset remains archived, retry again and refresh. Expect
+   **Duplicate** and no evidence.
+6. A row reset clears only the reviewed combination and retains accepted
+   identifiers. To discard the whole rehearsal, stop the server, run
+   `./trial reset rehearsal` and `./trial start rehearsal`. Sunset is active
+   with the original 60000 ms and `./trial retry rehearsal` has nothing to
+   retry. Stop and run `./trial retire rehearsal` to remove this trial.
+
 ## Optional LAN access
 
 Use a dedicated HTTPS origin on an operator-managed reverse proxy on the

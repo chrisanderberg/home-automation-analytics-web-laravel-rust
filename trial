@@ -150,7 +150,59 @@ def discovery_session(root, port, options, leases):
     return session
 
 
-def discover(root, name):
+def send_evidence(root, action, request):
+    pending = root / "sender.pending"
+    accepted = root / "sender.accepted"
+    if any(path.is_symlink() for path in (pending, accepted)):
+        sys.exit("Trial files must not be symbolic links.")
+    if action == "send":
+        if pending.exists():
+            sys.exit("Retry the pending contribution with ./trial retry before sending another.")
+        experiment = request("experiments/lookup", {"name": "Garden lights"})
+
+        def identifier(group, name):
+            for entry in experiment[group]:
+                if entry["name"] == name:
+                    return entry["id"]
+            sys.exit(f"{name} is missing. Start a fresh populated trial.")
+
+        identifiers = [str(uuid.uuid4()), experiment["control"]["id"],
+                       identifier("models", "Sunset"), identifier("conditions", "All"),
+                       identifier("variants", "Default")]
+        # Publish a complete retry record before the first submission.
+        staging = root / "sender.tmp"
+        staging.unlink(missing_ok=True)
+        with staging.open("x") as file:
+            file.write(" ".join(identifiers))
+        staging.replace(pending)
+    source = pending if pending.exists() else accepted
+    if not source.exists():
+        sys.exit("Nothing to retry. Send a contribution first.")
+    key, control, model, condition, variant = map(uuid.UUID, source.read_text().split())
+    status, error = request("evidence", {
+        "control_id": str(control), "model_id": str(model),
+        "condition_id": str(condition), "variant_id": str(variant),
+        "acceptable_ms": 30000, "unacceptable_ms": 5000,
+        "to_acceptable": 2, "to_unacceptable": 1,
+    }, str(key))
+    if status == 204 or (status == 409 and error == "duplicate_contribution"):
+        if source == pending:
+            pending.replace(accepted)
+        if status == 204:
+            print("Accepted. Refresh evidence for Garden lights / Sunset / All / Default.")
+        else:
+            print("Duplicate. This key was already accepted. Refresh evidence to check unchanged totals.")
+        return
+    if status == 422:
+        pending.unlink(missing_ok=True)
+        if error == "inactive_combination":
+            sys.exit("Rejected. The combination is inactive. Refresh evidence to check unchanged totals.")
+        sys.exit("Rejected. Check the definitions and totals in Garden lights.")
+    recovery = "Restart the trial and " if status == 401 else "Wait and "
+    sys.exit(f"Submission failed (HTTP {status}). {recovery}run ./trial retry {root.name}.")
+
+
+def run_guide(root, name, action):
     hint = f"Start a local populated trial with ./trial start {name} --scenario populated (choose an unused name if needed)."
     path = session_path(root)
     if path.is_symlink() or not path.is_file():
@@ -163,13 +215,15 @@ def discover(root, name):
                 sys.exit(hint)
             process = Path("/proc") / str(int(pid))
             lease = process / "fd" / str(int(descriptor))
-            walkthrough(session, host, int(port), token, hint, lease)
+            walkthrough(session, host, int(port), token, hint, lease, root, action)
         except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
+            if action != "discover":
+                sys.exit(f"Sender interrupted. Check the trial and run ./trial retry {name} before sending again.")
             sys.exit(f"Discovery could not read the trial. {hint}")
 
 
-def walkthrough(session, host, port, token, hint, lease):
-    def request(endpoint, body=None):
+def walkthrough(session, host, port, token, hint, lease, root, action):
+    def request(endpoint, body=None, key=None):
         with closing(HTTPConnection(host, port, timeout=5)) as connection:
             connection.connect()
             # A draining child can keep the lock after giving up its port.
@@ -187,11 +241,16 @@ def walkthrough(session, host, port, token, hint, lease):
             ):
                 sys.exit(hint)
             headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+            if key:
+                headers["Idempotency-Key"] = key
             connection.request("POST" if body else "GET", "/api/v1/" + endpoint,
                                json.dumps(body) if body else None, headers)
             response = connection.getresponse()
-            if response.status in (401, 503):
+            if not key and response.status in (401, 503):
                 sys.exit(f"Discovery unavailable (HTTP {response.status}). Restart the trial and try again.")
+            if key:
+                error = json.load(response)["error"] if response.status in (409, 422) else None
+                return response.status, error
             if response.status == 404:
                 if endpoint == "definitions/lookup":
                     return None
@@ -199,6 +258,9 @@ def walkthrough(session, host, port, token, hint, lease):
             if response.status != 200:
                 sys.exit(f"Discovery failed (HTTP {response.status}). {hint}")
             return json.load(response)
+
+    if action != "discover":
+        return send_evidence(root, action, request)
 
     def display(entry):
         return json.dumps(entry["name"])[1:-1]
@@ -325,6 +387,9 @@ def start(root, name, model, origin, lock, checkout, scenario):
                 f"Run {restart} --model {alternate} to see {MODELS[alternate]} in the banner. "
                 f"After stopping, run ./trial reset {name} then {restart} for Sunset."
             )
+        if session:
+            instructions = (f"Inspect Garden lights evidence, run ./trial send {name} in another terminal "
+                            f"and refresh. Use ./trial retry {name} to repeat it. " + instructions)
         print(f"{url} {route} Expect {banner}. {instructions}", flush=True)
         trial_failure(root, "serve", f"exit status {server.wait()}")
 
@@ -339,7 +404,7 @@ def main():
         sys.exit("Worktree retirement in progress.")
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["start", "reset", "retire", "discover"])
+    parser.add_argument("action", choices=["start", "reset", "retire", "discover", "send", "retry"])
     parser.add_argument("name")
     parser.add_argument("--scenario", choices=SCENARIOS)
     parser.add_argument("--model", choices=MODELS)
@@ -357,8 +422,16 @@ def main():
     paths = (storage, parent.parent, parent, root, lock_path)
     if any(path.is_symlink() for path in paths):
         sys.exit("Trial directories and locks must not be symbolic links.")
-    if args.action == "discover":
-        return discover(root, args.name)
+    # Serialize sender state changes with each other and whole-trial cleanup.
+    directory = None
+    if root.is_dir() and (args.action in ("send", "retry", "reset", "retire") or (root / "resetting").exists()):
+        directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit("A trial operation is in progress. Try again.")
+    if args.action in ("discover", "send", "retry"):
+        return run_guide(root, args.name, args.action)
     parent.mkdir(parents=True, exist_ok=True)
     lock = lock_path.open("a")
     try:
@@ -403,6 +476,8 @@ def main():
         if args.action == "reset":
             print(f"Reset to {scenario or 'Sunset'}. Run ./trial start {args.name}")
             return
+    if directory is not None:
+        os.close(directory)
     for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(signum, lambda *_: sys.exit(0))
     start(root, args.name, args.model, args.protected_origin, lock, checkout, scenario)
