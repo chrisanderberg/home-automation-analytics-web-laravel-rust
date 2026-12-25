@@ -6,6 +6,28 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright';
 
 let step = 'read journey arguments';
 
+type EvidenceContribution = {
+    control_id: string;
+    model_id: string;
+    condition_id: string;
+    variant_id: string;
+    acceptable_ms: number;
+    unacceptable_ms: number;
+    to_acceptable: number;
+    to_unacceptable: number;
+};
+
+async function submitEvidence(page: Page, data: EvidenceContribution) {
+    const response = await page.request.post(new URL('/api/v1/evidence', page.url()).href, {
+        headers: {
+            Authorization: `Bearer ${process.env.ANALYTICS_API_TOKEN}`,
+            'Idempotency-Key': crypto.randomUUID(),
+        },
+        data,
+    });
+    assert.equal(response.status(), 204);
+}
+
 async function downloadEvidence(page: Page, hasTouch: boolean) {
     step = 'download complete evidence and check spreadsheet guidance';
     const link = page.getByRole('link', { name: 'Download full control CSV' });
@@ -119,23 +141,16 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
         variant = 'Strict',
         [acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable] = [1200, 3400, 5, 7],
     ) => {
-        const response = await page.request.post(new URL('/api/v1/evidence', page.url()).href, {
-            headers: {
-                Authorization: `Bearer ${process.env.ANALYTICS_API_TOKEN}`,
-                'Idempotency-Key': crypto.randomUUID(),
-            },
-            data: {
-                control_id: copied.get('control Porch lighting'),
-                model_id: copied.get('model Sunset'),
-                condition_id: copied.get('condition Rainy'),
-                variant_id: copied.get(`evaluation variant ${variant}`),
-                acceptable_ms,
-                unacceptable_ms,
-                to_acceptable,
-                to_unacceptable,
-            },
+        await submitEvidence(page, {
+            control_id: copied.get('control Porch lighting')!,
+            model_id: copied.get('model Sunset')!,
+            condition_id: copied.get('condition Rainy')!,
+            variant_id: copied.get(`evaluation variant ${variant}`)!,
+            acceptable_ms,
+            unacceptable_ms,
+            to_acceptable,
+            to_unacceptable,
         });
-        assert.equal(response.status(), 204);
     };
     await submit();
     step = 'switch rankings from the first active variant to Strict';
@@ -590,23 +605,16 @@ async function rankingPopulation(page: Page, url: URL, hasTouch: boolean) {
         ['Weekend', 1],
     ] as const) {
         const condition_id = await copyId(page, `condition ${condition}`, hasTouch);
-        const response = await page.request.post(new URL('/api/v1/evidence', url).href, {
-            headers: {
-                Authorization: `Bearer ${process.env.ANALYTICS_API_TOKEN}`,
-                'Idempotency-Key': crypto.randomUUID(),
-            },
-            data: {
-                control_id,
-                model_id,
-                condition_id,
-                variant_id,
-                acceptable_ms,
-                unacceptable_ms: 1,
-                to_acceptable: 1,
-                to_unacceptable: 1,
-            },
+        await submitEvidence(page, {
+            control_id,
+            model_id,
+            condition_id,
+            variant_id,
+            acceptable_ms,
+            unacceptable_ms: 1,
+            to_acceptable: 1,
+            to_unacceptable: 1,
         });
-        assert.equal(response.status(), 204);
     }
     step = 'rerank Weekend alone and restore active defaults';
     await link('Rankings').click();
@@ -679,23 +687,16 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     ].entries()) {
         for (const [j, score] of scores.entries()) {
             if (!score) continue;
-            const response = await page.request.post(new URL('/api/v1/evidence', page.url()).href, {
-                headers: {
-                    Authorization: `Bearer ${process.env.ANALYTICS_API_TOKEN}`,
-                    'Idempotency-Key': crypto.randomUUID(),
-                },
-                data: {
-                    control_id: props.control.id,
-                    model_id: props.models[i].id,
-                    condition_id: props.conditions[0].id,
-                    variant_id: props.variants[j].id,
-                    acceptable_ms: score,
-                    unacceptable_ms: 100 - score,
-                    to_acceptable: 1,
-                    to_unacceptable: 1,
-                },
+            await submitEvidence(page, {
+                control_id: props.control.id,
+                model_id: props.models[i].id,
+                condition_id: props.conditions[0].id,
+                variant_id: props.variants[j].id,
+                acceptable_ms: score,
+                unacceptable_ms: 100 - score,
+                to_acceptable: 1,
+                to_unacceptable: 1,
             });
-            assert.equal(response.status(), 204);
         }
     }
     step = 'verify shared ranks and distinct choices';

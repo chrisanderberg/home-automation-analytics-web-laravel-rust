@@ -26,3 +26,8 @@ User stories: 4, 16, 17, 18, 19, 20
 - Chromium first failed at missing definitions. Both desktop keyboard and mobile touch journeys passed, including the Experiment link, Weekend moving from rank 2 to 1, Clear, Select all, archived-only model and variant options, archived control reporting and restoring defaults.
 - Parallel setup, full verification and diff checks passed. Full verification covered Rust formatting, Clippy, 94 Rust tests, TypeScript, frontend checks and build, both Chromium sizes and 187 tooling tests. The feature branch was already merged at the recorded base.
 - Ticket remains claimed for coordinator review, CI and integration.
+
+## Standards follow-up
+
+- Extracted one typed browser helper for evidence submission, bearer authentication, a fresh idempotency key per request and the HTTP 204 assertion. Reset, population and comparison journeys retain their synthetic measurements inline.
+- `./verify full` passed with 96 Rust tests, frontend checks and build, desktop and mobile Chromium, and 187 tooling tests. `git diff --check` passed.
