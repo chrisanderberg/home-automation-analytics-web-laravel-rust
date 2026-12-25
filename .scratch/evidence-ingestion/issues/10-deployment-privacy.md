@@ -75,3 +75,16 @@ Fast-forwarded feature/evidence-ingestion to
 verification and Docker checks. Independent Standards and Spec reviews
 each reported zero findings. CodeRabbit passed. The review receipt
 passed before and after integration.
+
+## Assembled Spec review correction
+
+On feature/evidence-ingestion at ff0bb9b3229b7af51032f5df143dc7126068d33e,
+the regression reproduced synthetic private text in unittest reports for
+malformed HTTP status lines in both storage growth and recovery. Both
+checks now suppress HTTP and value exception details during requests,
+reads and decoding. Empty acknowledgment checks report no receipt bytes.
+
+With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `python3 -B tests/deployment.py EvidencePrivacy Deployment.test_evidence_storage_growth`
+passed in 16.147 s and `python3 -B tests/recovery.py Recovery.test_restore_evidence_and_duplicate_protection_together`
+passed in 16.953 s. `./verify full` passed in 248.53 s, including all
+184 tooling tests in 203.696 s.

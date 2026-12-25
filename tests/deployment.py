@@ -2,7 +2,7 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from http.client import HTTPConnection
+from http.client import BadStatusLine, HTTPConnection
 from io import StringIO
 import json
 import os
@@ -20,7 +20,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from lifecycle import check_private
-from recovery import InterruptibleTest, defer_interrupts, run_suite
+from recovery import InterruptibleTest, defer_interrupts, private_response, run_suite
 from tooling.application import ROOT, build_artifact
 
 
@@ -41,6 +41,37 @@ def compose(key, token=""):
         cwd=ROOT, env=env,
         text=True, capture_output=True, timeout=15,
     )
+
+
+class EvidencePrivacy(unittest.TestCase):
+    def test_malformed_responses_keep_private_text_out_of_tracebacks(self):
+        from recovery import Recovery
+
+        growth = Deployment()
+        growth.port = 8000
+        recovery = Recovery()
+        recovery.env = {}
+        with (patch.object(growth, "start") as start,
+              patch.object(recovery, "create_combination", return_value=range(4)),
+              patch.object(recovery, "start_app", return_value=("app", 8000)),
+              patch.object(HTTPConnection, "connect"), patch.object(HTTPConnection, "request"),
+              patch.object(HTTPConnection, "getresponse") as response):
+            start.return_value.poll.return_value = None
+            for check, status in (
+                (growth.test_evidence_storage_growth, 302),
+                (recovery.test_restore_evidence_and_duplicate_protection_together, 204),
+            ):
+                response.return_value.status = status
+                for stage, error in (("status", BadStatusLine(PROBE)), ("read", ValueError(PROBE))):
+                    with self.subTest(check=check.__name__, stage=stage):
+                        response.side_effect = error if stage == "status" else None
+                        response.return_value.read.side_effect = error if stage == "read" else None
+                        report = StringIO()
+                        operation = unittest.FunctionTestCase(check)
+                        result = unittest.TextTestRunner(stream=report).run(operation)
+                        self.assertFalse(PROBE in report.getvalue(), "Private response in unittest output")
+                        self.assertEqual(len(result.failures), 1)
+                        self.assertTrue("Invalid deployment response" in report.getvalue())
 
 
 class Deployment(InterruptibleTest):
@@ -105,6 +136,7 @@ class Deployment(InterruptibleTest):
             else:
                 self.fail("Production server did not start")
 
+            @private_response()
             def post(path, data, status, **headers):
                 client.request("POST", path, json.dumps(data),
                                {"Content-Type": "application/json", **headers})
@@ -115,11 +147,13 @@ class Deployment(InterruptibleTest):
 
             browser = {"Sec-Fetch-Site": "same-origin"}
             created, _ = post("/controls", {"name": CONTROL}, 302, **browser)
-            control = urlsplit(created.getheader("Location")).path
+            with private_response():
+                control = urlsplit(created.getheader("Location")).path
             post(f"{control}/models", {"name": DEFINITION}, 302, **browser)
             auth = {"Authorization": f"Bearer {token}"}
             _, body = post("/api/v1/experiments/lookup", {"name": CONTROL}, 200, **auth)
-            experiment = json.loads(body)
+            with private_response():
+                experiment = json.loads(body)
             contribution = {
                 "control_id": experiment["control"]["id"],
                 "model_id": experiment["models"][0]["id"],
@@ -132,7 +166,7 @@ class Deployment(InterruptibleTest):
                 while accepted < target:
                     headers = {**auth, "Idempotency-Key": str(uuid.uuid4())}
                     _, receipt = post("/api/v1/evidence", contribution, 204, **headers)
-                    self.assertFalse(receipt, "Expected an empty acknowledgment")
+                    self.assertTrue(not receipt, "Expected an empty acknowledgment")
                     accepted += 1
                 snapshot = self.database.with_name("snapshot.sqlite")
                 with closing(sqlite3.connect(self.database)) as source, closing(sqlite3.connect(snapshot)) as copy:

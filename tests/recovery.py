@@ -1,7 +1,7 @@
 """Exercise the recovery commands on disposable Compose projects only."""
 import base64
-from contextlib import closing
-from http.client import HTTPConnection
+from contextlib import closing, contextmanager
+from http.client import HTTPConnection, HTTPException
 import json
 import os
 from pathlib import Path
@@ -19,6 +19,14 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 local_docker_environment = runpy.run_path(str(ROOT / "maintenance.py"))["local_docker_environment"]
 defer_interrupts = runpy.run_path(str(ROOT / "setup"))["defer_interrupts"]
+
+
+@contextmanager
+def private_response():
+    try:
+        yield
+    except (HTTPException, ValueError):
+        raise AssertionError("Invalid deployment response") from None
 
 
 def docker_environment():
@@ -246,17 +254,20 @@ class Recovery(Installation):
             body = {"control_id": control, "model_id": model, "condition_id": condition,
                     "variant_id": variant, "acceptable_ms": 1200, "unacceptable_ms": 3400,
                     "to_acceptable": 5, "to_unacceptable": 7}
-            with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+            with private_response(), closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
                 client.request("POST", "/api/v1/evidence", json.dumps(body), headers)
                 response = client.getresponse()
                 self.assertEqual(response.status, status)
-                if status == 409:
-                    self.assertTrue(json.loads(response.read()) == {"error": "duplicate_contribution"})
+                receipt = response.read()
+                if status == 204:
+                    self.assertTrue(not receipt, "Expected an empty acknowledgment")
+                else:
+                    self.assertTrue(json.loads(receipt) == {"error": "duplicate_contribution"})
 
         inertia_headers = {"X-Inertia": "true"}
 
         def check_totals(copies):
-            with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+            with private_response(), closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
                 client.request("GET", path + "/evidence", headers=inertia_headers)
                 response = client.getresponse()
                 if response.status == 409 and response.getheader("X-Inertia-Version"):
@@ -282,7 +293,7 @@ class Recovery(Installation):
         _, port = self.start_app()
         check_totals(copies=1)
         for group, identifier in (("models", model), ("conditions", condition), ("variants", variant)):
-            with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+            with private_response(), closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
                 client.request("DELETE", f"{path}/{group}/{identifier}",
                                json.dumps({"id": identifier, "confirmed": True, "revision": 1}),
                                {"Content-Type": "application/json", "Accept": "application/json",
