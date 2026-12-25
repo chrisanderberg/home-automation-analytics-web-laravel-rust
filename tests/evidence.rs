@@ -177,11 +177,43 @@ async fn a_failed_first_attempt_leaves_its_key_available() {
     with_senders(async |app, peer, contribution| {
         let mut invalid = contribution.clone();
         invalid["acceptable_ms"] = json!(-1);
-        submit(app, KEY, &invalid).await.assert_status(422);
+        submit(app, KEY, &invalid)
+            .await
+            .assert_status(422)
+            .assert_exact_json(json!({"error":"invalid_payload"}));
         let mut unknown = contribution.clone();
         unknown["model_id"] = json!("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
         submit(peer, KEY, &unknown).await.assert_status(422);
         submit(app, KEY, &contribution).await.assert_no_content();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn contribution_requires_an_object_without_repeated_fields() {
+    with_senders(async |app, peer, contribution| {
+        let positional = json!([
+            contribution["control_id"],
+            contribution["model_id"],
+            contribution["condition_id"],
+            contribution["variant_id"],
+            1200,
+            3400,
+            5,
+            7
+        ]);
+        let repeated = contribution.to_string().replacen('{', r#"{"acceptable_ms":1,"#, 1);
+        for body in [repeated, positional.to_string()] {
+            app.post(EVIDENCE)
+                .token(token())
+                .header("idempotency-key", KEY)
+                .header("content-type", "application/json")
+                .body(body)
+                .await
+                .assert_status(422)
+                .assert_exact_json(json!({"error":"invalid_payload"}));
+        }
+        submit(peer, KEY, &contribution).await.assert_no_content();
     })
     .await;
 }

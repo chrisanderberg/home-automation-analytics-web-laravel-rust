@@ -35,3 +35,9 @@ Merged feature/evidence-ingestion at 13e704fefc2ef1b7fc6c0b93cd6cd93e216e09be in
 After the merge, `./verify full` passed in 267.04 s with formatting, Clippy, 57 Rust tests, frontend checks and build, Chromium and 174 tooling tests.
 
 Ticket CI on cf1e84a passed full verification but failed two Docker recovery tests. Reproduced both failures at backup. The synthetic pre-totals installations retained the later registry migration, leaving a gap in migration history. Updated only the fixture to remove the registry and its migration before reverting totals. Both focused recovery tests passed in 31.512 s. Production recovery behavior remains unchanged.
+
+Spec review passed. Addressed the three Standards findings by renaming both checks to `is_accepted`, checking the original JSON object before Laravel typed validation of nonnegative increments, and sharing the 409 and 500 responses between middleware and handler. Authentication and accepted-key lookup still precede body extraction.
+
+The new HTTP regression test failed in 2.793 s when a positional array returned 204. All six focused evidence tests passed in 4.219 s after the fix. The regression covers repeated fields, positional arrays and reuse of the rejected key. The negative increment test also checks the exact JSON error.
+
+After Standards fixes, `./verify full` passed in 255.29 s, including 58 Rust tests, frontend checks and build, desktop and mobile Chromium and 174 tooling tests. The feature tip remained at 13e704f. Clean CI, re-review and integration remain with the coordinator.

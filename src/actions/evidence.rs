@@ -1,19 +1,24 @@
 use laravel::{db, str::Uuid};
 
-#[derive(serde::Deserialize)]
+#[laravel::input]
+#[validate(anyone)]
 #[serde(deny_unknown_fields)]
 pub struct Contribution {
     control_id: Uuid,
     model_id: Uuid,
     condition_id: Uuid,
     variant_id: Uuid,
+    #[validate(min_value(0))]
     acceptable_ms: i64,
+    #[validate(min_value(0))]
     unacceptable_ms: i64,
+    #[validate(min_value(0))]
     to_acceptable: i64,
+    #[validate(min_value(0))]
     to_unacceptable: i64,
 }
 
-pub async fn accepted(key: Uuid) -> laravel::Result<bool> {
+pub async fn is_accepted(key: Uuid) -> laravel::Result<bool> {
     db::table("accepted_contributions")
         .filter(db::col("id").eq(key))
         .exists()
@@ -31,7 +36,7 @@ pub enum Acceptance {
 pub async fn accept(key: Uuid, input: Contribution) -> laravel::Result<Acceptance> {
     db::transaction(async |_| {
         // SQLite reserves the writer before this second check, closing the preflight race.
-        if accepted(key).await? {
+        if is_accepted(key).await? {
             return Ok(Acceptance::Duplicate);
         }
         add(key, input).await
@@ -51,7 +56,7 @@ async fn add(key: Uuid, input: Contribution) -> laravel::Result<Acceptance> {
         to_unacceptable,
     } = input;
     let increments = [acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable];
-    if increments.iter().any(|&n| n < 0) || increments == [0; 4] {
+    if increments == [0; 4] {
         return Ok(Acceptance::InvalidPayload);
     }
     let eligible = db::query!(

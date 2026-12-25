@@ -1,4 +1,5 @@
 use crate::actions::evidence;
+use crate::http::{duplicate_contribution, internal_error};
 use laravel::http::{Next, middleware};
 use laravel::{prelude::*, str::Uuid};
 use serde_json::json;
@@ -22,9 +23,9 @@ pub async fn check_contribution(mut request: Request, next: Next) -> Response {
         return Json(json!({"error":"invalid_idempotency_key"})).with_status(400);
     };
     // Request extraction loads JSON before the handler runs.
-    match evidence::accepted(key).await {
-        Ok(true) => return Json(json!({"error":"duplicate_contribution"})).with_status(409),
-        Err(_) => return Json(json!({"error":"internal_error"})).with_status(500),
+    match evidence::is_accepted(key).await {
+        Ok(true) => return duplicate_contribution(),
+        Err(_) => return internal_error(),
         Ok(false) => {}
     }
     request.extensions_mut().insert(ContributionKey(key));

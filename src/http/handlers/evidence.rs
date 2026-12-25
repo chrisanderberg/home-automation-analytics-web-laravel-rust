@@ -1,5 +1,6 @@
 use crate::actions::evidence::{self, Acceptance, Contribution};
 use crate::http::middleware::ContributionKey;
+use crate::http::{duplicate_contribution, internal_error};
 use crate::models::Control;
 use laravel::db;
 use laravel::head::{self, Head};
@@ -49,9 +50,18 @@ pub async fn index(control: Control) -> laravel::Result<Page> {
     Ok(inertia::render("Controls/Evidence", props! { control, rows }))
 }
 
+async fn contribution(request: &Request) -> Option<Contribution> {
+    // Laravel's input map loses repeated fields and Serde also accepts positional arrays.
+    let bytes = request.content()?;
+    if bytes.iter().find(|byte| !byte.is_ascii_whitespace()) != Some(&b'{') {
+        return None;
+    }
+    serde_json::from_slice::<Contribution>(bytes).ok()?;
+    request.validate::<Contribution>().await.ok()
+}
+
 pub async fn store(request: Request) -> Response {
-    let Ok(input) = serde_json::from_slice::<Contribution>(request.content().map_or(&[][..], |bytes| bytes.as_ref()))
-    else {
+    let Some(input) = contribution(&request).await else {
         return Json(json!({"error":"invalid_payload"})).with_status(422);
     };
     let key = request
@@ -61,9 +71,9 @@ pub async fn store(request: Request) -> Response {
     match evidence::accept(key, input).await {
         Ok(Acceptance::InvalidPayload) => Json(json!({"error":"invalid_payload"})).with_status(422),
         Ok(Acceptance::InvalidCombination) => Json(json!({"error":"invalid_combination"})).with_status(422),
-        Ok(Acceptance::Duplicate) => Json(json!({"error":"duplicate_contribution"})).with_status(409),
+        Ok(Acceptance::Duplicate) => duplicate_contribution(),
         Ok(Acceptance::Overflow) => Json(json!({"error":"aggregate_overflow"})).with_status(422),
         Ok(Acceptance::Accepted) => NoContent.into_response(),
-        Err(_) => Json(json!({"error":"internal_error"})).with_status(500),
+        Err(_) => internal_error(),
     }
 }
