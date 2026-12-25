@@ -1,4 +1,5 @@
 pub mod archives;
+pub mod comparisons;
 pub mod conditions;
 pub mod controls;
 pub mod discovery;
