@@ -4,7 +4,11 @@
 
 Blocked by: 03 Enforce the submission contract, 04 Enforce experiment lifecycle during ingestion, 05 Guarantee safe concurrent submissions and retries
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: t3/evidence-ingestion-issue-12
+
+Base: feature/evidence-ingestion at d09975105fec7b90c7337dcf3632d1ee3f78ba96
 
 User stories: 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 30, 31
 
