@@ -767,6 +767,7 @@ async fn compare_requires_distinct_variants_and_only_defaults_to_active_choices(
             .assert_inertia()
             .equals("variants.0.name", "alternate")
             .equals("alternative", default)
+            .equals("summary", Value::Null)
             .equals("rows", json!([]));
         let alternate = initial.json()["props"]["variants"][0]["id"]
             .as_str()
@@ -808,6 +809,8 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
             ("models", "Light"),
             ("models", "Sunset"),
             ("variants", "Strict"),
+            ("variants", "Tied"),
+            ("variants", "Wide"),
         ] {
             app.post(format!("{path}/{group}"))
                 .json(json!({"name":name}))
@@ -817,11 +820,11 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
         let detail = app.get(&path).header("X-Inertia", "true").await.json();
         let props = &detail["props"];
         for (i, scores) in [
-            [90000, 0],
-            [60004, 70006],
-            [50000, 80000],
-            [50000, 80000],
-            [40000, 40000],
+            [90000, 0, 0, 0],
+            [60004, 70006, 80000, 75000],
+            [50000, 80000, 80000, 75000],
+            [50000, 80000, 70000, 60000],
+            [40000, 40000, 40000, 30000],
         ]
         .into_iter()
         .enumerate()
@@ -853,6 +856,13 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
             .equals("rows.0.alternative.score", "70.01%")
             .equals("rows.0.alternative.rank", 3)
             .equals("rows.0.change", "+10.00")
+            .equals(
+                "summary",
+                json!({
+                    "climbs":2, "falls":1, "unchanged":1,
+                    "largest_climb":1, "largest_fall":-2, "leaders_changed":true
+                }),
+            )
             .equals("rows.0.movement", -2)
             .equals("rows.1.baseline.rank", 2)
             .equals("rows.2.baseline.rank", 2)
@@ -868,12 +878,32 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
             .await
             .assert_inertia()
             .equals("rows.0.model", "Fixed")
+            .equals("summary.climbs", 1)
+            .equals("summary.falls", 2)
+            .equals("summary.largest_climb", 2)
+            .equals("summary.largest_fall", -1)
             .equals("rows.0.change", "-10.00")
             .equals("rows.0.movement", 2)
             .equals("rows.1.movement", -1)
             .equals("rows.2.movement", -1)
             .equals("rows.3.movement", 0)
             .missing("rows.4");
+        let tied = props["variants"][2]["id"].as_str().unwrap();
+        let wide = props["variants"][3]["id"].as_str().unwrap();
+        app.get(format!("{report}?baseline={strict}&alternative={tied}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("summary.leaders_changed", true)
+            .equals("summary.unchanged", 2);
+        app.get(format!("{report}?baseline={tied}&alternative={wide}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("summary.leaders_changed", false)
+            .equals("summary.unchanged", 4)
+            .equals("summary.largest_climb", Value::Null)
+            .equals("summary.largest_fall", Value::Null);
     })
     .await;
 }

@@ -36,6 +36,34 @@ pub struct Comparison {
     movement: isize,
 }
 
+#[derive(Serialize)]
+pub struct MovementSummary {
+    climbs: usize,
+    falls: usize,
+    unchanged: usize,
+    largest_climb: Option<isize>,
+    largest_fall: Option<isize>,
+    leaders_changed: bool,
+}
+
+pub fn movement_summary(rows: &[Comparison]) -> Option<MovementSummary> {
+    if rows.is_empty() {
+        return None;
+    }
+    let climbs = rows.iter().filter(|row| row.movement > 0).count();
+    let falls = rows.iter().filter(|row| row.movement < 0).count();
+    Some(MovementSummary {
+        climbs,
+        falls,
+        unchanged: rows.len() - climbs - falls,
+        largest_climb: rows.iter().map(|row| row.movement).max().filter(|&n| n > 0),
+        largest_fall: rows.iter().map(|row| row.movement).min().filter(|&n| n < 0),
+        leaders_changed: rows
+            .iter()
+            .any(|row| (row.baseline.rank == Some(1)) != (row.alternative.rank == Some(1))),
+    })
+}
+
 pub fn matrix(models: Vec<Choice>, conditions: &[Choice], totals: Vec<Totals>) -> Vec<Row> {
     let totals = by_pair(totals);
     let mut rows: Vec<_> = models

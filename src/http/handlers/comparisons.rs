@@ -54,9 +54,10 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
     let rows = data
         .map(|(models, conditions, left, right)| rankings::compare(&models, &conditions, left, right))
         .unwrap_or_default();
+    let summary = rankings::movement_summary(&rows);
     Ok(inertia::render(
         "Controls/Compare",
-        props! {control, variants, baseline, alternative, rows},
+        props! {control, variants, baseline, alternative, rows, summary},
     ))
 }
 
