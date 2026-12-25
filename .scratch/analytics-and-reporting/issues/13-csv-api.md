@@ -14,6 +14,25 @@ Base: f07769e7263587dfd1bca618123db4fe866f9d68
 
 User stories: 38, 39, 40, 42, 43, 44
 
-- [ ] Support GET /api/v1/controls/{control_id}/evidence.csv with the shared export behavior and documented CSV attachment response. Describe authentication, schema and errors in OpenAPI.
-- [ ] Enforce the existing API authentication precedence and error conventions for unavailable configuration, invalid credentials and unknown controls. Keep credentials out of the browser, URLs and diagnostics.
-- [ ] Verify public HTTP exchanges against OpenAPI, including archive access, control isolation, a header-only download and identical CSV bytes across interfaces for unchanged data.
+- [x] Support GET /api/v1/controls/{control_id}/evidence.csv with the shared export behavior and documented CSV attachment response. Describe authentication, schema and errors in OpenAPI.
+- [x] Enforce the existing API authentication precedence and error conventions for unavailable configuration, invalid credentials and unknown controls. Keep credentials out of the browser, URLs and diagnostics.
+- [x] Verify public HTTP exchanges against OpenAPI, including archive access, control isolation, a header-only download and identical CSV bytes across interfaces for unchanged data.
+
+## Comments
+
+Implemented in 40a5d05. The API uses the installation bearer middleware
+and the operator CSV exporter. OpenAPI 1.2.0 documents the attachment,
+columns, authentication and errors. Malformed and unknown control IDs
+return the same JSON 404 after authentication.
+
+The initial unavailable-configuration request returned 404 instead of 503.
+The next tests caught the default 404 body, missing attachment contract
+and acceptance of a UUID without hyphens. All 11 OpenAPI and three export
+tests passed, including byte equality for empty and archived controls
+with a second control present.
+
+./setup --parallel passed. Merging feature/analytics-and-reporting before
+and after verification reported the original base was current. ./verify
+full passed in 321989 ms, including formatting, Clippy, 94 Rust tests,
+frontend checks and build, Chromium and 187 tooling tests. Independent
+review, CI and integration remain with the coordinator.
