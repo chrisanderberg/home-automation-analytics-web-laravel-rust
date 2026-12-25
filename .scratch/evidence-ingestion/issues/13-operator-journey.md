@@ -4,14 +4,20 @@
 
 Blocked by: 04 Enforce experiment lifecycle during ingestion, 06 Filter and refresh evidence, 08 Protect resets against concurrent ingestion
 
-Status: claimed
+Status: resolved
 
 Branch: t3/implement-evidence-ingestion-issue-13
 Base: feature/evidence-ingestion a044b15ed01d350f8cc43ca574f081cea2265d7d
 
 User stories: 18, 19, 21, 22, 24, 25, 26, 28, 29, 30, 35
 
-- [ ] Discover identifiers and contribute through the authenticated API without exposing credentials or requiring handwritten JSON. Keep retry keys available privately for guided steps.
-- [ ] Walk through inspecting existing totals, submitting, refreshing, filtering and retrying. Verify accumulation, duplicate rejection and preservation of filters through refresh and reset.
-- [ ] Archive a definition, observe rejection of a fresh contribution, reset archived evidence and check deletion eligibility. Retry an accepted key and show that cleared totals stay clear.
-- [ ] Restart the trial and verify retained state and duplicate protection. Distinguish a combination reset from resetting the entire trial. Extend launcher and browser checks for isolation and privacy, and document the operator acceptance walkthrough.
+- [x] Discover identifiers and contribute through the authenticated API without exposing credentials or requiring handwritten JSON. Keep retry keys available privately for guided steps.
+- [x] Walk through inspecting existing totals, submitting, refreshing, filtering and retrying. Verify accumulation, duplicate rejection and preservation of filters through refresh and reset.
+- [x] Archive a definition, observe rejection of a fresh contribution, reset archived evidence and check deletion eligibility. Retry an accepted key and show that cleared totals stay clear.
+- [x] Restart the trial and verify retained state and duplicate protection. Distinguish a combination reset from resetting the entire trial. Extend launcher and browser checks for isolation and privacy, and document the operator acceptance walkthrough.
+
+## Implementation verification
+
+- The launcher test first failed on the missing send command, then passed in 2.888 s. It checks private diagnostics, isolated retry state, restart and whole-trial reset. Rejected authentication initially lacked retry guidance and passed after correction in 1.111 s.
+- The rehearsal first failed on missing start guidance. The mobile journey and desktop restart then passed in 3.900 s with the real sender. See [operator walkthrough](../../../docs/trial.md#rehearse-evidence-ingestion).
+- With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./setup --parallel` succeeded. The feature tip remained at the claimed base. `./verify full` passed in 345.05 s on 7c0255bf2473d341b499b8a4ec5b2703e431e9b6 including formatting, Clippy, 85 Rust tests, frontend checks and build, both Chromium viewports and 176 tooling tests. Clean CI, reviews, integration and acceptance remain with the coordinator.
