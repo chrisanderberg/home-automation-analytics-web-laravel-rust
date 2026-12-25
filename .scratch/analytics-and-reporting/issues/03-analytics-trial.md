@@ -14,7 +14,15 @@ Base: feature/analytics-and-reporting at `9b43dc53e58573f7e24bf2dfc96c1f3f1d45f0
 
 User stories: 45
 
-- [ ] Seed Evening lighting with Sunset leading at ±5 minutes and Fixed time at ±30 minutes. Document the expected values from the four totals so the reversal is independently checkable.
-- [ ] Include multiple conditions, ties, a filter that changes rank, archived definitions, missing and insufficient evidence, and a pair rankable on just one side. Provide a fresh synthetic submission with a predictable effect.
-- [ ] Exercise start, restart, submission and reset through the trial launcher and Evidence view. Restart preserves changes and reset restores the original scenario. Keep other trials and ordinary installations isolated.
-- [ ] Keep existing scenarios working until the integrated walkthrough replaces the demonstration. Verify synthetic diagnostics exclude secrets and payloads.
+- [x] Seed Evening lighting with Sunset leading at ±5 minutes and Fixed time at ±30 minutes. Document the expected values from the four totals so the reversal is independently checkable.
+- [x] Include multiple conditions, ties, a filter that changes rank, archived definitions, missing and insufficient evidence, and a pair rankable on just one side. Provide a fresh synthetic submission with a predictable effect.
+- [x] Exercise start, restart, submission and reset through the trial launcher and Evidence view. Restart preserves changes and reset restores the original scenario. Keep other trials and ordinary installations isolated.
+- [x] Keep existing scenarios working until the integrated walkthrough replaces the demonstration. Verify synthetic diagnostics exclude secrets and payloads.
+
+## Implementation and verification
+
+- Added an opt-in analytics scenario in the trial launcher only. It uses the existing private trial database, local sender and retry lifecycle. The synthetic demonstration and ordinary startup are unchanged.
+- Documented the four totals, independent calculation, ranking examples and fresh submission in [the trial guide](../../../docs/trial.md). The analytics tests inspect the rendered Evidence page through HTTP. Report UI and Docker acceptance remain with ticket 15.
+- Red checks rejected the unknown scenario, then exposed missing archived evidence and an unavailable sender. Both focused tests passed with the seeded examples, including simultaneous trials, restart, duplicate retry, reset and diagnostic privacy checks.
+- `./setup --parallel`, `./verify focused tooling test_analytics_trial`, `./verify full` and `git diff --check` passed. Full verification included 85 Rust tests, frontend checks and build, desktop and mobile Chromium, and 187 tooling tests.
+- Feature merge was already up to date at the recorded base. Independent reviews and integration remain with the coordinator.
