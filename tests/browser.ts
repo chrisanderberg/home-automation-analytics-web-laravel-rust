@@ -821,9 +821,50 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     if (hasTouch) await sort.tap();
     else await sort.press('Enter');
     assert.match(await rows.first().innerText(), /Light/);
+    step = 'trace shared ranks including two pairs on the same slope';
+    const chart = page.getByRole('button', { name: 'Slope chart', exact: true });
+    const table = page.getByRole('button', { name: 'Table', exact: true });
+    if (hasTouch) await chart.tap();
+    else await chart.press('Enter');
+    const slopes = page.getByRole('figure', { name: 'Shared ranks' });
+    await slopes.waitFor();
+    assert(await rows.first().isHidden());
+    assert.equal(await slopes.getByRole('button').count(), 4);
+    assert(await slopes.getByText('Absent').isHidden());
+    // Read the rendered slopes from top to bottom on the baseline axis.
+    const paths = await slopes.locator('svg line').evaluateAll((lines) =>
+        lines
+            .map((element) => {
+                const line = element as SVGLineElement;
+                return [line.y1.baseVal.value, line.y2.baseVal.value];
+            })
+            .sort(([a], [b]) => a - b),
+    );
+    const [[leader, third], [second, alternativeLeader], overlap, [last, unchanged]] = paths;
+    assert(leader < second && second < third && third < last);
+    assert.equal(leader, alternativeLeader);
+    assert.deepEqual(overlap, [second, alternativeLeader]);
+    assert.equal(last, unchanged);
+    await slopes.getByRole('button', { name: /Fixed All 1 → 3 Fall/ }).waitFor();
+    await slopes.getByRole('button', { name: /Timer All 4 → 4 Unchanged/ }).waitFor();
+    for (const model of ['Light', 'Sunset']) {
+        const pair = slopes.getByRole('button', { name: new RegExp(model + ' All 2 tied → 1 tied Climb') });
+        if (hasTouch) await pair.tap();
+        else await pair.press('Enter');
+        assert.equal(await pair.getAttribute('aria-pressed'), 'true');
+        assert.equal(await slopes.getByRole('button', { pressed: true }).count(), 1);
+    }
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await table.click();
+    assert.match(await rows.first().innerText(), /Light/);
+    step = 'reverse chart slopes with Swap';
+    await chart.click();
     const swap = page.getByRole('button', { name: 'Swap' });
     if (hasTouch) await swap.tap();
     else await swap.press('Enter');
+    await slopes.getByRole('button', { name: /Fixed All 3 → 1 Climb/ }).waitFor();
+    await slopes.getByRole('button', { name: /Light All 1 tied → 2 tied Fall/ }).waitFor();
+    await table.click();
     await page.getByRole('row', { name: /Fixed All 70.00% .* 3 60.00% .* 1 -10.00 pp Climb [+]2/ }).waitFor();
     assert.equal(await rows.count(), 4);
     await disclosure.click();
@@ -852,13 +893,18 @@ async function compareVariants(page: Page, hasTouch: boolean) {
         downloadThroughput: -1,
         uploadThroughput: -1,
     });
+    await chart.click();
+    await slopes.waitFor();
+    assert(await slopes.getByText('Alternative · Strict (Archived)').isVisible());
     const first = page.waitForRequest('**/compare?*');
     const [wide] = await baseline.selectOption({ label: 'Wide' });
     await first;
     assert(await original.isHidden());
+    assert(await slopes.isHidden());
     assert(await alternative.locator('option', { hasText: 'Wide' }).isDisabled());
     const [zero] = await alternative.selectOption({ label: 'Zero' });
     await page.getByText(/No pairs are rankable/).waitFor();
+    assert(await chart.isHidden());
     step = 'retain the newly selected baseline after changing alternative';
     assert.equal(await baseline.inputValue(), wide);
     assert.equal(await alternative.inputValue(), zero);
