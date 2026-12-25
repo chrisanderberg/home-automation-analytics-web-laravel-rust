@@ -27,3 +27,10 @@ Implementation commit `08ffbdbd6d951f5e41bab3ca79d284e7af50b38f` reads both vari
 - Parallel setup passed. Merging the feature branch reported already up to date at the original base.
 - `./verify full` passed with formatting, Clippy, 91 Rust tests, TypeScript, frontend checks and build, Chromium at 1280×800 and 375×812, and 187 tooling tests.
 - Independent CI, review, integration and resolution remain with the coordinator.
+
+## Follow-up on overlapping selections
+
+- Reproduced the CodeRabbit finding in synthetic Chromium with network latency. Selecting Wide as Baseline and then Zero as Alternative before the first response lost Wide on the settled page.
+- Both dropdowns, their disabled choices and Swap now follow the latest pending pair. A loading message replaces the previous results. Finishing a superseded visit cannot clear a newer choice. Settled server props supply the displayed pair again after completion, history navigation or a failed request.
+- The browser journey checks the final pair, hidden stale rows, distinct choices, Back, Swap during a pending change and recovery after a network failure.
+- `./verify full` passed in 249.98 seconds with 94 Rust tests, formatting, Clippy, frontend checks and build, Chromium at 1280×800 and 375×812, and 187 tooling tests. The branch includes feature commit `f07769e` and retains the original `3fa8b89` base.

@@ -601,6 +601,49 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await alternative.selectOption({ label: 'Strict (Archived)' });
     await page.getByRole('row', { name: /Fixed.*Fall -2/ }).waitFor();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    step = 'change both variants before the first comparison returns';
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await create(page, 'evaluation variant', 'Wide');
+    await create(page, 'evaluation variant', 'Zero');
+    await compare.click();
+    await alternative.selectOption({ label: 'Strict (Archived)' });
+    const original = page.getByRole('row', { name: /Fixed.*Fall -2/ });
+    await original.waitFor();
+    const network = await page.context().newCDPSession(page);
+    await network.send('Network.emulateNetworkConditions', {
+        offline: false,
+        latency: 750,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+    });
+    const first = page.waitForRequest('**/compare?*');
+    const [wide] = await baseline.selectOption({ label: 'Wide' });
+    await first;
+    assert(await original.isHidden());
+    assert(await alternative.locator('option', { hasText: 'Wide' }).isDisabled());
+    const [zero] = await alternative.selectOption({ label: 'Zero' });
+    await page.getByText(/No pairs are rankable/).waitFor();
+    step = 'retain the newly selected baseline after changing alternative';
+    assert.equal(await baseline.inputValue(), wide);
+    assert.equal(await alternative.inputValue(), zero);
+
+    step = 'restore the previous comparison and swap a pending choice';
+    await page.goBack();
+    await original.waitFor();
+    await alternative.selectOption({ label: 'Zero' });
+    if (hasTouch) await swap.tap();
+    else await swap.press('Enter');
+    await page.getByText(/No pairs are rankable/).waitFor();
+    await network.detach();
+    assert.equal(await baseline.inputValue(), zero);
+    assert.equal(await alternative.inputValue(), props.variants[0].id);
+
+    step = 'restore settled choices after a failed comparison';
+    await page.route('**/compare?*', (route) => route.abort(), { times: 1 });
+    await baseline.selectOption({ label: 'Wide' });
+    await page.getByRole('alert').filter({ hasText: 'Could not load the comparison' }).waitFor();
+    assert.equal(await baseline.inputValue(), zero);
+    assert.equal(await alternative.inputValue(), props.variants[0].id);
 }
 
 async function retiredDrafts(page: Page, hasTouch: boolean) {

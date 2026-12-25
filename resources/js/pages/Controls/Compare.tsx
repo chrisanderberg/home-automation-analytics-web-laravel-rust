@@ -11,12 +11,30 @@ type Row = {
     movement: number;
     change: string;
 };
-type Props = { control: Choice; variants: Choice[]; baseline: string | null; alternative: string | null; rows: Row[] };
+type Pair = { baseline: string | null; alternative: string | null };
+type Props = Pair & { control: Choice; variants: Choice[]; rows: Row[] };
 
-export default function Compare({ control, variants, baseline, alternative, rows }: Props) {
+export default function Compare(props: Props) {
+    const { control, variants, rows } = props;
+    const [pending, setPending] = useState<Pair | null>(null);
+    const [failed, setFailed] = useState(false);
+    const { baseline, alternative } = pending ?? props;
     const path = `/controls/${control.id}`;
     function visit(left: string | null, right: string | null) {
-        router.get(`${path}/compare`, { baseline: left ?? '', alternative: right ?? '' });
+        const pair = { baseline: left, alternative: right };
+        setPending(pair);
+        setFailed(false);
+        router.get(
+            `${path}/compare`,
+            { baseline: left ?? '', alternative: right ?? '' },
+            {
+                onNetworkError: () => {
+                    setFailed(true);
+                    return false;
+                },
+                onFinish: () => setPending((current) => (current === pair ? null : current)),
+            },
+        );
     }
     function picker(label: string, value: string | null, other: string | null, choose: (id: string) => void) {
         return (
@@ -64,7 +82,10 @@ export default function Compare({ control, variants, baseline, alternative, rows
                         Swap
                     </button>
                 </div>
-                {!baseline || !alternative ? (
+                {failed && <p role="alert">Could not load the comparison. Try again.</p>}
+                {pending ? (
+                    <p role="status">Loading comparison…</p>
+                ) : !baseline || !alternative ? (
                     <p role="status">
                         Choose two different evaluation variants.{' '}
                         {variants.filter((v) => !v.archived).length < 2 && (
