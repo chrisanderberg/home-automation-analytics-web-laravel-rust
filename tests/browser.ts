@@ -187,6 +187,10 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
         await manualCopy(page, hasTouch, copied.get('model Sunset')!, unavailable);
         await page.reload();
     }
+    step = 'inspect a ready control without evidence';
+    await page.getByRole('link', { name: 'Evidence', exact: true }).click();
+    await page.getByText('No evidence yet.').waitFor();
+    await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'reject deletion when evidence arrives during confirmation';
     const remove = page.getByRole('button', { name: 'Delete model Sunset' });
     await remove.click();
@@ -195,8 +199,8 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     const db = new DatabaseSync(database);
     try {
         db.exec('PRAGMA busy_timeout = 3000');
-        db.prepare(`INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms)
-            VALUES (?, ?, ?, ?, 1)`).run(
+        db.prepare(`INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms, to_acceptable, to_unacceptable)
+            VALUES (?, ?, ?, ?, 9223372036854775807, 9223372036854775807, 9007199254740993)`).run(
             props.control.id,
             props.models[0].id,
             props.conditions[0].id,
@@ -550,6 +554,25 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
     assert.equal(await copyId(page, 'model Sunset', hasTouch), copied.get('model Sunset'));
     await manualCopy(page, hasTouch, copied.get('model Sunset')!, true);
     await page.reload();
+    step = 'inspect archived evidence after reload';
+    await page.getByRole('link', { name: 'Evidence', exact: true }).click();
+    await text('106751991167d 7h 12m 55s 807ms').waitFor();
+    await page.reload();
+    for (const value of [
+        'Porch lighting',
+        'Sunset',
+        'All',
+        'Default',
+        '0s',
+        '9223372036854775807 ms',
+        '9223372036854775807',
+        '9007199254740993',
+    ]) {
+        await text(value).waitFor();
+    }
+    assert.equal(await text('Archived').count(), 4);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'restore All while suspended';
     await show('conditions').check();
     await text('All').waitFor();

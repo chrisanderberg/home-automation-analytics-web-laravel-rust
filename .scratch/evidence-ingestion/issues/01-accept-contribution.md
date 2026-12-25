@@ -29,3 +29,7 @@ Red tests exposed the absent endpoint (404), absent deletion protection, retry a
 Detailed validation and OpenAPI publication, lifecycle errors, contention handling and reset freshness remain with tickets 03, 04, 05 and 07 respectively. Independent review, CI and integration pending with the coordinator.
 
 Final `./verify full` passed in 227.209 s with formatting, warning-free Clippy, 56 Rust tests, frontend type and style checks, build, desktop and mobile Chromium and 174 tooling tests. The feature tip remained at the recorded base.
+
+Merged feature/evidence-ingestion at 13e704fefc2ef1b7fc6c0b93cd6cd93e216e09be into the ticket branch, retaining the original base above. Resolved the shared evidence handler with both inspection and submission. A new HTTP test observed 404 before inspection was merged, then confirmed that 204 followed by 409 leaves one inspected row with the exact four submitted totals. All five evidence tests passed.
+
+After the merge, `./verify full` passed in 267.04 s with formatting, Clippy, 57 Rust tests, frontend checks and build, Chromium and 174 tooling tests.

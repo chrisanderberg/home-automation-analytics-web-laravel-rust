@@ -62,6 +62,33 @@ async fn submit(app: &Application, key: &str, body: &Value) -> laravel::testing:
 }
 
 #[tokio::test]
+async fn inspection_counts_an_accepted_contribution_once_after_retry() {
+    with_senders(async |app, peer, contribution| {
+        submit(app, KEY, &contribution).await.assert_no_content();
+        submit(peer, KEY, &contribution)
+            .await
+            .assert_status(409)
+            .assert_exact_json(json!({"error":"duplicate_contribution"}));
+
+        let control = contribution["control_id"].as_str().unwrap();
+        peer.get(format!("/controls/{control}/evidence"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_ok()
+            .assert_inertia()
+            .component("Controls/Evidence")
+            .equals("rows.0.model", "Timer")
+            .equals("rows.0.condition", "Weekend")
+            .equals("rows.0.acceptableMs", "1200")
+            .equals("rows.0.unacceptableMs", "3400")
+            .equals("rows.0.toAcceptable", "5")
+            .equals("rows.0.toUnacceptable", "7")
+            .missing("rows.1");
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn accepted_evidence_protects_only_the_discovered_combination() {
     with_senders(async |app, peer, contribution| {
         submit(app, KEY, &contribution).await.assert_no_content();
