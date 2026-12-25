@@ -114,6 +114,8 @@
 - **Report population** — All pairs formed from the selected models and
   conditions. Archive status affects only the default selection and never
   disqualifies a selected pair from ranking.
+- **Sender** — An external system that classifies observations and aggregates
+  measurements into **evidence contributions** for individual combinations.
 - **Evidence contribution** — Exactly four nonnegative whole-number increments
   for one combination identified by permanent identifiers: two holding times
   in milliseconds and two transition counts, with at least one positive value.
@@ -141,8 +143,9 @@
   Transitions can be reported before holding times or vice versa.
 - **Evidence reset** — Clearing all four accumulated totals for one combination, even if
   the control or any definition is archived, without changing archive status
-  or other combinations. The operator must review and confirm the current
-  totals again if they change before confirmation.
+  or other combinations. Any intervening change to that combination’s
+  **evidence** requires fresh review and confirmation, even if the totals
+  return to the same values.
 - **Delayed contribution** — Evidence collected before a reset but first
   accepted afterward. It counts toward the new totals because the reset
   clears only previously accepted evidence.

@@ -1,6 +1,7 @@
 # Porting Home Automation Analytics
 
-The Rust application currently serves a synthetic lighting comparison. It uses a local
+The Rust application supports experiment management, authenticated discovery
+and a separate synthetic lighting comparison. It uses a local
 SQLite file for development and an in-memory database for tests. See the
 [README](../README.md) for setup and checks.
 
@@ -49,9 +50,10 @@ Start with an empty Rust database. Use Go's `POST /api/discovery/controls`,
 No clients depend on the unfinished Go API. Rust may improve the contract
 where useful. Document differences in the relevant feature spec and test
 the agreed domain outcomes. A fresh installation requires discovery of its own
-identifiers. Compare equivalent synthetic scenarios across implementations,
-including retries after resets, concurrent submissions, archival, name reuse,
-malformed input and overflow. Compare outcomes using corresponding identifiers.
+identifiers. Read the Go implementation and walkthrough to plan equivalent Rust
+features. Cover retries after resets, concurrent submissions, archival, name
+reuse, malformed input and overflow in Rust against the approved specification.
+No Go execution, comparison tests or parity report are required.
 
 [setup]: https://github.com/chrisanderberg/home-automation-analytics-web-laravel-go/tree/4ed72a8e8d933c2caa0fb44223b79bee6a7539d3/.scratch/setup
 [workflow]: https://github.com/chrisanderberg/home-automation-analytics-web-laravel-go/tree/4ed72a8e8d933c2caa0fb44223b79bee6a7539d3/.scratch/development-workflow
