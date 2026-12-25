@@ -28,3 +28,10 @@ in global rank order with unrankable pairs last and also sorts by name.
 left both views unchanged until reload, then both tied leaders retained
 rank one after sorting. The feature branch was already up to date.
 Independent review and integration remain with the coordinator.
+
+Merged the feature tip at `ab7269e` into the ticket branch. Chromium first
+failed to inspect a missing result in the sorted list after new evidence
+arrived. Both views now inspect the displayed result and retain archive
+labels. The custom population journey verifies the archived pair's rank
+and clears the list when defaults are restored. `./verify full` passed
+at both widths, including all 187 tooling tests.
