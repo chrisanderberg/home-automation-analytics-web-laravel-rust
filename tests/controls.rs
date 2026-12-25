@@ -316,7 +316,7 @@ async fn unicode_whitespace_alone_is_rejected_on_creation_and_edit(app: Applicat
         routes.push((format!("{path}/{group}"), format!("{path}/{group}/{id}")));
     }
     for (create, edit) in routes {
-        for name in ["\u{2003}", "\u{00a0}"] {
+        for name in ["\u{2003}", "\u{00a0}", "\u{00a0}\t", "\u{2003}\u{00a0}"] {
             app.post(&create)
                 .json(json!({"name":name}))
                 .await

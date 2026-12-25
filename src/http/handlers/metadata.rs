@@ -3,6 +3,9 @@ use laravel::{str::Uuid, validation::invalid};
 
 pub(super) fn prepare_name(name: &mut String) -> laravel::Result<String> {
     *name = Control::display_name(name);
+    if name.is_empty() {
+        invalid!(name => "The name field is required.");
+    }
     if name.chars().count() > 100 {
         invalid!(name => "Use at most 100 characters for the name.");
     }
