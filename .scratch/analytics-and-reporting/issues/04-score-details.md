@@ -26,4 +26,4 @@ Each Rankings cell opens a keyboard and touch dialog from the displayed report. 
 - HTTP/Inertia red then green. Missing details, missing partial results and missing precision failed in turn. All four focused Rankings tests passed, including the 90% observed and 75% stationary example, undefined measures, both one-direction outcomes and maximum totals.
 - Chromium first failed at partial inspection. Desktop keyboard and mobile touch passed after adding the dialog, including additional contributions after report generation and both one-direction limitations.
 - Parallel setup and full verification passed, including formatting, Clippy, 89 Rust tests, TypeScript, frontend checks and build, both Chromium sizes and 187 tooling tests. The feature tip was already merged at the recorded base.
-- Independent review, CI and integration remain with the coordinator.
+- Independent CI passed full and Docker checks for cf45c0a2b197c38a8d0a961e3602475685881f65 against 749500d8d976d9fed27085ed73e566ba74cfd93e. Standards, Spec and CodeRabbit reported zero findings. The review receipt passed before and after the feature fast-forward.
