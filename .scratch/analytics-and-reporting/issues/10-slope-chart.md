@@ -12,6 +12,15 @@ Branch: `t3/slope-chart` from `feature/analytics-and-reporting` at `749500d8d976
 
 User stories: 36
 
-- [ ] Connect each compared pair’s baseline and alternative shared ranks. Make tied and overlapping results identifiable and keep exclusions outside the chart.
-- [ ] Preserve the same results across view changes. Reflect Swap and handle an empty shared population. Keep an accessible table equivalent.
-- [ ] Verify desktop and mobile Chromium results against table values, including ties, crossings, keyboard and touch access and non-color cues.
+- [x] Connect each compared pair’s baseline and alternative shared ranks. Make tied and overlapping results identifiable and keep exclusions outside the chart.
+- [x] Preserve the same results across view changes. Reflect Swap and handle an empty shared population. Keep an accessible table equivalent.
+- [x] Verify desktop and mobile Chromium results against table values, including ties, crossings, keyboard and touch access and non-color cues.
+
+## Implementation and verification
+
+Implementation commit `55d5aff65c8f87e2868e2bf7e4c500ca9bd855df` uses the table’s sorted shared rows. Each pair can be selected independently, including pairs sharing both endpoints. Axis labels and pair controls mark ties. Direction, dashed falls and movement text distinguish changes without color.
+
+- Synthetic Chromium first failed at the missing chart control, then passed for keyboard and touch. A second failing journey caught Swap resetting the view. Compare now retains the view across variant requests while pending selections hide stale results.
+- Desktop 1280×800 and mobile 375×812 verified crossing and coincident line positions, the excluded leader, unchanged rank, sorted table access, Swap, empty results, overlapping requests, history and failure recovery.
+- Parallel setup passed. Merging `feature/analytics-and-reporting` reported already up to date at the original base.
+- `./verify full` passed in 390.66 seconds with formatting, Clippy, 94 Rust tests, frontend checks and build, Chromium and 187 tooling tests. Independent review and integration remain with the coordinator.
