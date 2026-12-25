@@ -4,7 +4,9 @@
 
 Blocked by: 01
 
-Status: ready-for-agent
+Status: claimed
+
+Claimed on `t3/responsive-rankings` from `feature/analytics-and-reporting` at `f07769e7263587dfd1bca618123db4fe866f9d68`.
 
 [Analytics and reporting](../spec.md)
 
