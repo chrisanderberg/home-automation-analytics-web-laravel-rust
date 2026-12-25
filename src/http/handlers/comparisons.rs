@@ -40,12 +40,12 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
     })
     .await?;
     let control = json!({"id":id,"name":control.name,"archived":control.archived});
-    let rows = data
+    let (rows, exclusions) = data
         .map(|(models, conditions, left, right)| rankings::compare(&models, &conditions, left, right))
         .unwrap_or_default();
     Ok(inertia::render(
         "Controls/Compare",
-        props! {control, variants, baseline, alternative, rows},
+        props! {control, variants, baseline, alternative, rows, exclusions},
     ))
 }
 

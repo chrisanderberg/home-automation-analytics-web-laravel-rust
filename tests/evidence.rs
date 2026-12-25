@@ -952,6 +952,19 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
             .equals("rows.0.baseline.rank", 1)
             .equals("rows.0.alternative.score", "70.01%")
             .equals("rows.0.alternative.rank", 3)
+            .equals("exclusions.1.model", "Absent")
+            .equals("exclusions.1.condition", "Weekend")
+            .equals("exclusions.1.baseline.score", "90.00%")
+            .equals("exclusions.1.baseline.details.acceptableMs", "90000")
+            .equals("exclusions.1.baseline.rank", Value::Null)
+            .equals("exclusions.1.alternative.rank", Value::Null)
+            .equals("exclusions.1.alternative.status", "No evidence")
+            .missing("exclusions.1.movement")
+            .missing("exclusions.1.change")
+            .equals("exclusions.0.baseline.status", "No evidence")
+            .equals("exclusions.0.alternative.status", "No evidence")
+            .equals("exclusions.5.model", "Timer")
+            .missing("exclusions.6")
             .equals("rows.0.change", "+10.00")
             .equals("rows.0.movement", -2)
             .equals("rows.1.baseline.rank", 2)
@@ -968,12 +981,45 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
             .await
             .assert_inertia()
             .equals("rows.0.model", "Fixed")
+            .equals("exclusions.1.baseline.status", "No evidence")
+            .equals("exclusions.1.alternative.score", "90.00%")
+            .equals("exclusions.1.alternative.rank", Value::Null)
             .equals("rows.0.change", "-10.00")
             .equals("rows.0.movement", 2)
             .equals("rows.1.movement", -1)
             .equals("rows.2.movement", -1)
             .equals("rows.3.movement", 0)
             .missing("rows.4");
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn compare_explains_both_sides_when_no_pair_qualifies() {
+    with_senders(async |app, _, mut body| {
+        let path = format!("/controls/{}", body["control_id"].as_str().unwrap());
+        app.post(format!("{path}/variants"))
+            .json(json!({"name":"Strict"}))
+            .await
+            .assert_redirect();
+        body["unacceptable_ms"] = json!(0);
+        body["to_acceptable"] = json!(0);
+        body["to_unacceptable"] = json!(0);
+        submit(app, KEY, &body).await.assert_no_content();
+        app.get(format!("{path}/compare"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("rows", json!([]))
+            .equals("exclusions.0.condition", "All")
+            .equals("exclusions.1.condition", "Weekend")
+            .equals("exclusions.1.baseline.status", "Insufficient evidence")
+            .equals(
+                "exclusions.1.baseline.reasons",
+                json!(["No unacceptable time", "No transitions"]),
+            )
+            .equals("exclusions.1.alternative.status", "No evidence")
+            .missing("exclusions.2");
     })
     .await;
 }

@@ -31,3 +31,9 @@ User stories: 4, 16, 17, 18, 19, 20
 
 - Extracted one typed browser helper for evidence submission, bearer authentication, a fresh idempotency key per request and the HTTP 204 assertion. Reset, population and comparison journeys retain their synthetic measurements inline.
 - `./verify full` passed with 96 Rust tests, frontend checks and build, desktop and mobile Chromium, and 187 tooling tests. `git diff --check` passed.
+
+## Feature branch update
+
+- Merged `52b22df` while retaining the original ticket base. Rankings and Compare use the shared ResultCell type, variant and totals queries, and browser evidence submission helper.
+- Ticket 08 resolves the unused comparison details warning. Desktop and mobile Chromium inspected both sides of ranked and excluded pairs, including an available score without a shared rank.
+- `./verify full` passed in 264418 ms with 97 Rust tests, formatting, Clippy, TypeScript, frontend checks and build, both Chromium sizes and 187 tooling tests. The staged diff check passed.
