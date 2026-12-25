@@ -80,6 +80,9 @@ are disposable. Allow several minutes for the clean release build.
 
 ## Experiment discovery (v1)
 
+Follow the [sender integration guide](docs/sender.md) to discover identifiers,
+submit evidence and retry safely with curl.
+
 The [OpenAPI 3.1 contract](docs/openapi.json) includes synthetic request,
 response and error examples. Breaking changes require a new major version
 in the URL. Rust replaces Go’s unversioned `POST /api/discovery/controls`
@@ -97,8 +100,8 @@ discovery is disabled. Restrict access to a trusted network. Keep bearer
 credentials private and use a protected connection such as a TLS proxy
 with access logging disabled for remote clients.
 
-Discovery uses one installation-wide `ANALYTICS_API_TOKEN`. With no token
-or fewer than 32 characters, discovery returns 503 and startup continues.
+Discovery and ingestion share one installation-wide `ANALYTICS_API_TOKEN`. With no token
+or fewer than 32 characters, both return 503 and startup continues.
 For first-time setup after creating the private `.env.production` below,
 append a random token without printing it.
 
