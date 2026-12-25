@@ -1,21 +1,26 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
+import type { ResultCell } from '../../types/results';
 
-type Result = { score: string; rank: number; status: string | null };
-type Row = {
+type ReportPair = {
     model: string;
     condition: string;
-    baseline: Result;
-    alternative: Result;
+    baseline: ResultCell;
+    alternative: ResultCell;
+};
+type Row = ReportPair & {
+    baseline: ResultCell & { rank: number };
+    alternative: ResultCell & { rank: number };
     movement: number;
     change: string;
 };
 type Pair = { baseline: string | null; alternative: string | null };
-type Props = Pair & { control: Choice; variants: Choice[]; rows: Row[] };
+type Props = Pair & { control: Choice; variants: Choice[]; rows: Row[]; exclusions: ReportPair[] };
 
 export default function Compare(props: Props) {
-    const { control, variants, rows } = props;
+    const { control, variants, rows, exclusions } = props;
     const [view, setView] = useState('Table');
     const [pending, setPending] = useState<Pair | null>(null);
     const [failed, setFailed] = useState(false);
@@ -38,6 +43,15 @@ export default function Compare(props: Props) {
             },
         );
     }
+    function variantName(id: string | null) {
+        const variant = variants.find((v) => v.id === id);
+        if (!variant) return '';
+        return variant.name + (variant.archived ? ' (Archived)' : '');
+    }
+    const labels = {
+        baseline: `Baseline · ${variantName(baseline)}`,
+        alternative: `Alternative · ${variantName(alternative)}`,
+    };
     function picker(label: string, value: string | null, other: string | null, choose: (id: string) => void) {
         return (
             <label className="min-w-0 font-semibold">
@@ -97,13 +111,81 @@ export default function Compare(props: Props) {
                             </>
                         )}
                     </p>
-                ) : rows.length ? (
-                    <Results rows={rows} view={view} setView={setView} />
                 ) : (
-                    <p>No pairs are rankable in both variants.</p>
+                    <>
+                        <p className="mb-3 font-semibold">
+                            {rows.length + exclusions.length} selected · {rows.length} compared · {exclusions.length}{' '}
+                            excluded
+                        </p>
+                        {rows.length ? (
+                            <Results rows={rows} labels={labels} view={view} setView={setView} />
+                        ) : (
+                            <p>No pairs are rankable in both variants.</p>
+                        )}
+                        {exclusions.length > 0 && (
+                            <details open={!rows.length} className="mt-5 rounded-xl bg-white p-4">
+                                <summary className="cursor-pointer py-2 font-semibold">
+                                    Excluded pairs ({exclusions.length})
+                                </summary>
+                                <ul aria-label="Excluded pairs" className="divide-y divide-slate-200">
+                                    {exclusions.map((pair) => (
+                                        <li
+                                            key={JSON.stringify([pair.model, pair.condition])}
+                                            className="grid gap-3 py-4 sm:grid-cols-3"
+                                        >
+                                            <h2 className="font-semibold">
+                                                {pair.model} · {pair.condition}
+                                            </h2>
+                                            {(['baseline', 'alternative'] as const).map((side) => (
+                                                <div key={side}>
+                                                    <h3 className="font-semibold">{labels[side]}</h3>
+                                                    <Score
+                                                        pair={pair}
+                                                        side={side}
+                                                        labels={labels}
+                                                        eligible={rows.length}
+                                                    />
+                                                </div>
+                                            ))}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </details>
+                        )}
+                    </>
                 )}
             </main>
         </div>
+    );
+}
+
+type Labels = { baseline: string; alternative: string };
+
+function Score({
+    pair,
+    side,
+    labels,
+    eligible,
+}: {
+    pair: ReportPair;
+    side: keyof Labels;
+    labels: Labels;
+    eligible: number;
+}) {
+    const cell = pair[side];
+    return (
+        <>
+            {cell.score && <p>{cell.score}</p>}
+            {cell.status && <p>{cell.status}</p>}
+            {cell.reasons.map((reason) => (
+                <p key={reason}>{reason}</p>
+            ))}
+            <ScoreDetails
+                cell={cell}
+                label={`${pair.model} · ${pair.condition} · ${labels[side]}`}
+                eligible={eligible}
+            />
+        </>
     );
 }
 
@@ -119,7 +201,17 @@ const columns = {
 };
 type Column = keyof typeof columns;
 
-function Results({ rows, view, setView }: { rows: Row[]; view: string; setView: (view: string) => void }) {
+function Results({
+    rows,
+    labels,
+    view,
+    setView,
+}: {
+    labels: Labels;
+    rows: Row[];
+    view: string;
+    setView: (view: string) => void;
+}) {
     const [sort, setSort] = useState<{ column: Column; descending: boolean }>({ column: 'Model', descending: false });
     const value = columns[sort.column];
     const sorted = [...rows].sort((a, b) => {
@@ -151,7 +243,7 @@ function Results({ rows, view, setView }: { rows: Row[]; view: string; setView: 
                 ))}
             </div>
             {view === 'Slope chart' ? (
-                <SlopeChart rows={sorted} />
+                <SlopeChart rows={sorted} labels={labels} />
             ) : (
                 <div className="overflow-x-auto rounded-xl bg-white">
                     <table className="w-full text-left tabular-nums [&_td]:p-3 [&_th]:p-3">
@@ -187,30 +279,36 @@ function Results({ rows, view, setView }: { rows: Row[]; view: string; setView: 
                             </tr>
                         </thead>
                         <tbody>
-                            {sorted.map(({ model, condition, baseline, alternative, change, movement }) => (
-                                <tr key={JSON.stringify([model, condition])} className="border-t border-slate-200">
-                                    <th scope="row">{model}</th>
-                                    <td>{condition}</td>
-                                    <td>
-                                        {baseline.score}
-                                        {baseline.status && <small className="block">{baseline.status}</small>}
-                                    </td>
-                                    <td>{baseline.rank}</td>
-                                    <td>
-                                        {alternative.score}
-                                        {alternative.status && <small className="block">{alternative.status}</small>}
-                                    </td>
-                                    <td>{alternative.rank}</td>
-                                    <td className="whitespace-nowrap">{change} pp</td>
-                                    <td className="font-semibold whitespace-nowrap">
-                                        {movement > 0
-                                            ? `Climb +${movement}`
-                                            : movement < 0
-                                              ? `Fall ${movement}`
-                                              : 'Unchanged 0'}
-                                    </td>
-                                </tr>
-                            ))}
+                            {sorted.map((row) => {
+                                const { model, condition, baseline, alternative, change, movement } = row;
+                                return (
+                                    <tr key={JSON.stringify([model, condition])} className="border-t border-slate-200">
+                                        <th scope="row">{model}</th>
+                                        <td>{condition}</td>
+                                        <td>
+                                            <Score pair={row} side="baseline" labels={labels} eligible={rows.length} />
+                                        </td>
+                                        <td>{baseline.rank}</td>
+                                        <td>
+                                            <Score
+                                                pair={row}
+                                                side="alternative"
+                                                labels={labels}
+                                                eligible={rows.length}
+                                            />
+                                        </td>
+                                        <td>{alternative.rank}</td>
+                                        <td className="whitespace-nowrap">{change} pp</td>
+                                        <td className="font-semibold whitespace-nowrap">
+                                            {movement > 0
+                                                ? `Climb +${movement}`
+                                                : movement < 0
+                                                  ? `Fall ${movement}`
+                                                  : 'Unchanged 0'}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
@@ -219,7 +317,7 @@ function Results({ rows, view, setView }: { rows: Row[]; view: string; setView: 
     );
 }
 
-function SlopeChart({ rows }: { rows: Row[] }) {
+function SlopeChart({ rows, labels }: { rows: Row[]; labels: Labels }) {
     const [selected, setSelected] = useState<Row | null>(null);
     const counts = { baseline: new Map<number, number>(), alternative: new Map<number, number>() };
     for (const row of rows) {
@@ -240,9 +338,9 @@ function SlopeChart({ rows }: { rows: Row[] }) {
             className="grid gap-6 rounded-xl bg-white p-4 tabular-nums lg:grid-cols-[3fr_2fr] lg:p-6"
         >
             <div>
-                <div className="flex justify-between font-semibold">
-                    <span>Baseline</span>
-                    <span>Alternative</span>
+                <div className="grid grid-cols-2 gap-3 font-semibold">
+                    <span>{labels.baseline}</span>
+                    <span className="text-right">{labels.alternative}</span>
                 </div>
                 <div className="relative mx-16 my-6 text-sm" style={{ height }} aria-hidden="true">
                     {(['baseline', 'alternative'] as const).map((side) =>

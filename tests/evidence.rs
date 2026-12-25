@@ -591,6 +591,13 @@ async fn rankings_score_accumulated_evidence_and_keep_empty_pairs_visible() {
             .equals("rows.0.cells.0.status", "No evidence")
             .equals("rows.0.cells.0.rank", Value::Null)
             .equals("rows.0.cells.1.score", "75.00%")
+            .equals("rows.0.cells.1.details.acceptableMs", "900")
+            .equals("rows.0.cells.1.details.unacceptableMs", "100")
+            .equals("rows.0.cells.1.details.toUnacceptable", "3")
+            .equals("rows.0.cells.1.details.toAcceptable", "1")
+            .equals("rows.0.cells.1.details.failureRate", "3.333333")
+            .equals("rows.0.cells.1.details.recoveryRate", "10")
+            .equals("rows.0.cells.1.details.observed", "90.00%")
             .equals("rows.0.cells.1.rank", 1);
     })
     .await;
@@ -651,6 +658,12 @@ async fn rankings_compare_exact_scores_globally_before_rounding() {
         assert_eq!(rows[2]["cells"][0]["rank"], 5);
         assert_eq!(rows[1]["cells"][0]["score"], "50.00%");
         assert_eq!(rows[1]["cells"][1]["score"], "50.00%");
+        assert_eq!(rows[1]["cells"][0]["details"]["acceptableMs"], "9223372036854775807");
+        assert_eq!(rows[1]["cells"][0]["details"]["observed"], "50.00%");
+        assert_eq!(
+            rows[1]["cells"][1]["precise"],
+            "50.00000000% (85070591730234615838173535747377725442/170141183460469231685570443531610226691)"
+        );
     })
     .await;
 }
@@ -671,6 +684,18 @@ async fn rankings_explain_incomplete_and_one_direction_evidence() {
             ],
         )
         .await;
+        let transitions = &rows[0]["cells"][0]["details"];
+        assert_eq!(transitions["toAcceptable"], "1");
+        assert!(transitions["observed"].is_null());
+        assert!(transitions["failureRate"].is_null());
+        assert!(transitions["recoveryRate"].is_null());
+        let partial = &rows[0]["cells"][1]["details"];
+        assert_eq!(partial["observed"], "100.00%");
+        assert_eq!(partial["failureRate"], "0");
+        assert!(partial["recoveryRate"].is_null());
+        assert_eq!(rows[1]["cells"][0]["details"]["observed"], "50.00%");
+        assert_eq!(rows[1]["cells"][1]["details"]["failureRate"], "0");
+        assert_eq!(rows[2]["cells"][0]["details"]["recoveryRate"], "0");
         for (row, column) in [(0, 0), (0, 1), (1, 0)] {
             let cell = &rows[row]["cells"][column];
             assert_eq!(cell["status"], "Insufficient evidence");
@@ -728,9 +753,14 @@ async fn rankings_default_to_first_active_variant_and_switch_by_identifier() {
             .header("X-Inertia", "true")
             .await
             .assert_inertia()
-            .equals("variants.0.id", default)
-            .equals("variantId", Value::Null)
-            .equals("rows", json!([]));
+            .equals("variants.0.archived", true)
+            .equals("variantId", &alternate)
+            .equals("rows.0.cells.1.status", "No evidence");
+        app.get(&report)
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("variantId", default);
 
         app.put(format!("{path}/variants/{default}/archive"))
             .await
@@ -739,8 +769,78 @@ async fn rankings_default_to_first_active_variant_and_switch_by_identifier() {
             .header("X-Inertia", "true")
             .await
             .assert_inertia()
-            .equals("variants", json!([]))
+            .equals("variants.1.archived", true)
             .equals("variantId", Value::Null)
+            .equals("rows", json!([]));
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn rankings_rerank_only_selected_weekend_pairs() {
+    with_senders(async |app, _, contribution| {
+        let rows = ranking_matrix(
+            app,
+            &contribution,
+            [[9, 1, 1, 1], [3, 1, 1, 1], [2, 1, 1, 1], [1, 1, 1, 1], [0; 4], [0; 4]],
+        )
+        .await;
+        assert_eq!(rows[0]["cells"][1]["rank"], 2);
+        let control = contribution["control_id"].as_str().unwrap();
+        let weekend = contribution["condition_id"].as_str().unwrap();
+        let report = format!("/controls/{control}/rankings?conditions={weekend}");
+        app.get(&report)
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("conditions.0.name", "Weekend")
+            .missing("conditions.1")
+            .equals("rows.0.cells.0.rank", 1)
+            .equals("rows.1.cells.0.rank", 2)
+            .equals("rows.2.cells.0.status", "No evidence");
+        let model = rows[1]["model"]["id"].as_str().unwrap();
+        app.get(format!("{report}&models={model}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("rows.0.model.id", model)
+            .equals("rows.0.cells.0.rank", 1)
+            .missing("rows.1");
+        app.get(format!("{report}&models=none"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("rows", json!([]));
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn rankings_include_archived_evidence_only_by_explicit_choice() {
+    with_senders(async |app, _, contribution| {
+        submit(app, KEY, &contribution).await.assert_no_content();
+        let path = format!("/controls/{}", contribution["control_id"].as_str().unwrap());
+        let model = contribution["model_id"].as_str().unwrap();
+        let weekend = contribution["condition_id"].as_str().unwrap();
+        let variant = contribution["variant_id"].as_str().unwrap();
+        for (group, id) in [("models", model), ("conditions", weekend), ("variants", variant)] {
+            app.put(format!("{path}/{group}/{id}/archive")).await.assert_redirect();
+        }
+        app.get(format!(
+            "{path}/rankings?models={model}&conditions={weekend}&variant={variant}"
+        ))
+        .header("X-Inertia", "true")
+        .await
+        .assert_inertia()
+        .equals("conditions.0.archived", true)
+        .equals("rows.0.model.archived", true)
+        .equals("rows.0.cells.0.rank", 1);
+        app.get(format!("{path}/rankings"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("variantId", Value::Null)
+            .missing("conditions.1")
             .equals("rows", json!([]));
     })
     .await;
@@ -852,6 +952,19 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
             .equals("rows.0.baseline.rank", 1)
             .equals("rows.0.alternative.score", "70.01%")
             .equals("rows.0.alternative.rank", 3)
+            .equals("exclusions.1.model", "Absent")
+            .equals("exclusions.1.condition", "Weekend")
+            .equals("exclusions.1.baseline.score", "90.00%")
+            .equals("exclusions.1.baseline.details.acceptableMs", "90000")
+            .equals("exclusions.1.baseline.rank", Value::Null)
+            .equals("exclusions.1.alternative.rank", Value::Null)
+            .equals("exclusions.1.alternative.status", "No evidence")
+            .missing("exclusions.1.movement")
+            .missing("exclusions.1.change")
+            .equals("exclusions.0.baseline.status", "No evidence")
+            .equals("exclusions.0.alternative.status", "No evidence")
+            .equals("exclusions.5.model", "Timer")
+            .missing("exclusions.6")
             .equals("rows.0.change", "+10.00")
             .equals("rows.0.movement", -2)
             .equals("rows.1.baseline.rank", 2)
@@ -868,12 +981,45 @@ async fn compare_reranks_shared_pairs_and_reverses_unrounded_changes() {
             .await
             .assert_inertia()
             .equals("rows.0.model", "Fixed")
+            .equals("exclusions.1.baseline.status", "No evidence")
+            .equals("exclusions.1.alternative.score", "90.00%")
+            .equals("exclusions.1.alternative.rank", Value::Null)
             .equals("rows.0.change", "-10.00")
             .equals("rows.0.movement", 2)
             .equals("rows.1.movement", -1)
             .equals("rows.2.movement", -1)
             .equals("rows.3.movement", 0)
             .missing("rows.4");
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn compare_explains_both_sides_when_no_pair_qualifies() {
+    with_senders(async |app, _, mut body| {
+        let path = format!("/controls/{}", body["control_id"].as_str().unwrap());
+        app.post(format!("{path}/variants"))
+            .json(json!({"name":"Strict"}))
+            .await
+            .assert_redirect();
+        body["unacceptable_ms"] = json!(0);
+        body["to_acceptable"] = json!(0);
+        body["to_unacceptable"] = json!(0);
+        submit(app, KEY, &body).await.assert_no_content();
+        app.get(format!("{path}/compare"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("rows", json!([]))
+            .equals("exclusions.0.condition", "All")
+            .equals("exclusions.1.condition", "Weekend")
+            .equals("exclusions.1.baseline.status", "Insufficient evidence")
+            .equals(
+                "exclusions.1.baseline.reasons",
+                json!(["No unacceptable time", "No transitions"]),
+            )
+            .equals("exclusions.1.alternative.status", "No evidence")
+            .missing("exclusions.2");
     })
     .await;
 }
