@@ -38,3 +38,21 @@ in 118.62 s. The feature tip remained at the claimed base before
 `./verify full`, which passed on cb96cfc in 443.15 s including 78 Rust
 tests, frontend checks and build, Chromium and 174 tooling tests.
 Clean CI, independent reviews and integration remain with the coordinator.
+
+## Verification after reset and recovery changes
+
+Merged `feature/evidence-ingestion` at `cf643b3e17ee6555bc76d380e51eb74149023e38`
+into the ticket branch at `510e070`. The original claim base is unchanged.
+The sender guide remains accurate and required no edits.
+
+All six Bash blocks passed on a disposable loopback Rust installation
+with synthetic definitions, including response checks against v1 OpenAPI
+and credential rotation (0.513 s). The full walkthrough with reset and
+snapshot checks took 0.680 s. After reset the accepted key remained a
+duplicate, the other condition retained its totals and a delayed contribution
+with a fresh key counted. Restoring a stopped SQLite snapshot preserved
+the earlier key and allowed the later contribution exactly once.
+
+With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed on `510e070`
+in 242.04 s, including 85 Rust tests, frontend checks and build, Chromium
+and 174 tooling tests (183.949 s). `git diff --check` passed.
