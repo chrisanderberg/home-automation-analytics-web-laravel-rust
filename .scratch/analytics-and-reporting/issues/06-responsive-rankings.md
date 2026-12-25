@@ -1,0 +1,15 @@
+# 06: Explore rankings on desktop and mobile
+
+**What to build:** Let an operator explore the same results as a wide matrix or a compact sortable list.
+
+Blocked by: 01
+
+Status: ready-for-agent
+
+[Analytics and reporting](../spec.md)
+
+User stories: 5, 6, 7, 14
+
+- [ ] Keep the matrix as default with sticky headings, horizontal scrolling and accessible emphasis using text alongside color.
+- [ ] Support a mobile-friendly list with sorting that preserves scores, global ranks, ties and unrankable pairs. Switching views uses the same displayed results.
+- [ ] Verify wide and narrow Chromium layouts with keyboard and touch, visible focus, readable headings and equivalent results across views.

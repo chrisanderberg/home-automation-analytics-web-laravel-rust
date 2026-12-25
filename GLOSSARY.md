@@ -94,15 +94,29 @@
 - **Evidence** — Total time in whole milliseconds in each binary acceptability
   state and whole-number counts of user-initiated transitions in each direction
   for one control, model, condition and variant.
-- **Stationary acceptability** — The long-run probability of the acceptable
-  state estimated from transition rates in the two-state model.
+- **Failure rate** — User-initiated transitions from acceptable to
+  unacceptable divided by time held in the acceptable state.
+- **Recovery rate** — User-initiated transitions from unacceptable to
+  acceptable divided by time held in the unacceptable state.
+- **Stationary acceptability** — The estimated long-run probability of the
+  acceptable state, equal to the **recovery rate** divided by the sum of the
+  **failure rate** and **recovery rate**. It is the sole ranking metric.
+- **Observed acceptability** — Time held in the acceptable state divided by
+  total holding time, defined whenever total holding time is positive.
+- **Rankable pair** — A model–condition pair with positive holding time in
+  both states and at least one transition in either direction for the variant.
+  Zero failures yield a 100% estimate and zero recoveries yield a 0% estimate,
+  each based on transitions observed in only one direction.
 - **Default report** — A report covering all active models and conditions.
   It identifies archived exclusions, whose evidence remains available for
   historical analysis and CSV export.
 - **Custom report** — A temporary report using the latest accumulated evidence
   for operator-selected models, conditions and evaluation variants. The
   selection can include archived definitions and omit active ones. Neither
-  the selection nor a historical snapshot is saved.
+  the selection nor a historical snapshot is stored by the application.
+- **Report bookmark** — A reference to a report’s explicit selections and
+  view preferences. Opening it uses current **evidence** and resolves the
+  selected definitions by permanent identifier.
 - **Control export** — A CSV of one control’s accumulated evidence across all
   active and archived definitions, independent of report selections. It includes
   one row per model–condition–variant combination with definition identifiers,
@@ -153,15 +167,25 @@
   and evaluation variant together. Multiple external systems can contribute
   without source attribution. The operator is responsible for preventing
   duplicate or overlapping contributions across systems for the same combination.
-- **Unrankable pair** — A selected model–condition pair whose stationary
-  acceptability cannot be calculated for a variant. It remains visible with
-  an explanation of missing or insufficient evidence and has no numerical
-  rank or effect on other ranks.
+- **Unrankable pair** — A selected pair with no **evidence** (all four totals
+  zero) or insufficient **evidence** (a missing holding duration or no
+  transitions despite some evidence). It remains visible with the reasons
+  and has no numerical rank or effect on other ranks.
 - **Global rank** — One plus the number of eligible pairs in the report
   population with a higher stationary acceptability for the same control
-  and variant.
+  and variant. Exact ties share a rank and leave a gap in subsequent ranks
+  (1, 2, 2, 4), even when display rounding hides differences between scores.
 - **Shared-population rank** — Rank recalculated on pairs eligible in both
   variants so that changes in the comparison group cannot move a pair.
 - **Comparison exclusion** — A selected pair that is unrankable under either
   variant remains visible with the reason for each affected variant. It has
   no shared-population rank on either side and no rank movement.
+- **Baseline** — The **evaluation variant** used as the starting point for
+  a comparison.
+- **Alternative** — The distinct **evaluation variant** compared with the
+  **baseline** for the same **control**.
+- **Acceptability change** — **Stationary acceptability** under the
+  **alternative** minus that under the **baseline**, in percentage points.
+- **Rank movement** — A pair’s **shared-population rank** under the **baseline**
+  minus its rank in that same population under the **alternative**. Positive
+  values mean a climb, negative values a fall and zero an unchanged rank.
