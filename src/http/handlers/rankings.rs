@@ -1,4 +1,4 @@
-use crate::actions::rankings::{self, Choice, Totals};
+use crate::actions::rankings::{self, Choice};
 use crate::models::Control;
 use laravel::db;
 use laravel::head::{self, Head};
@@ -11,18 +11,6 @@ pub struct Selection {
     variant: Option<String>,
     models: Option<String>,
     conditions: Option<String>,
-}
-
-fn selected(options: &[Choice], filter: Option<&str>) -> Vec<Choice> {
-    let Some(filter) = filter else {
-        return options.iter().filter(|choice| !choice.archived).cloned().collect();
-    };
-    let ids: std::collections::HashSet<_> = filter.split(',').collect();
-    options
-        .iter()
-        .filter(|choice| ids.contains(choice.id.to_string().as_str()))
-        .cloned()
-        .collect()
 }
 
 pub async fn index(control: Control, Query(selection): Query<Selection>) -> laravel::Result<Page> {
@@ -38,22 +26,14 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
             db::query!("SELECT id, name, archived FROM conditions WHERE control_id = {id} ORDER BY name_key")
                 .select_as::<Choice>()
                 .await?;
-        let variants =
-            db::query!("SELECT id, name, archived FROM evaluation_variants WHERE control_id = {id} ORDER BY name_key")
-                .select_as::<Choice>()
-                .await?;
+        let variants = rankings::evaluation_variants(id).await?;
         let variant_id = match &selection.variant {
             Some(selected) => variants.iter().find(|v| v.id.to_string() == *selected),
             None => variants.iter().find(|v| !v.archived),
         }
         .map(|v| v.id);
         let totals = if let Some(variant) = variant_id {
-            db::query!(
-                "SELECT model_id, condition_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable
-                        FROM combination_totals WHERE control_id = {id} AND variant_id = {variant} AND has_evidence"
-            )
-            .select_as::<Totals>()
-            .await?
+            rankings::totals(id, variant).await?
         } else {
             Vec::new()
         };
@@ -76,4 +56,16 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
         props! {control, conditions, variants, variantId => variant_id, rows,
         modelOptions => model_options, conditionOptions => condition_options, modelIds => model_ids},
     ))
+}
+
+fn selected(options: &[Choice], filter: Option<&str>) -> Vec<Choice> {
+    let Some(filter) = filter else {
+        return options.iter().filter(|choice| !choice.archived).cloned().collect();
+    };
+    let ids: std::collections::HashSet<_> = filter.split(',').collect();
+    options
+        .iter()
+        .filter(|choice| ids.contains(choice.id.to_string().as_str()))
+        .cloned()
+        .collect()
 }

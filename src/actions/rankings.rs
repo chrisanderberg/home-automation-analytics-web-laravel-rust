@@ -88,6 +88,21 @@ pub fn compare(
     rows
 }
 
+pub async fn evaluation_variants(id: Uuid) -> laravel::Result<Vec<Choice>> {
+    db::query!("SELECT id, name, archived FROM evaluation_variants WHERE control_id = {id} ORDER BY name_key")
+        .select_as::<Choice>()
+        .await
+}
+
+pub async fn totals(id: Uuid, variant: Uuid) -> laravel::Result<Vec<Totals>> {
+    db::query!(
+        "SELECT model_id, condition_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable
+         FROM combination_totals WHERE control_id = {id} AND variant_id = {variant} AND has_evidence"
+    )
+    .select_as::<Totals>()
+    .await
+}
+
 fn by_pair(totals: Vec<Totals>) -> HashMap<(Uuid, Uuid), Totals> {
     totals.into_iter().map(|t| ((t.model_id, t.condition_id), t)).collect()
 }
