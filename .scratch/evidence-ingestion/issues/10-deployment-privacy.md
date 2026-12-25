@@ -4,7 +4,7 @@
 
 Blocked by: 01 Accept an authenticated evidence contribution, 03 Enforce the submission contract
 
-Status: in-progress
+Status: claimed
 
 Branch: t3/implement-issue-10-evidence-ingestion
 
