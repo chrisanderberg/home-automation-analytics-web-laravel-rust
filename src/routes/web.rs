@@ -1,13 +1,17 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::{archives, conditions, controls, evidence, models, rankings, variants, welcome};
+use crate::http::handlers::{
+    archives, comparisons, conditions, controls, evidence, evidence_exports, models, rankings, variants, welcome,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", controls::index);
     route.post("/controls", controls::store);
     route.get("/controls/{control}", controls::show);
     route.get("/controls/{control}/evidence", evidence::index);
+    route.get("/controls/{control}/evidence.csv", evidence_exports::show);
     route.get("/controls/{control}/rankings", rankings::index);
+    route.get("/controls/{control}/compare", comparisons::index);
     route.delete("/controls/{control}/evidence", evidence::destroy);
     route.put("/controls/{control}", controls::update);
     route.delete("/controls/{control}", controls::destroy);

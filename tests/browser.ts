@@ -1,10 +1,25 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 
 let step = 'read journey arguments';
+
+async function downloadEvidence(page: Page, hasTouch: boolean) {
+    step = 'download complete evidence and check spreadsheet guidance';
+    const link = page.getByRole('link', { name: 'Download full control CSV' });
+    await page.getByText(/spreadsheets may interpret names as formulas.*import text columns as text/i).waitFor();
+    const pending = page.waitForEvent('download');
+    if (hasTouch) await link.tap();
+    else await link.press('Enter');
+    const download = await pending;
+    const id = new URL(page.url()).pathname.split('/')[2];
+    assert.match(download.suggestedFilename(), new RegExp(`^evidence-${id}-[0-9]{8}T[0-9]{6}Z[.]csv$`));
+    const csv = readFileSync(await download.path(), 'utf8');
+    await download.delete();
+    return csv.trimEnd().split('\r\n');
+}
 
 async function assertFieldError(field: Locator, alert: Locator, help?: string | null) {
     await alert.waitFor();
@@ -439,6 +454,12 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
                 'INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable) VALUES (?, ?, ?, ?, 42, 0, 0, 0)',
             )
             .run(...ids);
+        const rows = await downloadEvidence(page, hasTouch);
+        assert.equal(rows.length, 5);
+        assert(rows.some((row) => row.endsWith(',9223372036854775807,0,9223372036854775807,9007199254740993')));
+        assert(rows.some((row) => row.endsWith(',42,0,0,0')));
+        assert.equal(rows.filter((row) => row.endsWith(',0,0,0,0')).length, 2);
+        await empty.waitFor();
         step = 'refresh after change';
         await refresh.click();
         step = 'find refreshed row';
@@ -536,16 +557,139 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     await deleteDefinition(page, hasTouch);
     await deleteControl(page, hasTouch);
     await retiredDrafts(page, hasTouch);
+    await compareVariants(page, hasTouch);
+}
+
+async function create(target: Page, kind: string, name: string) {
+    const button = (label: string) => target.getByRole('button', { name: label, exact: true });
+    await button(kind === 'control' ? 'Create control' : `Add ${kind}`).click();
+    await target.getByLabel('Name', { exact: true }).fill(name);
+    await button(`Save ${kind}`).click();
+    await button(`Edit ${kind} ${name}`).waitFor();
+}
+
+async function compareVariants(page: Page, hasTouch: boolean) {
+    step = 'open Compare with a single variant';
+    const compare = page.getByRole('link', { name: 'Compare', exact: true });
+    await compare.click();
+    await page.getByText(/Add or reactivate/).waitFor();
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await create(page, 'evaluation variant', 'Strict');
+    await compare.click();
+    await page.getByText(/No pairs are rankable/).waitFor();
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    step = 'prepare shared pairs with a missing leader and a tie';
+    for (const model of ['Absent', 'Fixed', 'Light', 'Sunset', 'Timer']) await create(page, 'model', model);
+    await page.reload();
+    const { props } = JSON.parse(await page.locator('script[type="application/json"]').innerText());
+    for (const [i, scores] of [
+        [90, 0],
+        [60, 70],
+        [50, 80],
+        [50, 80],
+        [40, 40],
+    ].entries()) {
+        for (const [j, score] of scores.entries()) {
+            if (!score) continue;
+            const response = await page.request.post(new URL('/api/v1/evidence', page.url()).href, {
+                headers: {
+                    Authorization: `Bearer ${process.env.ANALYTICS_API_TOKEN}`,
+                    'Idempotency-Key': crypto.randomUUID(),
+                },
+                data: {
+                    control_id: props.control.id,
+                    model_id: props.models[i].id,
+                    condition_id: props.conditions[0].id,
+                    variant_id: props.variants[j].id,
+                    acceptable_ms: score,
+                    unacceptable_ms: 100 - score,
+                    to_acceptable: 1,
+                    to_unacceptable: 1,
+                },
+            });
+            assert.equal(response.status(), 204);
+        }
+    }
+    step = 'verify shared ranks and distinct choices';
+    await compare.click();
+    const baseline = page.getByRole('combobox', { name: 'Baseline' });
+    const alternative = page.getByRole('combobox', { name: 'Alternative' });
+    assert.equal(await baseline.inputValue(), props.variants[0].id);
+    assert.equal(await alternative.inputValue(), props.variants[1].id);
+    assert(await alternative.locator('option', { hasText: 'Default' }).isDisabled());
+    assert(await baseline.locator('option', { hasText: 'Strict' }).isDisabled());
+    const rows = page.locator('tbody tr');
+    assert.equal(await rows.count(), 4);
+    await page.getByRole('row', { name: /Fixed All 60.00% 1 70.00% 3 [+]10.00 pp Fall -2/ }).waitFor();
+    for (const model of ['Light', 'Sunset'])
+        await page.getByRole('row', { name: new RegExp(model + ' All 50.00% 2 80.00% 1') }).waitFor();
+    await page.getByRole('row', { name: /Timer.*Unchanged/ }).waitFor();
+    step = 'sort shared results and swap variants';
+    const sort = page.getByRole('button', { name: 'Alternative rank' });
+    if (hasTouch) await sort.tap();
+    else await sort.press('Enter');
+    assert.match(await rows.first().innerText(), /Light/);
+    const swap = page.getByRole('button', { name: 'Swap' });
+    if (hasTouch) await swap.tap();
+    else await swap.press('Enter');
+    await page.getByRole('row', { name: /Fixed All 70.00% 3 60.00% 1 -10.00 pp Climb [+]2/ }).waitFor();
+    assert.equal(await rows.count(), 4);
+    step = 'choose an archived alternative explicitly';
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await page.getByRole('button', { name: 'Archive evaluation variant Strict' }).click();
+    await page.getByRole('checkbox', { name: 'Show archived evaluation variants (1)' }).waitFor();
+    await compare.click();
+    assert.equal(await alternative.inputValue(), '');
+    await alternative.selectOption({ label: 'Strict (Archived)' });
+    await page.getByRole('row', { name: /Fixed.*Fall -2/ }).waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    step = 'change both variants before the first comparison returns';
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await create(page, 'evaluation variant', 'Wide');
+    await create(page, 'evaluation variant', 'Zero');
+    await compare.click();
+    await alternative.selectOption({ label: 'Strict (Archived)' });
+    const original = page.getByRole('row', { name: /Fixed.*Fall -2/ });
+    await original.waitFor();
+    const network = await page.context().newCDPSession(page);
+    await network.send('Network.emulateNetworkConditions', {
+        offline: false,
+        latency: 750,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+    });
+    const first = page.waitForRequest('**/compare?*');
+    const [wide] = await baseline.selectOption({ label: 'Wide' });
+    await first;
+    assert(await original.isHidden());
+    assert(await alternative.locator('option', { hasText: 'Wide' }).isDisabled());
+    const [zero] = await alternative.selectOption({ label: 'Zero' });
+    await page.getByText(/No pairs are rankable/).waitFor();
+    step = 'retain the newly selected baseline after changing alternative';
+    assert.equal(await baseline.inputValue(), wide);
+    assert.equal(await alternative.inputValue(), zero);
+
+    step = 'restore the previous comparison and swap a pending choice';
+    await page.goBack();
+    await original.waitFor();
+    await alternative.selectOption({ label: 'Zero' });
+    if (hasTouch) await swap.tap();
+    else await swap.press('Enter');
+    await page.getByText(/No pairs are rankable/).waitFor();
+    await network.detach();
+    assert.equal(await baseline.inputValue(), zero);
+    assert.equal(await alternative.inputValue(), props.variants[0].id);
+
+    step = 'restore settled choices after a failed comparison';
+    await page.route('**/compare?*', (route) => route.abort(), { times: 1 });
+    await baseline.selectOption({ label: 'Wide' });
+    await page.getByRole('alert').filter({ hasText: 'Could not load the comparison' }).waitFor();
+    assert.equal(await baseline.inputValue(), zero);
+    assert.equal(await alternative.inputValue(), props.variants[0].id);
 }
 
 async function retiredDrafts(page: Page, hasTouch: boolean) {
     const button = (target: Page, name: string) => target.getByRole('button', { name, exact: true });
-    async function create(target: Page, kind: string, name: string) {
-        await button(target, kind === 'control' ? 'Create control' : `Add ${kind}`).click();
-        await target.getByLabel('Name', { exact: true }).fill(name);
-        await button(target, `Save ${kind}`).click();
-        await button(target, `Edit ${kind} ${name}`).waitFor();
-    }
     step = 'create a disposable experiment for concurrent deletion';
     await create(page, 'control', 'Gate');
     const { page: other, close } = await isolatedPage(
@@ -976,6 +1120,8 @@ async function archiveExperiment(
     for (const label of ['Archived: Sunset', 'Archived: All', 'Archived: Default']) {
         assert.equal(await page.getByRole('option', { name: label, exact: true }).count(), 1);
     }
+    const archivedRows = await downloadEvidence(page, hasTouch);
+    assert(archivedRows.some((row) => row.includes(',Porch lighting,true,') && row.includes(',Sunset,true,')));
     await resetArchivedEvidence(page, hasTouch, database, copied.get('evaluation variant Strict')!);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByRole('link', { name: 'Back to control' }).click();

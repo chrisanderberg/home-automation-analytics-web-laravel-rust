@@ -63,6 +63,9 @@ export default function Show({ control, models, conditions, variants, status, mi
                 <Link className="ml-5 font-semibold text-[#15695f] underline" href={`/controls/${control.id}/rankings`}>
                     Rankings
                 </Link>
+                <Link className="ml-5 font-semibold text-[#15695f] underline" href={`/controls/${control.id}/compare`}>
+                    Compare
+                </Link>
                 <h1 className="mt-7 font-serif text-4xl">{control.name}</h1>
                 {control.description && <p className="mt-3 whitespace-pre-wrap">{control.description}</p>}
                 <MissingEntry value={onHttpException}>

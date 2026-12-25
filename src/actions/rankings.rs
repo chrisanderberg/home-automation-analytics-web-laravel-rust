@@ -20,8 +20,24 @@ pub struct Totals {
     to_unacceptable: i64,
 }
 
+#[derive(Serialize)]
+pub struct Row {
+    model: Choice,
+    cells: Vec<Cell>,
+}
+
+#[derive(Serialize)]
+pub struct Comparison {
+    model: String,
+    condition: String,
+    baseline: Cell,
+    alternative: Cell,
+    change: String,
+    movement: isize,
+}
+
 pub fn matrix(models: Vec<Choice>, conditions: &[Choice], totals: Vec<Totals>) -> Vec<Row> {
-    let totals: HashMap<_, _> = totals.into_iter().map(|t| ((t.model_id, t.condition_id), t)).collect();
+    let totals = by_pair(totals);
     let mut rows: Vec<_> = models
         .into_iter()
         .map(|model| {
@@ -32,14 +48,47 @@ pub fn matrix(models: Vec<Choice>, conditions: &[Choice], totals: Vec<Totals>) -
             Row { model, cells }
         })
         .collect();
-    rank(&mut rows);
+    rank(rows.iter_mut().flat_map(|row| &mut row.cells));
     rows
 }
 
-#[derive(Serialize)]
-pub struct Row {
-    model: Choice,
-    cells: Vec<Cell>,
+pub fn compare(
+    models: &[Choice],
+    conditions: &[Choice],
+    baseline: Vec<Totals>,
+    alternative: Vec<Totals>,
+) -> Vec<Comparison> {
+    let baseline = by_pair(baseline);
+    let alternative = by_pair(alternative);
+    let mut rows = Vec::new();
+    for model in models {
+        for condition in conditions {
+            let pair = (model.id, condition.id);
+            let baseline = Cell::estimate(baseline.get(&pair));
+            let alternative = Cell::estimate(alternative.get(&pair));
+            let (Some(before), Some(after)) = (&baseline.exact, &alternative.exact) else {
+                continue;
+            };
+            rows.push(Comparison {
+                model: model.name.clone(),
+                condition: condition.name.clone(),
+                change: after.change_from(before),
+                baseline,
+                alternative,
+                movement: 0,
+            });
+        }
+    }
+    rank(rows.iter_mut().map(|row| &mut row.baseline));
+    rank(rows.iter_mut().map(|row| &mut row.alternative));
+    for row in &mut rows {
+        row.movement = row.baseline.rank.unwrap() as isize - row.alternative.rank.unwrap() as isize;
+    }
+    rows
+}
+
+fn by_pair(totals: Vec<Totals>) -> HashMap<(Uuid, Uuid), Totals> {
+    totals.into_iter().map(|t| ((t.model_id, t.condition_id), t)).collect()
 }
 
 #[derive(Serialize, Default)]
@@ -119,16 +168,33 @@ impl Score {
     }
 
     fn percentage(&self, digits: usize) -> String {
+        format!("{}%", self.points(digits))
+    }
+
+    fn points(&self, digits: usize) -> String {
         let scale = 10u64.pow(digits as u32);
         let rounded = (&self.numerator * (scale * 100) + &self.denominator / 2u32) / &self.denominator;
-        format!("{}.{:0digits$}%", &rounded / scale, rounded % scale)
+        format!("{}.{:0digits$}", &rounded / scale, rounded % scale)
+    }
+
+    fn change_from(&self, baseline: &Self) -> String {
+        let a = &self.numerator * &baseline.denominator;
+        let b = &baseline.numerator * &self.denominator;
+        let (sign, numerator) = match a.cmp(&b) {
+            Ordering::Greater => ("+", a - b),
+            Ordering::Less => ("-", b - a),
+            Ordering::Equal => return "0.00".into(),
+        };
+        let difference = Score {
+            numerator,
+            denominator: &self.denominator * &baseline.denominator,
+        };
+        format!("{sign}{}", difference.points(2))
     }
 }
 
-fn rank(rows: &mut [Row]) {
-    let mut eligible: Vec<_> = rows
-        .iter_mut()
-        .flat_map(|row| &mut row.cells)
+fn rank<'a>(cells: impl Iterator<Item = &'a mut Cell>) {
+    let mut eligible: Vec<_> = cells
         .filter_map(|cell| Some((cell.exact.as_ref()?, &mut cell.rank)))
         .collect();
     eligible.sort_unstable_by(|a, b| b.0.compare(a.0));
