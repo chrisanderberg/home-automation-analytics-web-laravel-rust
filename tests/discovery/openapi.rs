@@ -351,6 +351,12 @@ async fn openapi_evidence_submission(app: Application) {
         body[field] = json!(i64::MAX);
     }
     assert!(is_valid_against_schema(&doc, schema, &body));
+    let archive = format!("/controls/{id}/archive");
+    app.put(&archive).await.assert_redirect();
+    let inactive = send().json(&body).await;
+    inactive.assert_exact_json(json!({"error":"inactive_combination"}));
+    check(&doc, EVIDENCE, 422, inactive);
+    app.delete(&archive).await.assert_redirect();
     let exact = format!("{:<4096}", body.to_string());
     check(&doc, EVIDENCE, 413, raw().body(format!("{exact} ")).await);
     check(&doc, EVIDENCE, 204, raw().body(exact).await);

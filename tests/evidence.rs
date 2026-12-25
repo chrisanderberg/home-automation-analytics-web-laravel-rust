@@ -1,3 +1,5 @@
+mod control_fixtures;
+
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 
@@ -371,3 +373,6 @@ async fn contributions_require_discovery_uuid_strings_and_integer_literals() {
     })
     .await;
 }
+
+#[path = "evidence/lifecycle.rs"]
+mod lifecycle;

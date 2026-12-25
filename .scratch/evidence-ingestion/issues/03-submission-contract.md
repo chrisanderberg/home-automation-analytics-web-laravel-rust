@@ -26,3 +26,15 @@ The HTTP tests first observed 204 for 4,097 bytes, a framework diagnostic for ma
 Setup passed with parallel builds. The first full verification stopped after 39.582 s on OpenAPI formatting. Applied the project formatter to that file.
 
 The second `./verify full` passed in 259.42 s with formatting, Clippy, 65 Rust tests, frontend type and style checks, build, desktop and mobile Chromium and 174 tooling tests. The feature tip remained at the claimed base. Clean CI, independent reviews and integration remain with the coordinator.
+
+Merged feature/evidence-ingestion at e03b3d7b9ae27b2f91e9495961865599113f3ecc
+into 4fd512a, keeping both the strict submission tests and the lifecycle suite.
+The existing OpenAPI HTTP test first saw invalid_combination for an archived
+control on 03 alone. With 04 merged it verified the exact inactive_combination
+response against the documented 422 schema and reused the key successfully
+after reactivation.
+
+With TMPDIR set to $HOME/.cache/haa-ci-tmp, `./verify full` passed in
+240717 ms, including formatting, strict Clippy, Rust tests, frontend checks
+and build, desktop and mobile Chromium and 174 tooling tests. Clean CI and
+reviews remain with the coordinator.
