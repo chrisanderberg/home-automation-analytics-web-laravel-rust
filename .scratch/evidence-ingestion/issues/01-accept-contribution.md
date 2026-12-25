@@ -59,3 +59,11 @@ Converted every evidence HTTP test to the argument-free async form of `#[laravel
 Merged feature/evidence-ingestion at 0d24f0fa887339073177296e197e4751a6e0d450. The inspection snapshot and filters match ticket 06, and submission matches ticket 01. The first verification stopped at Clippy after 2.302 s because the merged imports omitted Uuid. Restored the explicit import.
 
 `./verify full` passed in 234.716 s with formatting, Clippy, 61 Rust tests, frontend checks and build, desktop and mobile Chromium and 174 tooling tests. Independent CI and reviews remain with the coordinator.
+
+## Review receipt correction
+
+Both review axes and CI full passed on 00150ad. Docker verification was interrupted for this change. CodeRabbit reported zero findings, but its CLI omitted the old discovery.rs path from the rename, so the review receipt was rejected.
+
+Returned load_lookup to discovery.rs and updated the middleware exports. Shared authenticate_analytics remains in analytics.rs. The diff against 9dfa895 contains no renames or deletions. Review tooling and HTTP behavior are unchanged.
+
+All 28 tests in `cargo test --test discovery --test evidence` passed before and after the refactor (0.600 s and 5.662 s). `./verify full` passed in 232.51 s, including 174 tooling tests. The coordinator owns repeat CI and review.

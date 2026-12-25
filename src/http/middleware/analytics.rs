@@ -23,11 +23,3 @@ pub async fn authenticate_analytics(request: Request, next: Next) -> Response {
     }
     next.run(request).await.with_header("cache-control", "no-store")
 }
-
-#[middleware]
-pub async fn load_lookup(mut request: Request, next: Next) -> Response {
-    if request.load_input().await.is_err() {
-        return Json(json!({"error":"invalid_lookup"})).with_status(400);
-    }
-    next.run(request).await
-}
