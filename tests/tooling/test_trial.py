@@ -371,6 +371,10 @@ signal.pause()
         with self.start("sample") as (url, _):
             self.assertEqual(browser.journey(url.geturl(), width, str(self.root), "restarted"), 0)
 
+    def assert_recovery_command(self, output, expected_action):
+        actions = re.findall(r"\./trial (\w+) sample", output)
+        self.assertTrue(actions == [expected_action], "Wrong recovery command")
+
     def assert_sender_output_private(self, output):
         self.assertTrue(re.search(
             r"(?i)authorization|bearer|[0-9a-f]{64}|[0-9a-f-]{36}|acceptable_ms|control_id|traceback",
@@ -416,8 +420,7 @@ HTTPConnection.connect = interrupt
                     output = result.stdout + result.stderr
                     self.assert_sender_output_private(output)
                     self.assertFalse("private diagnostic" in output, "Sender exposed an exception message")
-                    self.assertTrue(re.findall(r"\./trial (\w+) sample", output) == [recovery],
-                                    "Wrong recovery command")
+                    self.assert_recovery_command(output, recovery)
             del self.env["PYTHONPATH"]
             blocked = self.command("send", "sample")
             self.assertNotEqual(blocked.returncode, 0)
@@ -492,8 +495,7 @@ HTTPConnection.getresponse = interrupt
                     self.assertNotEqual(result.returncode, 0)
                     output = result.stdout + result.stderr
                     self.assert_sender_output_private(output)
-                    self.assertTrue(re.findall(r"\./trial (\w+) sample", output) == [recovery],
-                                    "Wrong recovery command after Ctrl+C")
+                    self.assert_recovery_command(output, recovery)
             del self.env["PYTHONPATH"]
             self.assertNotEqual(self.command("send", "sample").returncode, 0)
             self.assertTrue("Duplicate" in self.command("retry", "sample").stdout)
@@ -533,8 +535,7 @@ Path.replace = interrupt
                     self.assert_sender_output_private(output)
                     if replay:
                         self.assertTrue(replay in self.command("retry", "sample").stdout)
-                    self.assertTrue(re.findall(r"\./trial (\w+) sample", output) == [recovery],
-                                    "Wrong recovery command at rename")
+                    self.assert_recovery_command(output, recovery)
 
     def test_interrupted_acceptance_output(self):
         with self.start("sample", "--scenario", "populated"):
@@ -544,8 +545,7 @@ Path.replace = interrupt
                     stdout=full, stderr=subprocess.PIPE, text=True, timeout=10,
                 )
             self.assertNotEqual(result.returncode, 0)
-            self.assertTrue(re.findall(r"\./trial (\w+) sample", result.stderr) == ["retry"],
-                            "Expected only a named retry after losing acceptance output")
+            self.assert_recovery_command(result.stderr, "retry")
             self.assert_sender_output_private(result.stderr)
             self.assertTrue("Duplicate" in self.command("retry", "sample").stdout)
 
