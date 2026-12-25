@@ -40,3 +40,9 @@ User stories: 25, 26, 27, 28, 29, 30
 - Standards passed. Spec review identified an overlapping refresh. In both desktop and mobile Chromium, releasing a held pre-reset response after the filtered empty state appeared restored the cleared row onscreen. Both sizes also failed the new check that reset is disabled while the response is held.
 - Refresh and reset now share page-level busy state until Inertia finishes. Chromium checks the held response before both a changed-totals conflict and a successful filtered reset, checks refresh is blocked during reset and available afterward, and retains failed refresh recovery coverage.
 - The feature tip remained at the integrated `0d24f0fa887339073177296e197e4751a6e0d450`. `TMPDIR=$HOME/.cache/haa-ci-tmp ./verify full` passed in approximately 248 seconds with formatting, Clippy, 54 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests (209.808 seconds). The coordinator handles clean CI, re-review and integration.
+
+## Ticket 01 integration
+
+- Merged feature/evidence-ingestion at `eee610e91a278bb4bf04bbe3f8647f2de9901f09`. The contribution handler follows the evidence page and reset handlers, ahead of private helpers. Filtered review and reset retain per-combination freshness.
+- The recovery fixture removes migration 11 from history, drops the accepted contribution registry and removes migration 10 before reverting migration 09. Dropping the totals table also removes its freshness triggers and column.
+- With `TMPDIR=$HOME/.cache/haa-ci-tmp`, both focused Docker recovery tests passed in 307.302 seconds. `./verify full` passed in 380.30 seconds with formatting, Clippy, 62 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests. The coordinator handles clean CI and reviews.

@@ -1,5 +1,6 @@
 use laravel::testing::prelude::*;
 
+const EVIDENCE: &str = "/api/v1/evidence";
 const LIST: &str = "/api/v1/controls";
 const LOOKUP: &str = "/api/v1/controls/lookup";
 
@@ -21,11 +22,12 @@ async fn discovery_without_configuration_leaves_management_available(app: Applic
     app.get("/").await.assert_ok();
     app.get("/api/version").await.assert_ok();
     app.get(LIST).await.assert_status(503);
+    app.post(EVIDENCE).await.assert_status(503);
 }
 
 #[laravel::test(app = short)]
 async fn discovery_with_a_short_token_is_unavailable(app: Application) {
-    for path in [LOOKUP, DEFINITION, EXPERIMENT] {
+    for path in [LOOKUP, DEFINITION, EXPERIMENT, EVIDENCE] {
         app.post(path)
             .json(json!({}))
             .await
@@ -48,6 +50,7 @@ fn configured() -> Application {
 async fn discovery_challenges_before_reading_input(app: Application) {
     for response in [
         app.get(LIST).await,
+        app.post(EVIDENCE).body("{").await,
         app.get(LIST).token("y".repeat(32)).await,
         app.get(LIST)
             .header("authorization", format!("Basic {}", token()))

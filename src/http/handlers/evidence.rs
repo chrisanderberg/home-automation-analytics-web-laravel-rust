@@ -1,6 +1,10 @@
+use crate::actions::evidence::{self, Acceptance, Contribution};
+use crate::http::middleware::ContributionKey;
+use crate::http::{duplicate_contribution, internal_error};
 use crate::models::Control;
 use laravel::db;
 use laravel::head::{self, Head};
+use laravel::http::NoContent;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -137,4 +141,36 @@ pub async fn destroy(control: Control, Valid(input): Valid<ResetEvidence>) -> la
     })
     .await?;
     Ok(redirect!(index, &control))
+}
+
+pub async fn store(request: Request) -> Response {
+    let Some(input) = parse_contribution(&request).await else {
+        return invalid_payload();
+    };
+    let key = request
+        .extension::<ContributionKey>()
+        .expect("contribution middleware")
+        .0;
+    match evidence::accept(key, input).await {
+        Ok(Acceptance::InvalidPayload) => invalid_payload(),
+        Ok(Acceptance::InvalidCombination) => Json(json!({"error":"invalid_combination"})).with_status(422),
+        Ok(Acceptance::Duplicate) => duplicate_contribution(),
+        Ok(Acceptance::Overflow) => Json(json!({"error":"aggregate_overflow"})).with_status(422),
+        Ok(Acceptance::Accepted) => NoContent.into_response(),
+        Err(_) => internal_error(),
+    }
+}
+
+async fn parse_contribution(request: &Request) -> Option<Contribution> {
+    // Laravel's input map loses repeated fields and Serde also accepts positional arrays.
+    let bytes = request.content()?;
+    if bytes.iter().find(|byte| !byte.is_ascii_whitespace()) != Some(&b'{') {
+        return None;
+    }
+    serde_json::from_slice::<Contribution>(bytes).ok()?;
+    request.validate::<Contribution>().await.ok()
+}
+
+fn invalid_payload() -> Response {
+    Json(json!({"error":"invalid_payload"})).with_status(422)
 }
