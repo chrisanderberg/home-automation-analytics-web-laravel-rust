@@ -721,6 +721,16 @@ async function resetArchivedEvidence(page: Page, hasTouch: boolean, database: st
     await page.reload();
     await refreshBeforeReset(page);
     await reset(page).click();
+    step = 'recover from a lost reset response';
+    await page.route('**/evidence', (route) => route.abort(), { times: 1 });
+    await confirm(page).click();
+    const alert = dialog.getByRole('alert');
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /couldn’t confirm.*reset.*cancel.*refresh.*before trying again/is);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await refreshBeforeReset(page);
+    await reset(page).click();
+    assert.equal(await alert.count(), 0);
     step = 'require a new review when totals change';
     const db = new DatabaseSync(database);
     try {

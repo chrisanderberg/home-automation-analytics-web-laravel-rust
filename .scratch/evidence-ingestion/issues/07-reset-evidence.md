@@ -75,3 +75,9 @@ Fast-forwarded feature/evidence-ingestion to 1b0e7c3d04c9e8f0fd18b4009137643d61d
 Clean CI passed full verification and Docker checks. Standards and Spec
 each reported zero findings. CodeRabbit passed. Review checks passed
 before and after integration.
+
+## CodeRabbit correction for lost reset responses
+
+- The focused desktop journey failed at the missing alert in 14.491 s. The dialog now explains that the reset outcome is unknown and advises cancellation and refresh before retrying. Dismissal or a new attempt clears the alert.
+- With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify focused browser welcome` passed in 35.881 s. Desktop and mobile Chromium aborted the reset, verified the alert, cancelled, refreshed and reopened without the alert before exercising stale review and successful filtered reset.
+- `./verify full` passed in 248.25 s with formatting, Clippy, Rust tests, frontend checks and build, both Chromium sizes and 185 tooling tests in 203.107 s. The coordinator handles CI, reviews and acceptance.

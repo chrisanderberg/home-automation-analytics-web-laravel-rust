@@ -12,6 +12,7 @@ export function ResetEvidence({
     const dialog = useRef<HTMLDialogElement>(null);
     const title = useId();
     const [reviewing, setReviewing] = useState(false);
+    const [outcomeUnknown, setOutcomeUnknown] = useState(false);
     const { model, modelArchived, condition, conditionArchived, variant, variantArchived, ...review } = row;
     const form = useForm({ ...review, confirmed: true });
     useEffect(() => {
@@ -30,7 +31,10 @@ export function ResetEvidence({
             </button>
             <dialog
                 ref={dialog}
-                onClose={() => setReviewing(false)}
+                onClose={() => {
+                    setReviewing(false);
+                    setOutcomeUnknown(false);
+                }}
                 aria-labelledby={title}
                 className="m-auto w-md max-w-[90vw] rounded-2xl p-6 text-[#192f38] backdrop:bg-black/50"
                 onCancel={(event) => {
@@ -70,6 +74,12 @@ export function ResetEvidence({
                             still counts if the combination is eligible. Coordinate with senders to finish pending
                             submissions and pause before resetting for a clean boundary.
                         </p>
+                        {outcomeUnknown && (
+                            <p role="alert" className="mt-4 font-semibold text-red-800">
+                                We couldn’t confirm whether the reset completed. Cancel and refresh the evidence to
+                                check before trying again.
+                            </p>
+                        )}
                         <div className="mt-4 flex flex-wrap justify-end gap-3">
                             <button
                                 type="button"
@@ -85,7 +95,14 @@ export function ResetEvidence({
                                 disabled={form.processing}
                                 onClick={() =>
                                     form.delete(`/controls/${control.id}/evidence`, {
-                                        onStart: () => setBusy(true),
+                                        onStart: () => {
+                                            setOutcomeUnknown(false);
+                                            setBusy(true);
+                                        },
+                                        onNetworkError: () => {
+                                            setOutcomeUnknown(true);
+                                            return false;
+                                        },
                                         onFinish: () => setBusy(false),
                                         preserveScroll: (page) => !page.props.errors.confirmed,
                                         onError: () => dialog.current?.close(),
