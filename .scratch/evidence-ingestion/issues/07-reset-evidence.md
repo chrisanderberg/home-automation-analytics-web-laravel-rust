@@ -51,3 +51,8 @@ User stories: 25, 26, 27, 28, 29, 30
 
 - Changed the archive refresh concurrency test to `#[laravel::test]` while preserving both independent clients and all assertions.
 - With `TMPDIR=$HOME/.cache/haa-ci-tmp`, all 13 definition concurrency tests passed before (0.762 s) and after (2.067 s). `./verify full` passed in 250.68 s. Clean CI and re-review remain with the coordinator.
+
+## Ticket 04 integration
+
+- Merged feature/evidence-ingestion at `e03b3d7b9ae27b2f91e9495961865599113f3ecc`. Archived evidence remains eligible for reset with freshness checks. Fresh contributions to archived combinations return HTTP 422 with `inactive_combination`.
+- With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 256,784 ms, including formatting, Clippy, Rust tests, frontend checks and build, desktop and mobile Chromium and 174 tooling tests. Clean CI and reviews remain with the coordinator.
