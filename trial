@@ -217,6 +217,8 @@ def run_guide(root, name, action):
             lease = process / "fd" / str(int(descriptor))
             walkthrough(session, host, int(port), token, hint, lease, root, action)
         except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
+            if action == "send" and not (root / "sender.pending").exists():
+                sys.exit(f"Submission did not start. Check the trial and run ./trial send {name} again.")
             if action != "discover":
                 sys.exit(f"Sender interrupted. Check the trial and run ./trial retry {name} before sending again.")
             sys.exit(f"Discovery could not read the trial. {hint}")

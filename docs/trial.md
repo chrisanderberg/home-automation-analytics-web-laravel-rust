@@ -105,8 +105,11 @@ unchanged. The launcher handles authentication. Keep the trial directory private
 
 Each send uses a fresh key. Retry uses the pending key after an uncertain
 outcome, otherwise the most recently accepted key. The sender saves those
-keys and their target identifiers privately in the trial directory. If
-interrupted, run `./trial retry rehearsal` before sending again.
+keys and their target identifiers privately in the trial directory. Follow
+the sender’s recovery command after an interruption. If submission did
+not start, run `./trial send rehearsal` again. A retry at that point could
+repeat an earlier accepted key. If the sender saved a pending key or a
+retry was interrupted, run `./trial retry rehearsal` before sending again.
 
 1. Run `./trial start rehearsal --scenario populated` and open the printed URL.
    Open **Garden lights** then **Evidence**. Sunset / All / Default starts

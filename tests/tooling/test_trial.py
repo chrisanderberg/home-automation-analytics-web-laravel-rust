@@ -365,6 +365,44 @@ signal.pause()
         with self.start("sample") as (url, _):
             self.assertEqual(browser.journey(url.geturl(), "1280", str(self.root), "restarted"), 0)
 
+    def test_interrupted_sender_guidance(self):
+        with self.start("sample", "--scenario", "populated"):
+            self.assertEqual(self.command("send", "sample").returncode, 0)
+            (self.root / "sitecustomize.py").write_text("""
+from http.client import HTTPConnection
+import os
+
+connect = HTTPConnection.connect
+remaining = int(os.environ["FAIL_CONNECTION"])
+
+def interrupt(connection):
+    global remaining
+    remaining -= 1
+    if remaining == 0:
+        raise ConnectionError("private diagnostic")
+    connect(connection)
+
+HTTPConnection.connect = interrupt
+""")
+            for action, connection, recovery in (
+                ("send", 1, "send"),  # Discovery failed with an older accepted key.
+                ("retry", 1, "retry"),
+                ("send", 2, "retry"),  # Submission failed after saving the new key.
+            ):
+                with self.subTest(action=action, connection=connection):
+                    self.env.update(PYTHONPATH=str(self.root), FAIL_CONNECTION=str(connection))
+                    result = self.command(action, "sample")
+                    self.assertNotEqual(result.returncode, 0)
+                    output = result.stdout + result.stderr
+                    self.assertFalse(re.search(
+                        r"(?i)private|authorization|bearer|[0-9a-f]{64}|[0-9a-f-]{36}|acceptable_ms|control_id|traceback",
+                        output,
+                    ), "Private sender output detected")
+                    self.assertTrue(re.findall(r"\./trial (\w+) sample", output) == [recovery],
+                                    "Wrong recovery command")
+            del self.env["PYTHONPATH"]
+            self.assertTrue("Accepted" in self.command("retry", "sample").stdout)
+
     def test_evidence_sender(self):
         def check(action, expected, name="sample", success=True):
             result = self.command(action, name)
