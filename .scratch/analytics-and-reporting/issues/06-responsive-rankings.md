@@ -12,6 +12,19 @@ Claimed on `t3/responsive-rankings` from `feature/analytics-and-reporting` at `f
 
 User stories: 5, 6, 7, 14
 
-- [ ] Keep the matrix as default with sticky headings, horizontal scrolling and accessible emphasis using text alongside color.
-- [ ] Support a mobile-friendly list with sorting that preserves scores, global ranks, ties and unrankable pairs. Switching views uses the same displayed results.
-- [ ] Verify wide and narrow Chromium layouts with keyboard and touch, visible focus, readable headings and equivalent results across views.
+- [x] Keep the matrix as default with sticky headings, horizontal scrolling and accessible emphasis using text alongside color.
+- [x] Support a mobile-friendly list with sorting that preserves scores, global ranks, ties and unrankable pairs. Switching views uses the same displayed results.
+- [x] Verify wide and narrow Chromium layouts with keyboard and touch, visible focus, readable headings and equivalent results across views.
+
+## Implementation and verification
+
+Matrix navigation and list switching each failed first in Chromium. The
+matrix passed both widths before list work began. Both views now share
+one result renderer and use the server's scores and ranks. The list starts
+in global rank order with unrankable pairs last and also sorts by name.
+
+`./verify full` passed on 2026-12-25, including Chromium at 1280×800 and
+375×812 and 187 tooling tests. Synthetic evidence arriving during a report
+left both views unchanged until reload, then both tied leaders retained
+rank one after sorting. The feature branch was already up to date.
+Independent review and integration remain with the coordinator.

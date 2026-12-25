@@ -115,7 +115,7 @@ async function cancelUnconfirmedReset(page: Page) {
 
 async function resetDuringIngestion(page: Page, copied: Map<string, string>, hasTouch: boolean) {
     step = 'review evidence before a second contribution arrives';
-    const submit = async (variant = 'Strict') => {
+    const submit = async (variant = 'Strict', condition = 'Rainy') => {
         const response = await page.request.post(new URL('/api/v1/evidence', page.url()).href, {
             headers: {
                 Authorization: `Bearer ${process.env.ANALYTICS_API_TOKEN}`,
@@ -124,7 +124,7 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
             data: {
                 control_id: copied.get('control Porch lighting'),
                 model_id: copied.get('model Sunset'),
-                condition_id: copied.get('condition Rainy'),
+                condition_id: copied.get(`condition ${condition}`),
                 variant_id: copied.get(`evaluation variant ${variant}`),
                 acceptable_ms: 1200,
                 unacceptable_ms: 3400,
@@ -147,6 +147,59 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     await page.getByRole('cell', { name: /20\.13%.*Rank 1/ }).waitFor();
     assert.equal(await page.getByRole('cell', { name: 'No evidence' }).count(), 1);
 
+    step = 'navigate the rankings matrix with pinned model and condition headings';
+    const matrix = page.getByRole('region', { name: 'Rankings matrix' });
+    await matrix.waitFor();
+    const model = matrix.getByRole('rowheader', { name: 'Sunset' });
+    const rainy = matrix.getByRole('columnheader', { name: 'Rainy' });
+    assert.equal(await rainy.evaluate((element) => getComputedStyle(element).position), 'sticky');
+    if (hasTouch) {
+        const before = await model.boundingBox();
+        await matrix.evaluate((element) => (element.scrollLeft = element.scrollWidth));
+        assert(await matrix.evaluate((element) => element.scrollLeft > 0));
+        assert.equal((await model.boundingBox())?.x, before?.x);
+    } else {
+        await matrix.focus();
+        await page.keyboard.press('ArrowRight');
+        assert(await matrix.evaluate((element) => element.matches(':focus-visible')));
+    }
+    await page.getByRole('cell', { name: /20\.13%.*Rank 1.*Top rank/ }).waitFor();
+
+    step = 'switch to a compact list and reorder the same ranked and missing results';
+    await submit('Strict', 'All');
+    const list = page.getByRole('button', { name: 'List', exact: true });
+    if (hasTouch) await list.tap();
+    else {
+        await matrix.press('Shift+Tab');
+        assert(await list.evaluate((element) => element.matches(':focus-visible')));
+        await page.keyboard.press('Space');
+    }
+    const items = page.getByRole('list', { name: 'Rankings' }).getByRole('listitem');
+    await items.first().waitFor();
+    const ranked = /Sunset.*Rainy.*20\.13%.*Rank 1.*Top rank/s;
+    const missing = /Sunset.*All.*No evidence/s;
+    assert.equal(await items.count(), 2);
+    assert.match(await items.first().innerText(), ranked);
+    assert.match(await items.last().innerText(), missing);
+    await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Condition' });
+    assert.match(await items.first().innerText(), missing);
+    assert.match(await items.last().innerText(), ranked);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    const grid = page.getByRole('button', { name: 'Matrix', exact: true });
+    if (hasTouch) await grid.tap();
+    else await grid.press('Enter');
+    await matrix.getByRole('cell', { name: /20\.13%.*Rank 1/ }).waitFor();
+    assert.equal(await matrix.getByRole('cell', { name: 'No evidence' }).count(), 1);
+
+    step = 'reload to see both tied leaders and retain their ranks when sorted';
+    await page.reload();
+    const leader = /20\.13%.*Rank 1.*Top rank/;
+    await matrix.waitFor();
+    assert.equal(await matrix.getByRole('cell', { name: leader }).count(), 2);
+    await list.click();
+    await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Model' });
+    assert.equal(await items.filter({ hasText: leader }).count(), 2);
+
     step = 'recover from an unavailable rankings variant';
     const staleReport = new URL(page.url());
     staleReport.searchParams.set('variant', crypto.randomUUID());
@@ -166,6 +219,9 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     const reset = page.getByRole('button', { name: 'Reset Sunset / Rainy / Strict' });
     const dialog = page.getByRole('dialog');
     const confirm = dialog.getByRole('button', { name: 'Confirm reset' });
+    await page.getByRole('button', { name: 'Reset Sunset / All / Strict' }).click();
+    await confirm.click();
+    await dialog.waitFor({ state: 'hidden' });
     await reset.click();
     await dialog.getByText('1200 ms', { exact: true }).waitFor();
     await submit();
@@ -312,6 +368,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
         'control Porch lighting',
         'model Sunset',
         'condition Rainy',
+        'condition All',
         'evaluation variant Strict',
         'evaluation variant Default',
     ]) {
