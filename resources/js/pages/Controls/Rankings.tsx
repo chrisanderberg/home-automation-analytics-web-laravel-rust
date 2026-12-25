@@ -211,9 +211,11 @@ function Results({ rows, conditions, eligible }: Population) {
                                     <th
                                         key={condition.id}
                                         scope="col"
-                                        className="sticky top-0 z-10 min-w-40 bg-[#193e44] p-4"
+                                        className="sticky top-0 z-10 min-w-40 bg-[#193e44] px-4 py-2 leading-tight"
                                     >
-                                        {label(condition)}
+                                        <span className="block w-max max-w-[clamp(8rem,50vw,28rem)]">
+                                            {label(condition)}
+                                        </span>
                                     </th>
                                 ))}
                             </tr>

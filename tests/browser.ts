@@ -200,17 +200,7 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
             assert(await matrix.evaluate((element) => element.scrollTop > 0));
         }
         await page.keyboard.press(key);
-        assert(
-            await matrixButtons.nth(index).evaluate((button) => {
-                const { left, right, top, bottom } = button.getBoundingClientRect();
-                return (
-                    button.matches(':focus-visible') &&
-                    [left + 5, right - 5].every((x) =>
-                        [top + 5, bottom - 5].every((y) => button.contains(document.elementFromPoint(x, y))),
-                    )
-                );
-            }),
-        );
+        await assertFocusedButton(matrixButtons.nth(index));
     }
 
     if (hasTouch) await page.setViewportSize(viewport);
@@ -669,6 +659,57 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     await retiredDrafts(page, hasTouch);
     await compareVariants(page, hasTouch);
     await rankingPopulation(page, url, hasTouch);
+    if (hasTouch) await landscapeRankings(page, url);
+}
+
+async function assertFocusedButton(button: Locator) {
+    assert(
+        await button.evaluate((button) => {
+            const { left, right, top, bottom } = button.getBoundingClientRect();
+            return (
+                button.matches(':focus-visible') &&
+                [left + 5, right - 5].every((x) =>
+                    [top + 5, bottom - 5].every((y) => button.contains(document.elementFromPoint(x, y))),
+                )
+            );
+        }),
+    );
+}
+
+async function landscapeRankings(page: Page, url: URL) {
+    step = 'create a landscape report with long condition names';
+    await page.setViewportSize({ width: 812, height: 375 });
+    await page.goto(url.href);
+    await create(page, 'control', 'Landscape report');
+    for (let i = 0; i < 5; i++) await create(page, 'model', `Model ${i}`);
+    const prefix = 'W'.repeat(99);
+    for (let i = 0; i < 10; i++) await create(page, 'condition', prefix + i);
+    await page.getByRole('link', { name: 'Rankings' }).click();
+    const matrix = page.getByRole('region', { name: 'Rankings matrix' });
+    const heading = matrix.getByRole('columnheader', { name: prefix + 0, exact: true });
+    await heading.waitFor();
+    step = 'reach Inspect below long sticky headings in landscape';
+    await matrix.focus();
+    const buttons = matrix.getByRole('button', { name: /Inspect/ });
+    await page.keyboard.press('Tab');
+    await assertFocusedButton(buttons.first());
+    await page.keyboard.press('Tab');
+    await assertFocusedButton(buttons.nth(1));
+    await matrix.evaluate((element) => element.scrollTo(element.scrollWidth, element.scrollHeight));
+    const last = matrix.getByRole('columnheader', { name: prefix + 9, exact: true });
+    assert.equal((await last.boundingBox())?.y, (await matrix.boundingBox())?.y);
+    assert.equal(await last.innerText(), prefix + 9);
+    assert(
+        await last.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const text = range.getBoundingClientRect();
+            const header = element.getBoundingClientRect();
+            return text.width <= header.width && text.height <= header.height;
+        }),
+    );
+    await page.keyboard.press('Shift+Tab');
+    await assertFocusedButton(buttons.first());
 }
 
 async function rankingPopulation(page: Page, url: URL, hasTouch: boolean) {

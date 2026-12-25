@@ -43,3 +43,11 @@ headings. Chromium passed forward and reverse tabbing, including a short
 viewport with vertical scrolling, and the existing touch and desktop
 journeys. `./verify full` passed with all 187 tooling tests. Feature tip
 `3754a68` was already included.
+
+Landscape Spec follow-up reproduced a covered Inspect button at 812×375
+with five models and ten 100-character condition names. Long headings now
+wrap across wider columns with tighter line spacing. Chromium verified
+the complete final name in its pinned heading and hit-tested all four
+corners of focused Inspect buttons while tabbing forward and back after
+scrolling both axes. Portrait and short-height checks also passed.
+`./verify full` passed with all 187 tooling tests. Feature tip `3754a68` was already included.
