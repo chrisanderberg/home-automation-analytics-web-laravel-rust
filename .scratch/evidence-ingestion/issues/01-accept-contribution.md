@@ -4,12 +4,28 @@
 
 Blocked by: None (can start immediately)
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: t3/implement-ticket-01
+
+Base: feature/evidence-ingestion at 9dfa895c5f6f9bfdd100d0940f4e14f8f1d1edaa
 
 User stories: 1, 2, 4, 5, 6, 7, 8, 11, 12, 13, 14
 
-- [ ] Share discovery’s installation bearer credential. Missing or short configuration disables both APIs with 503 while browser management works. Reject unauthorized requests with 401 before consulting accepted keys.
-- [ ] Accept one contribution through the versioned evidence endpoint using discovered identifiers and a sender-generated UUIDv4 Idempotency-Key. Add the four increments only to the explicit combination. Treat absent totals as zero and preserve existing aggregates.
-- [ ] Commit totals and key together before returning empty 204. Keep only accepted identifiers in a permanent, unlinked registry. Discard payloads and keep requests out of logs.
-- [ ] After authentication and key validation, recognize a key regardless of UUID letter case before inspecting the body or combination. Return 409 duplicate_contribution even for changed input. A fresh key with identical measurements adds again.
-- [ ] Exercise discovery, submission and retry through Rust HTTP tests using disposable SQLite and synthetic data. Verify persistence through independent requests and existing deletion protection without depending on the Evidence page.
+- [x] Share discovery’s installation bearer credential. Missing or short configuration disables both APIs with 503 while browser management works. Reject unauthorized requests with 401 before consulting accepted keys.
+- [x] Accept one contribution through the versioned evidence endpoint using discovered identifiers and a sender-generated UUIDv4 Idempotency-Key. Add the four increments only to the explicit combination. Treat absent totals as zero and preserve existing aggregates.
+- [x] Commit totals and key together before returning empty 204. Keep only accepted identifiers in a permanent, unlinked registry. Discard payloads and keep requests out of logs.
+- [x] After authentication and key validation, recognize a key regardless of UUID letter case before inspecting the body or combination. Return 409 duplicate_contribution even for changed input. A fresh key with identical measurements adds again.
+- [x] Exercise discovery, submission and retry through Rust HTTP tests using disposable SQLite and synthetic data. Verify persistence through independent requests and existing deletion protection without depending on the Evidence page.
+
+## Implementation and verification
+
+Shared the installation credential and separated discovery input loading from authentication. Evidence middleware checks the UUIDv4 key before Laravel extracts JSON. SQLite rechecks the key under the write lock and commits the guarded aggregate update and identifier together. The forward migration adds only an unlinked identifier registry. The endpoint emits no request logs.
+
+Rust HTTP tests use separate application instances against one migrated disposable SQLite file. They check deletion protection and exact addition by filling remaining capacity and attempting one further unit per total. This keeps the checks independent of storage layout and the Evidence page.
+
+Red tests exposed the absent endpoint (404), absent deletion protection, retry and fresh-key insert failures (500), and a rejected increment returning 500. The focused discovery and evidence suites then passed. Setup passed. The first full run stopped at Clippy after 25.578 s. Removed a redundant result wrapper.
+
+Detailed validation and OpenAPI publication, lifecycle errors, contention handling and reset freshness remain with tickets 03, 04, 05 and 07 respectively. Independent review, CI and integration pending with the coordinator.
+
+Final `./verify full` passed in 227.209 s with formatting, warning-free Clippy, 56 Rust tests, frontend type and style checks, build, desktop and mobile Chromium and 174 tooling tests. The feature tip remained at the recorded base.

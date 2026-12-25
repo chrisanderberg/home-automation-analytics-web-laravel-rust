@@ -1,5 +1,7 @@
-mod discovery;
-pub use discovery::authenticate_discovery;
+mod analytics;
+mod contribution;
+pub use analytics::{authenticate_analytics, load_lookup};
+pub use contribution::{ContributionKey, check_contribution};
 mod handle_inertia_requests;
 
 use laravel::http::{Next, middleware};

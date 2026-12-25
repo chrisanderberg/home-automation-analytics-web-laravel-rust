@@ -18,7 +18,7 @@ pub(crate) fn trial_banner() -> Option<String> {
 }
 
 #[derive(Clone, laravel::config::Section)]
-pub(crate) struct Discovery {
+pub(crate) struct Analytics {
     #[env("ANALYTICS_API_TOKEN")]
     pub token: Option<String>,
 }

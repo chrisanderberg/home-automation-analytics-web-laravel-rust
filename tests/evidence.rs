@@ -1,0 +1,160 @@
+use laravel::testing::prelude::*;
+use serde_json::{Value, json};
+
+const EVIDENCE: &str = "/api/v1/evidence";
+const KEY: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+fn token() -> String {
+    "x".repeat(32)
+}
+
+async fn with_senders(test: impl AsyncFnOnce(&Application, &Application, Value)) {
+    let directory = tempfile::tempdir().unwrap();
+    let client = || {
+        app::configure()
+            .for_testing(directory.path())
+            .with_envs([
+                ("DB_CONNECTION", "sqlite"),
+                ("DATABASE_URL", "sqlite://evidence.sqlite?mode=rwc"),
+                ("SESSION_DRIVER", "memory"),
+                ("APP_DEBUG", "false"),
+            ])
+            .with_env("ANALYTICS_API_TOKEN", token())
+            .create()
+    };
+    let app = client();
+    let peer = client();
+    app.scope(async || {
+        app.command("migrate --force").await.assert_successful();
+        let response = app.post("/controls").json(json!({"name":"Gate"})).await;
+        let path = response.header("location").unwrap();
+        for (group, name) in [("models", "Timer"), ("conditions", "Weekend")] {
+            app.post(format!("{path}/{group}"))
+                .json(json!({"name":name}))
+                .await
+                .assert_redirect();
+        }
+        let lookup = app
+            .post("/api/v1/experiments/lookup")
+            .token(token())
+            .json(json!({"name":"Gate"}))
+            .await;
+        lookup.assert_ok();
+        let experiment = lookup.json();
+        let contribution = json!({
+            "control_id":experiment["control"]["id"],
+            "model_id":experiment["models"][0]["id"],
+            "condition_id":experiment["conditions"][1]["id"],
+            "variant_id":experiment["variants"][0]["id"],
+            "acceptable_ms":1200, "unacceptable_ms":3400,"to_acceptable":5,"to_unacceptable":7
+        });
+        test(&app, &peer, contribution).await;
+    })
+    .await;
+}
+
+async fn submit(app: &Application, key: &str, body: &Value) -> laravel::testing::TestResponse {
+    app.post(EVIDENCE)
+        .token(token())
+        .header("idempotency-key", key)
+        .json(body)
+        .await
+}
+
+#[tokio::test]
+async fn accepted_evidence_protects_only_the_discovered_combination() {
+    with_senders(async |app, peer, contribution| {
+        submit(app, KEY, &contribution).await.assert_no_content();
+        let path = format!("/controls/{}", contribution["control_id"].as_str().unwrap());
+        let detail = peer.get(&path).header("X-Inertia", "true").await;
+        detail
+            .assert_inertia()
+            .equals("control.hasEvidence", true)
+            .equals("conditions.0.hasEvidence", false)
+            .equals("conditions.1.hasEvidence", true)
+            .equals("models.0.hasEvidence", true)
+            .equals("variants.0.hasEvidence", true);
+        let model = contribution["model_id"].as_str().unwrap();
+        peer.delete(format!("{path}/models/{model}"))
+            .with_cookies_from(&detail)
+            .json(json!({"confirmed":true,"id":model,"revision":1}))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["confirmed"]);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn retry_checks_authentication_then_the_key_before_reading_input() {
+    with_senders(async |app, peer, contribution| {
+        submit(app, KEY, &contribution).await.assert_no_content();
+        peer.post(EVIDENCE)
+            .token("y".repeat(32))
+            .header("idempotency-key", KEY)
+            .json(&contribution)
+            .await
+            .assert_status(401);
+        for response in [
+            submit(peer, KEY, &contribution).await,
+            submit(peer, KEY, &json!({"control_id":"changed"})).await,
+            peer.post(EVIDENCE)
+                .token(token())
+                .header("idempotency-key", KEY.to_uppercase())
+                .header("content-type", "application/json")
+                .body("{")
+                .await,
+        ] {
+            response
+                .assert_status(409)
+                .assert_exact_json(json!({"error":"duplicate_contribution"}));
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn identical_measurements_with_fresh_keys_add_twice_and_retries_add_nothing() {
+    with_senders(async |app, peer, mut contribution| {
+        submit(app, KEY, &contribution).await.assert_no_content();
+        submit(peer, KEY, &contribution).await.assert_status(409);
+        submit(peer, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", &contribution)
+            .await
+            .assert_no_content();
+
+        // Fill exactly the remaining capacity. Each additional unit must then overflow.
+        let fields = ["acceptable_ms", "unacceptable_ms", "to_acceptable", "to_unacceptable"];
+        for (field, total) in fields.into_iter().zip([2400, 6800, 10, 14]) {
+            contribution[field] = json!(i64::MAX - total);
+        }
+        submit(app, "cccccccc-cccc-4ccc-8ccc-cccccccccccc", &contribution)
+            .await
+            .assert_no_content();
+        for field in fields {
+            contribution[field] = json!(0);
+        }
+        for field in fields {
+            contribution[field] = json!(1);
+            submit(peer, "dddddddd-dddd-4ddd-8ddd-dddddddddddd", &contribution)
+                .await
+                .assert_status(422)
+                .assert_exact_json(json!({"error":"aggregate_overflow"}));
+            contribution[field] = json!(0);
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_failed_first_attempt_leaves_its_key_available() {
+    with_senders(async |app, peer, contribution| {
+        let mut invalid = contribution.clone();
+        invalid["acceptable_ms"] = json!(-1);
+        submit(app, KEY, &invalid).await.assert_status(422);
+        let mut unknown = contribution.clone();
+        unknown["model_id"] = json!("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+        submit(peer, KEY, &unknown).await.assert_status(422);
+        submit(app, KEY, &contribution).await.assert_no_content();
+    })
+    .await;
+}
