@@ -566,3 +566,182 @@ async fn concurrent_reuse_across_conditions_only_counts_the_winner() {
 mod export;
 #[path = "evidence/lifecycle.rs"]
 mod lifecycle;
+
+#[laravel::test]
+async fn rankings_score_accumulated_evidence_and_keep_empty_pairs_visible() {
+    with_senders(async |app, peer, mut contribution| {
+        contribution["acceptable_ms"] = json!(900);
+        contribution["unacceptable_ms"] = json!(100);
+        contribution["to_acceptable"] = json!(1);
+        contribution["to_unacceptable"] = json!(3);
+        submit(app, KEY, &contribution).await.assert_no_content();
+
+        let control = contribution["control_id"].as_str().unwrap();
+        peer.get(format!("/controls/{control}/rankings"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_ok()
+            .assert_inertia()
+            .component("Controls/Rankings")
+            .equals("variants.0.name", "Default")
+            .equals("variantId", contribution["variant_id"].clone())
+            .equals("conditions.0.name", "All")
+            .equals("conditions.1.name", "Weekend")
+            .equals("rows.0.model.name", "Timer")
+            .equals("rows.0.cells.0.status", "No evidence")
+            .equals("rows.0.cells.0.rank", Value::Null)
+            .equals("rows.0.cells.1.score", "75.00%")
+            .equals("rows.0.cells.1.rank", 1);
+    })
+    .await;
+}
+
+async fn ranking_matrix(app: &Application, contribution: &Value, totals: [[i64; 4]; 6]) -> Value {
+    let path = format!("/controls/{}", contribution["control_id"].as_str().unwrap());
+    for name in ["Fixed", "Sunset"] {
+        app.post(format!("{path}/models"))
+            .json(json!({"name":name}))
+            .await
+            .assert_redirect();
+    }
+    let detail = app.get(&path).header("X-Inertia", "true").await.json();
+    let props = &detail["props"];
+    for (index, [acceptable, unacceptable, recoveries, failures]) in totals.into_iter().enumerate() {
+        if [acceptable, unacceptable, recoveries, failures] == [0; 4] {
+            continue;
+        }
+        let mut body = contribution.clone();
+        body["model_id"] = props["models"][index / 2]["id"].clone();
+        body["condition_id"] = props["conditions"][index % 2]["id"].clone();
+        body["acceptable_ms"] = json!(acceptable);
+        body["unacceptable_ms"] = json!(unacceptable);
+        body["to_acceptable"] = json!(recoveries);
+        body["to_unacceptable"] = json!(failures);
+        let key = format!("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa{index}");
+        submit(app, &key, &body).await.assert_no_content();
+    }
+    app.get(format!("{path}/rankings"))
+        .header("X-Inertia", "true")
+        .await
+        .json()["props"]["rows"]
+        .clone()
+}
+
+#[laravel::test]
+async fn rankings_compare_exact_scores_globally_before_rounding() {
+    with_senders(async |app, _, contribution| {
+        let max = i64::MAX;
+        let rows = ranking_matrix(
+            app,
+            &contribution,
+            [
+                [900, 100, 1, 3],
+                [1, 1, 1, 1],
+                [max, max, max, max],
+                [max - 1, max, max, max],
+                [1, 3, 1, 1],
+                [0; 4],
+            ],
+        )
+        .await;
+        assert_eq!(rows[0]["cells"][0]["rank"], 1);
+        assert_eq!(rows[0]["cells"][1]["rank"], 2);
+        assert_eq!(rows[1]["cells"][0]["rank"], 2);
+        assert_eq!(rows[1]["cells"][1]["rank"], 4);
+        assert_eq!(rows[2]["cells"][0]["rank"], 5);
+        assert_eq!(rows[1]["cells"][0]["score"], "50.00%");
+        assert_eq!(rows[1]["cells"][1]["score"], "50.00%");
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn rankings_explain_incomplete_and_one_direction_evidence() {
+    with_senders(async |app, _, contribution| {
+        let rows = ranking_matrix(
+            app,
+            &contribution,
+            [
+                [0, 0, 1, 0],
+                [1, 0, 0, 0],
+                [1, 1, 0, 0],
+                [1, 1, 1, 0],
+                [1, 1, 0, 1],
+                [0; 4],
+            ],
+        )
+        .await;
+        for (row, column) in [(0, 0), (0, 1), (1, 0)] {
+            let cell = &rows[row]["cells"][column];
+            assert_eq!(cell["status"], "Insufficient evidence");
+            assert!(cell["rank"].is_null());
+            assert!(cell["score"].is_null());
+        }
+        assert_eq!(
+            rows[0]["cells"][0]["reasons"],
+            json!(["No acceptable time", "No unacceptable time"])
+        );
+        assert_eq!(
+            rows[0]["cells"][1]["reasons"],
+            json!(["No unacceptable time", "No transitions"])
+        );
+        assert_eq!(rows[1]["cells"][0]["reasons"], json!(["No transitions"]));
+        for (row, column, rank, score) in [(1, 1, 1, "100.00%"), (2, 0, 2, "0.00%")] {
+            let cell = &rows[row]["cells"][column];
+            assert_eq!(cell["rank"], rank);
+            assert_eq!(cell["score"], score);
+            assert_eq!(cell["status"], "One-direction estimate");
+        }
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn rankings_default_to_first_active_variant_and_switch_by_identifier() {
+    with_senders(async |app, _, contribution| {
+        submit(app, KEY, &contribution).await.assert_no_content();
+        let path = format!("/controls/{}", contribution["control_id"].as_str().unwrap());
+        app.post(format!("{path}/variants"))
+            .json(json!({"name":"alternate"}))
+            .await
+            .assert_redirect();
+        let report = format!("{path}/rankings");
+        let initial = app.get(&report).header("X-Inertia", "true").await;
+        initial
+            .assert_inertia()
+            .equals("variants.0.name", "alternate")
+            .equals("rows.0.cells.1.status", "No evidence");
+        let default = contribution["variant_id"].as_str().unwrap();
+        app.get(format!("{report}?variant={default}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("rows.0.cells.1.score", "20.13%");
+        let alternate = initial.json()["props"]["variants"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        app.put(format!("{path}/variants/{alternate}/archive"))
+            .await
+            .assert_redirect();
+        app.get(format!("{report}?variant={alternate}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("variants.0.id", default)
+            .equals("variantId", Value::Null)
+            .equals("rows", json!([]));
+
+        app.put(format!("{path}/variants/{default}/archive"))
+            .await
+            .assert_redirect();
+        app.get(&report)
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("variants", json!([]))
+            .equals("variantId", Value::Null)
+            .equals("rows", json!([]));
+    })
+    .await;
+}

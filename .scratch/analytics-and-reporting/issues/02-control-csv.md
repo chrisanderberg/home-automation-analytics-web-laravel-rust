@@ -39,3 +39,8 @@ The feature branch was current at the claimed base. ./setup --parallel
 passed. ./verify full passed in 309640 ms with formatting, Clippy, 88 Rust
 tests, frontend checks and build, both Chromium journeys and 185 tooling
 tests. Independent reviews, CI and integration remain with the coordinator.
+
+Merged feature/analytics-and-reporting at 3fa8b89 into the CSV candidate.
+Resolved the route conflict by keeping both Rankings and the Evidence CSV
+download. ./verify full passed in 350405 ms, including Rust and frontend
+checks, both Chromium journeys and 187 tooling tests.

@@ -143,6 +143,52 @@ that the trial already accepted the contribution.
    with the original 60000 ms and `./trial retry rehearsal` has nothing to
    retry. Stop and run `./trial retire rehearsal` to remove this trial.
 
+## Inspect synthetic analytics evidence
+
+Run `./trial start analytics --scenario analytics` with an unused trial
+name. Open **Evening lighting** then **Evidence**. Select **Active: All**
+in the condition filter. Use these four totals to check each score by hand.
+
+| Model | Variant | Acceptable ms | Unacceptable ms | To acceptable | To unacceptable | Stationary |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Sunset | ±5 minutes | 84000 | 16000 | 1 | 1 | 84% |
+| Fixed time | ±5 minutes | 62000 | 38000 | 1 | 1 | 62% |
+| Sunset | ±30 minutes | 91000 | 9000 | 1 | 1 | 91% |
+| Fixed time | ±30 minutes | 96000 | 4000 | 1 | 1 | 96% |
+
+Multiply acceptable milliseconds by transitions to acceptable to get A.
+Multiply unacceptable milliseconds by transitions to unacceptable to get B.
+Stationary acceptability is A / (A + B) for these rankable rows. With one
+transition each way the score equals the fraction of time acceptable.
+Sunset leads at ±5 minutes and Fixed time leads at ±30 minutes.
+
+Clear the condition filter to inspect the other rows. Each condition
+stands alone. Do not add Weekday and Weekend to infer All.
+
+- Both Weekend models tie at 50% under either window. At ±5 minutes,
+  Fixed time / Weekday scores 70%, placing Fixed time / All third
+  among active pairs. Filtering to All alone would put it second.
+- Fixed time / Weekday has no ±30 minutes row. Sunset / Weekday has
+  40000 ms acceptable and 10000 ms unacceptable at ±30 minutes but
+  no transitions, so its evidence is insufficient. Neither Weekday
+  pair qualifies for comparison.
+- Select archived **Timer** for 80% under both windows on All.
+  Clear that model filter and select archived **Exact** for Sunset's
+  30% on All. Choose **Clear filters** so the Sunset / All / ±5 minutes
+  row is visible again.
+
+With the local trial running without `--protected-origin`, use another
+terminal to run `./trial send analytics` once. Choose **Refresh evidence**.
+Sunset / All / ±5 minutes now shows 114000 ms acceptable, 21000 ms
+unacceptable, three transitions to acceptable and two to unacceptable.
+The new stationary score is 342000 / (342000 + 42000) = 89.0625%.
+The sender uses the same retry rules as the ingestion rehearsal above.
+
+Stop with Ctrl+C and run `./trial start analytics`. The updated totals
+persist. Stop again, run `./trial reset analytics` and restart with
+`./trial start analytics` to recover the original inputs and clear the
+retry key. Stop and run `./trial retire analytics` to remove the trial.
+
 ## Optional LAN access
 
 Use a dedicated HTTPS origin on an operator-managed reverse proxy on the
