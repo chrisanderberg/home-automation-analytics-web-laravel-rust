@@ -24,3 +24,14 @@ Implementation `0814fcc` summarizes shared ranks. Each row represents the same m
 - Chromium first failed to find the movement summary. Desktop and mobile then passed for tied largest movements in both directions, absent directions, changed and unchanged leaders, Swap and hidden summaries during pending and empty comparisons.
 - `./setup --parallel` passed. Merging `feature/analytics-and-reporting` reported already up to date at the original base.
 - `./verify full` passed in 374.00 seconds with formatting, Clippy, 94 Rust tests, frontend checks and build, Chromium at 1280×800 and 375×812, and 187 tooling tests.
+
+## Feature sync
+
+Merged `3754a68` into the ticket branch at `50c655c`, preserving the original base.
+The HTTP test first failed on snake_case summary fields and passed after aligning
+them with the camelCase result details. Chromium checked the same summary in
+the table and slope chart, including reversed movement after Swap, exclusions,
+pending selections, empty comparisons and changes in tied leaders.
+
+`./verify full` passed in 300.643 seconds with 97 Rust tests, frontend checks
+and build, desktop and mobile Chromium, and 187 tooling tests.
