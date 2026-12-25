@@ -1,7 +1,8 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
-import { ScoreDetails, type ResultCell } from '../../components/ScoreDetails';
+import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
+import type { ResultCell } from '../../types/results';
 
 type ReportPair = {
     model: string;

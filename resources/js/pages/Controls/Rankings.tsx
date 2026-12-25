@@ -1,6 +1,7 @@
 import { Link, router } from '@inertiajs/react';
-import { ScoreDetails, type ResultCell } from '../../components/ScoreDetails';
+import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
+import type { ResultCell } from '../../types/results';
 
 type Definition = Pick<Choice, 'id' | 'name'>;
 type RankingsProps = {

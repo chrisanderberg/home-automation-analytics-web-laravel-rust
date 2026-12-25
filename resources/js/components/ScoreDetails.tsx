@@ -1,21 +1,5 @@
 import { useId, useRef, useState } from 'react';
-
-export type ResultCell = {
-    score: string | null;
-    precise: string | null;
-    rank: number | null;
-    status: string | null;
-    reasons: string[];
-    details: {
-        acceptableMs: string;
-        unacceptableMs: string;
-        toAcceptable: string;
-        toUnacceptable: string;
-        failureRate: string | null;
-        recoveryRate: string | null;
-        observed: string | null;
-    } | null;
-};
+import type { ResultCell } from '../types/results';
 
 function rate(value?: string | null) {
     return value ? `${value} per second` : 'Unavailable';
