@@ -366,10 +366,18 @@ signal.pause()
             self.assertEqual(browser.journey(url.geturl(), "1280", str(self.root), "restarted"), 0)
 
     def assert_sender_output_private(self, output):
-        self.assertFalse(re.search(
+        self.assertTrue(re.search(
             r"(?i)authorization|bearer|[0-9a-f]{64}|[0-9a-f-]{36}|acceptable_ms|control_id|traceback",
             output,
-        ), "Private sender output detected")
+        ) is None, "Private sender output detected")
+
+    def test_sender_privacy_failure_hides_matched_value(self):
+        marker = "ab12" * 9
+        with self.assertRaises(AssertionError) as failure:
+            self.assert_sender_output_private(f"Unexpected output: {marker}")
+        message = str(failure.exception)
+        self.assertTrue(marker not in message, "Privacy assertion exposed the matched value")
+        self.assertTrue("Private sender output detected" in message)
 
     def test_interrupted_sender_guidance(self):
         with self.start("sample", "--scenario", "populated"):
