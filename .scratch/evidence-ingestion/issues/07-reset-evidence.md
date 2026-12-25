@@ -11,7 +11,15 @@ Base: feature/evidence-ingestion 13e704fefc2ef1b7fc6c0b93cd6cd93e216e09be
 
 User stories: 25, 26, 27, 28, 29, 30
 
-- [ ] Show the control, all three definitions, archive states and all four exact totals before explicit confirmation. Support cancellation and warn that delayed contributions can arrive after reset. Explain coordinating senders for a clean boundary.
-- [ ] Enforce ownership, confirmation, reviewed totals and per-combination freshness atomically. Reject stale review, show changed totals and require fresh confirmation. Explain an already cleared row without changing it.
-- [ ] Allow archived resets. Remove only the cleared row, retain archive states and any current filters, and release deletion protection only where no associated evidence remains.
-- [ ] Use synthetic fixtures and independent operator sessions to test direct HTTP requests, concurrent resets, exact large values, cancellation, successful reset and remaining protection in desktop and mobile Chromium. Keep resets exclusive to browser management.
+- [x] Show the control, all three definitions, archive states and all four exact totals before explicit confirmation. Support cancellation and warn that delayed contributions can arrive after reset. Explain coordinating senders for a clean boundary.
+- [x] Enforce ownership, confirmation, reviewed totals and per-combination freshness atomically. Reject stale review, show changed totals and require fresh confirmation. Explain an already cleared row without changing it.
+- [x] Allow archived resets. Remove only the cleared row, retain archive states and any current filters, and release deletion protection only where no associated evidence remains.
+- [x] Use synthetic fixtures and independent operator sessions to test direct HTTP requests, concurrent resets, exact large values, cancellation, successful reset and remaining protection in desktop and mobile Chromium. Keep resets exclusive to browser management.
+
+## Implementation verification
+
+- `./setup --parallel` passed. HTTP tests first found a missing DELETE route (405), then an accepted mismatched review (302). Chromium first failed at the missing reset action. Rendering review content only while open fixed duplicate inspection text.
+- Independent HTTP clients verified one winner for concurrent resets, rejection of missing or false confirmation, mismatched ownership and totals, intervening changes and recreation at identical totals. Unrelated changes remained eligible for reset.
+- Desktop and mobile Chromium verified archived review, exact large totals, cancellation, changed totals, another operator clearing evidence, reload and remaining deletion protection.
+- `./verify full` passed in 285,028 ms on `b2ecec2045e3f13d07d917b595f1533f0f655592` with formatting, Clippy, 53 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests. The feature tip remained at the claimed base.
+- Reset uses Inertia state preservation. Combined filter testing awaits ticket 06 integration. SQLite triggers rotate freshness on insert and total updates, including ticket 01 upserts. Live ingestion races remain with ticket 08. Clean CI, reviews and integration are pending with the coordinator.
