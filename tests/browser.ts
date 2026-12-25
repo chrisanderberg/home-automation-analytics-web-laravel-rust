@@ -152,11 +152,12 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     const submit = async (
         variant = 'Strict',
         [acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable] = [1200, 3400, 5, 7],
+        condition = 'Rainy',
     ) => {
         await submitEvidence(page, {
             control_id: copied.get('control Porch lighting')!,
             model_id: copied.get('model Sunset')!,
-            condition_id: copied.get('condition Rainy')!,
+            condition_id: copied.get(`condition ${condition}`)!,
             variant_id: copied.get(`evaluation variant ${variant}`)!,
             acceptable_ms,
             unacceptable_ms,
@@ -178,6 +179,86 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     await page.getByRole('cell', { name: /20\.13%.*Rank 1/ }).waitFor();
     assert.equal(await page.getByRole('cell', { name: 'No evidence' }).count(), 1);
 
+    step = 'navigate the rankings matrix with pinned model and condition headings';
+    const matrix = page.getByRole('region', { name: 'Rankings matrix' });
+    await matrix.waitFor();
+    const model = matrix.getByRole('rowheader', { name: 'Sunset' });
+    const rainy = matrix.getByRole('columnheader', { name: 'Rainy' });
+    assert.equal(await rainy.evaluate((element) => getComputedStyle(element).position), 'sticky');
+    if (hasTouch) {
+        const before = await model.boundingBox();
+        await matrix.evaluate((element) => (element.scrollLeft = element.scrollWidth));
+        assert(await matrix.evaluate((element) => element.scrollLeft > 0));
+        assert.equal((await model.boundingBox())?.x, before?.x);
+    } else {
+        await matrix.focus();
+        await page.keyboard.press('ArrowRight');
+        assert(await matrix.evaluate((element) => element.matches(':focus-visible')));
+    }
+    await page.getByRole('cell', { name: /20\.13%.*Rank 1.*Top rank/ }).waitFor();
+
+    step = 'keep keyboard focus clear of sticky rankings headings';
+    const matrixButtons = matrix.getByRole('button', { name: /Inspect/ });
+    const viewport = page.viewportSize()!;
+    await matrix.focus();
+    for (const [index, key] of [
+        [0, 'Tab'],
+        [1, 'Tab'],
+        [0, 'Shift+Tab'],
+    ] as const) {
+        if (key === 'Shift+Tab' && hasTouch) {
+            step = 'tab back below the sticky condition headings in a short viewport';
+            await page.setViewportSize({ ...viewport, height: 220 });
+            await matrix.evaluate((element) => (element.scrollTop = element.scrollHeight));
+            assert(await matrix.evaluate((element) => element.scrollTop > 0));
+        }
+        await page.keyboard.press(key);
+        await assertFocusedButton(matrixButtons.nth(index));
+    }
+
+    if (hasTouch) await page.setViewportSize(viewport);
+
+    step = 'switch to a compact list and reorder the same ranked and missing results';
+    await submit('Strict', undefined, 'All');
+    const list = page.getByRole('button', { name: 'List', exact: true });
+    if (hasTouch) await list.tap();
+    else {
+        await matrix.press('Shift+Tab');
+        assert(await list.evaluate((element) => element.matches(':focus-visible')));
+        await page.keyboard.press('Space');
+    }
+    const items = page.getByRole('list', { name: 'Rankings' }).getByRole('listitem');
+    await items.first().waitFor();
+    const ranked = /Sunset.*Rainy.*20\.13%.*Rank 1.*Top rank/s;
+    const missing = /Sunset.*All.*No evidence/s;
+    assert.equal(await items.count(), 2);
+    assert.match(await items.first().innerText(), ranked);
+    assert.match(await items.last().innerText(), missing);
+    await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Condition' });
+    assert.match(await items.first().innerText(), missing);
+    assert.match(await items.last().innerText(), ranked);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    step = 'inspect the displayed missing result after a contribution arrives';
+    const inspectAll = items.first().getByRole('button', { name: 'Inspect Sunset / All' });
+    if (hasTouch) await inspectAll.tap();
+    else await inspectAll.press('Enter');
+    await page.getByRole('dialog').getByText('No evidence.').waitFor();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    const grid = page.getByRole('button', { name: 'Matrix', exact: true });
+    if (hasTouch) await grid.tap();
+    else await grid.press('Enter');
+    await matrix.getByRole('cell', { name: /20\.13%.*Rank 1/ }).waitFor();
+    assert.equal(await matrix.getByRole('cell', { name: 'No evidence' }).count(), 1);
+
+    step = 'reload to see both tied leaders and retain their ranks when sorted';
+    await page.reload();
+    const leader = /20\.13%.*Rank 1.*Top rank/;
+    await matrix.waitFor();
+    assert.equal(await matrix.getByRole('cell', { name: leader }).count(), 2);
+    await list.click();
+    await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Model' });
+    assert.equal(await items.filter({ hasText: leader }).count(), 2);
+
     step = 'recover from an unavailable rankings variant';
     const staleReport = new URL(page.url());
     staleReport.searchParams.set('variant', crypto.randomUUID());
@@ -196,6 +277,9 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     const reset = page.getByRole('button', { name: 'Reset Sunset / Rainy / Strict' });
     const dialog = page.getByRole('dialog');
     const confirm = dialog.getByRole('button', { name: 'Confirm reset' });
+    await page.getByRole('button', { name: 'Reset Sunset / All / Strict' }).click();
+    await confirm.click();
+    await dialog.waitFor({ state: 'hidden' });
     await reset.click();
     await dialog.getByText('1200 ms', { exact: true }).waitFor();
     await submit();
@@ -385,6 +469,7 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
         'control Porch lighting',
         'model Sunset',
         'condition Rainy',
+        'condition All',
         'evaluation variant Strict',
         'evaluation variant Default',
     ]) {
@@ -590,6 +675,94 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     await retiredDrafts(page, hasTouch);
     await compareVariants(page, hasTouch);
     await rankingPopulation(page, url, hasTouch);
+    if (hasTouch) await landscapeRankings(page, url);
+}
+
+async function assertFocusedButton(button: Locator) {
+    assert(
+        await button.evaluate((button) => {
+            const { left, right, top, bottom } = button.getBoundingClientRect();
+            return (
+                button.matches(':focus-visible') &&
+                [left + 5, right - 5].every((x) =>
+                    [top + 5, bottom - 5].every((y) => button.contains(document.elementFromPoint(x, y))),
+                )
+            );
+        }),
+    );
+}
+
+async function landscapeRankings(page: Page, url: URL) {
+    step = 'create a landscape report with long condition names';
+    await page.setViewportSize({ width: 812, height: 375 });
+    await page.goto(url.href);
+    await create(page, 'control', 'Landscape report');
+    for (let i = 0; i < 5; i++) await create(page, 'model', `Model ${i}`);
+    const prefix = 'W'.repeat(99);
+    for (let i = 0; i < 10; i++) await create(page, 'condition', prefix + i);
+    await page.getByRole('link', { name: 'Rankings' }).click();
+    const matrix = page.getByRole('region', { name: 'Rankings matrix' });
+    const heading = matrix.getByRole('columnheader', { name: prefix + 0, exact: true });
+    await heading.waitFor();
+    step = 'reach Inspect below long sticky headings in landscape';
+    await matrix.focus();
+    const buttons = matrix.getByRole('button', { name: /Inspect/ });
+    await page.keyboard.press('Tab');
+    await assertFocusedButton(buttons.first());
+    await page.keyboard.press('Tab');
+    await assertFocusedButton(buttons.nth(1));
+    await matrix.evaluate((element) => element.scrollTo(element.scrollWidth, element.scrollHeight));
+    const last = matrix.getByRole('columnheader', { name: prefix + 9, exact: true });
+    assert.equal((await last.boundingBox())?.y, (await matrix.boundingBox())?.y);
+    assert.equal(await last.innerText(), prefix + 9);
+    assert(
+        await last.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const text = range.getBoundingClientRect();
+            const header = element.getBoundingClientRect();
+            return text.width <= header.width && text.height <= header.height;
+        }),
+    );
+    await page.keyboard.press('Shift+Tab');
+    await assertFocusedButton(buttons.first());
+
+    step = 'include an archived maximum-length condition in the compact matrix';
+    await page.getByRole('link', { name: 'Experiment' }).click();
+    const archive = page.getByRole('button', { name: `Archive condition ${prefix}9` });
+    await archive.click();
+    await archive.waitFor({ state: 'hidden' });
+    await page.getByRole('link', { name: 'Rankings' }).click();
+    const archivedName = `${prefix}9 (Archived)`;
+    await page.getByRole('checkbox', { name: archivedName }).click();
+    const archived = matrix.getByRole('columnheader', { name: archivedName, exact: true });
+    await archived.waitFor();
+    const count = await buttons.count();
+    assert.equal(count, 55);
+    for (const height of [220, 320]) {
+        step = `tab through long condition names at 375×${height}`;
+        await page.setViewportSize({ width: 375, height });
+        await matrix.focus();
+        for (let index = 0; index < count; index++) {
+            await page.keyboard.press('Tab');
+            await assertFocusedButton(buttons.nth(index));
+        }
+        await matrix.evaluate((element) => (element.scrollLeft = element.scrollWidth));
+        assert.equal(await archived.innerText(), archivedName);
+        assert(
+            await archived.evaluate((element) => {
+                const range = document.createRange();
+                range.selectNodeContents(element);
+                const text = range.getBoundingClientRect();
+                const corner = element.parentElement!.firstElementChild!.getBoundingClientRect();
+                return text.left >= corner.right && text.top >= corner.top && text.bottom <= corner.bottom;
+            }),
+        );
+        assert.equal((await archived.boundingBox())?.y, (await matrix.boundingBox())?.y);
+        await matrix.evaluate((element) => element.scrollTo(0, 0));
+        await page.keyboard.press('Shift+Tab');
+        await assertFocusedButton(buttons.nth(-2));
+    }
 }
 
 async function rankingPopulation(page: Page, url: URL, hasTouch: boolean) {
@@ -665,9 +838,17 @@ async function rankingPopulation(page: Page, url: URL, hasTouch: boolean) {
     await page.getByRole('checkbox', { name: 'Weekend (Archived)' }).click();
     await page.getByRole('columnheader', { name: 'Weekend (Archived)' }).waitFor();
     await weekend(2).waitFor();
+    step = 'inspect archived choices in the custom rankings list';
+    await button('List').click();
+    const archived = page.getByRole('listitem').filter({ hasText: 'Weekend (Archived)' });
+    assert.match(await archived.innerText(), /Timer \(Archived\).*50\.00%.*Rank 2/s);
+    await button('Inspect Timer (Archived) / Weekend (Archived)').click();
+    await page.getByRole('dialog').getByText('Rank 2 of 2').waitFor();
+    await button('Close').click();
     await button('Restore defaults').click();
     await page.waitForURL(/\/rankings$/);
     assert.equal(await page.getByRole('table').count(), 0);
+    assert.equal(await page.getByRole('list', { name: 'Rankings' }).count(), 0);
     assert.equal(await page.getByRole('combobox').inputValue(), '');
     assert(!(await page.getByRole('checkbox', { name: 'Timer (Archived)' }).isChecked()));
 }
