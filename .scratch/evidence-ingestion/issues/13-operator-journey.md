@@ -4,7 +4,7 @@
 
 Blocked by: 04 Enforce experiment lifecycle during ingestion, 06 Filter and refresh evidence, 08 Protect resets against concurrent ingestion
 
-Status: claimed
+Status: resolved
 
 Branch: t3/implement-evidence-ingestion-issue-13
 Base: feature/evidence-ingestion a044b15ed01d350f8cc43ca574f081cea2265d7d
@@ -32,3 +32,10 @@ User stories: 18, 19, 21, 22, 24, 25, 26, 28, 29, 30, 35
 - Spec passed. Addressed the Standards finding “Duplicated Code” with one shared assertion for exactly one named recovery command across four launcher failure paths. The failure message omits matched values. With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 248.00 s including 183 tooling tests in 203.207 s.
 - Addressed CodeRabbit’s full-range finding in the Docker recovery check from integrated ticket 11. Omitting the second synthetic submission exposed totals on failure (11.481 s). With exact totals derived from copy counts and a boolean assertion, the same mismatch failed with a fixed message and no totals (11.349 s). A forced deletion error mismatch likewise exposed the validation response (14.579 s) and then failed privately (14.398 s). Checked adjacent launcher and browser sender diagnostics. Restored both probes and ran the focused recovery test successfully in 14.275 s. With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 248.42 s including 183 tooling tests in 203.636 s.
 - Addressed the Spec and Standards follow-ups. The launcher regression failed on lost rejection guidance (1.260 s) and passed in 1.352 s. Ctrl+C after removing a rejected pending key no longer suggests replaying the earlier accepted key. Interruption before removal and cleanup failure retain rejection guidance and name the pending retry. Each case verified the earlier key still returns **Duplicate**. Seven launcher tests passed in 9.689 s. Recovery and lifecycle now share the privacy-safe totals comparison on Installation. Three focused recovery, lifecycle and privacy tests passed in 35.772 s. With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 248.05 s including 184 tooling tests in 203.260 s.
+
+## Integration
+
+Clean CI passed full verification and Docker checks for
+`6d19c8a773363acb4ed954074b30e36b10080bc1`. Independent Standards and Spec
+reviews each reported zero findings. CodeRabbit passed. The review check
+passed before and after fast-forwarding `feature/evidence-ingestion`.
