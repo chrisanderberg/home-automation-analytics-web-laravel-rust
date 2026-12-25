@@ -4,7 +4,7 @@
 
 Blocked by: 02, 07
 
-Status: claimed
+Status: resolved
 
 Branch: `t3/control-navigation` from `feature/analytics-and-reporting` at `749500d8d976d9fed27085ed73e566ba74cfd93e`.
 
@@ -22,4 +22,12 @@ Commit `828cccb78dc9d1a2d67c663010d81967ab097b3a` adds the shared control naviga
 
 Chromium first failed to find the navigation on an incomplete control. The journey now follows direct links, waits for the selected page and verifies control identity. Both reports initially failed at the missing spreadsheet guidance. Rankings downloaded all four combinations including fresh Strict totals submitted after opening Default. Both archived report downloads matched the Evidence CSV. Existing filtered Evidence coverage passed.
 
-`./setup --parallel` passed. Merging `feature/analytics-and-reporting` reported already up to date at the claimed base. `./verify full` passed in 348494 ms with formatting, Clippy, 94 Rust tests, TypeScript, frontend checks and build, keyboard and touch journeys at 1280×800 and 375×812, and 187 tooling tests. Ticket remains claimed for coordinator CI, reviews and integration.
+`./setup --parallel` passed. Merging `feature/analytics-and-reporting` reported already up to date at the claimed base. `./verify full` passed in 348494 ms with formatting, Clippy, 94 Rust tests, TypeScript, frontend checks and build, keyboard and touch journeys at 1280×800 and 375×812, and 187 tooling tests.
+
+## Integration
+
+Independent CI passed full and Docker checks for
+85a28c72c90da39aa57ea8319184d9edac6ae021 against
+a097a75dcf2bc61e570555f6122804ef4b63fcfc.
+Standards, Spec and CodeRabbit reported zero findings.
+The review receipt passed before and after the feature fast-forward.
