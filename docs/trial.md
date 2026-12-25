@@ -108,8 +108,10 @@ outcome, otherwise the most recently accepted key. The sender saves those
 keys and their target identifiers privately in the trial directory. Follow
 the sender’s recovery command after an interruption. If submission did
 not start, run `./trial send rehearsal` again. A retry at that point could
-repeat an earlier accepted key. If the sender saved a pending key or a
-retry was interrupted, run `./trial retry rehearsal` before sending again.
+repeat an earlier accepted key. If the sender saved a pending key, a
+retry was interrupted or the acceptance message failed to display, run
+`./trial retry rehearsal` before sending again. **Duplicate** confirms
+that the trial already accepted the contribution.
 
 1. Run `./trial start rehearsal --scenario populated` and open the printed URL.
    Open **Garden lights** then **Evidence**. Sunset / All / Default starts

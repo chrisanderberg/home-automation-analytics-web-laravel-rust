@@ -150,6 +150,13 @@ def discovery_session(root, port, options, leases):
     return session
 
 
+GUIDE_ERRORS = (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError)
+
+
+def retry_interrupted(name):
+    sys.exit(f"Sender interrupted. Check the trial and run ./trial retry {name} before sending again.")
+
+
 def send_evidence(root, action, request):
     pending = root / "sender.pending"
     accepted = root / "sender.accepted"
@@ -157,7 +164,7 @@ def send_evidence(root, action, request):
         sys.exit("Trial files must not be symbolic links.")
     if action == "send":
         if pending.exists():
-            sys.exit("Retry the pending contribution with ./trial retry before sending another.")
+            sys.exit(f"Retry the pending contribution with ./trial retry {root.name} before sending another.")
         experiment = request("experiments/lookup", {"name": "Garden lights"})
 
         def identifier(group, name):
@@ -175,6 +182,14 @@ def send_evidence(root, action, request):
         with staging.open("x") as file:
             file.write(" ".join(identifiers))
         staging.replace(pending)
+    # Keep retry guidance even after acceptance moves the pending record.
+    try:
+        submit_evidence(root, request, pending, accepted)
+    except GUIDE_ERRORS:
+        retry_interrupted(root.name)
+
+
+def submit_evidence(root, request, pending, accepted):
     source = pending if pending.exists() else accepted
     if not source.exists():
         sys.exit("Nothing to retry. Send a contribution first.")
@@ -188,10 +203,16 @@ def send_evidence(root, action, request):
     if status == 204 or (status == 409 and error == "duplicate_contribution"):
         if source == pending:
             pending.replace(accepted)
-        if status == 204:
-            print("Accepted. Refresh evidence for Garden lights / Sunset / All / Default.")
-        else:
-            print("Duplicate. This key was already accepted. Refresh evidence to check unchanged totals.")
+        message = ("Accepted. Refresh evidence for Garden lights / Sunset / All / Default."
+                   if status == 204 else
+                   "Duplicate. This key was already accepted. Refresh evidence to check unchanged totals.")
+        try:
+            print(message, flush=True)
+        except OSError:
+            # Avoid another failure flushing buffered output at interpreter shutdown.
+            with open(os.devnull, "w") as sink:
+                os.dup2(sink.fileno(), sys.stdout.fileno())
+            raise
         return
     if status == 422:
         pending.unlink(missing_ok=True)
@@ -216,11 +237,11 @@ def run_guide(root, name, action):
             process = Path("/proc") / str(int(pid))
             lease = process / "fd" / str(int(descriptor))
             walkthrough(session, host, int(port), token, hint, lease, root, action)
-        except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
-            if action == "send" and not (root / "sender.pending").exists():
+        except GUIDE_ERRORS:
+            if action == "send":
                 sys.exit(f"Submission did not start. Check the trial and run ./trial send {name} again.")
             if action != "discover":
-                sys.exit(f"Sender interrupted. Check the trial and run ./trial retry {name} before sending again.")
+                retry_interrupted(name)
             sys.exit(f"Discovery could not read the trial. {hint}")
 
 

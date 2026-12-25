@@ -401,7 +401,26 @@ HTTPConnection.connect = interrupt
                     self.assertTrue(re.findall(r"\./trial (\w+) sample", output) == [recovery],
                                     "Wrong recovery command")
             del self.env["PYTHONPATH"]
+            blocked = self.command("send", "sample")
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertTrue("./trial retry sample" in blocked.stderr, "Missing named retry command")
             self.assertTrue("Accepted" in self.command("retry", "sample").stdout)
+
+    def test_interrupted_acceptance_output(self):
+        with self.start("sample", "--scenario", "populated"):
+            with open("/dev/full", "wb") as full:
+                result = subprocess.run(
+                    ["./trial", "send", "sample"], cwd=self.root, env=self.env,
+                    stdout=full, stderr=subprocess.PIPE, text=True, timeout=10,
+                )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue(re.findall(r"\./trial (\w+) sample", result.stderr) == ["retry"],
+                            "Expected only a named retry after losing acceptance output")
+            self.assertFalse(re.search(
+                r"(?i)authorization|bearer|[0-9a-f]{64}|[0-9a-f-]{36}|acceptable_ms|control_id|traceback",
+                result.stderr,
+            ), "Private sender output detected")
+            self.assertTrue("Duplicate" in self.command("retry", "sample").stdout)
 
     def test_evidence_sender(self):
         def check(action, expected, name="sample", success=True):
