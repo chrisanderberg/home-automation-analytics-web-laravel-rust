@@ -100,7 +100,10 @@ async function cancelUnconfirmedReset(page: Page) {
 
 async function resetDuringIngestion(page: Page, copied: Map<string, string>, hasTouch: boolean) {
     step = 'review evidence before a second contribution arrives';
-    const submit = async (variant = 'Strict') => {
+    const submit = async (
+        variant = 'Strict',
+        [acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable] = [1200, 3400, 5, 7],
+    ) => {
         const response = await page.request.post(new URL('/api/v1/evidence', page.url()).href, {
             headers: {
                 Authorization: `Bearer ${process.env.ANALYTICS_API_TOKEN}`,
@@ -111,10 +114,10 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
                 model_id: copied.get('model Sunset'),
                 condition_id: copied.get('condition Rainy'),
                 variant_id: copied.get(`evaluation variant ${variant}`),
-                acceptable_ms: 1200,
-                unacceptable_ms: 3400,
-                to_acceptable: 5,
-                to_unacceptable: 7,
+                acceptable_ms,
+                unacceptable_ms,
+                to_acceptable,
+                to_unacceptable,
             },
         });
         assert.equal(response.status(), 204);
@@ -165,6 +168,45 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     await confirm.click();
     await page.getByText('No evidence yet.').waitFor();
     await page.reload();
+    await page.getByText('No evidence yet.').waitFor();
+
+    step = 'inspect partial evidence from the displayed rankings';
+    await submit('Default', [900, 0, 0, 0]);
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await rankings.click();
+    const inspect = async (...values: string[]) => {
+        const open = page.getByRole('button', { name: 'Inspect Sunset / Rainy' });
+        if (hasTouch) await open.tap();
+        else await open.press('Enter');
+        await dialog.waitFor();
+        for (const value of values) assert((await dialog.innerText()).includes(value), value);
+        if (hasTouch) await dialog.getByRole('button', { name: 'Close' }).tap();
+        else await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+    };
+    await page.getByText('Insufficient evidence').waitFor();
+    await submit('Default', [0, 100, 1, 0]);
+    await inspect('900 ms', '100.00%', 'No unacceptable time', 'Unavailable', 'No transitions');
+    step = 'inspect one-direction estimates';
+    await page.reload();
+    await inspect('100.00%', 'No failures', '90.00%');
+    await submit('Strict', [900, 100, 0, 3]);
+    await variant.selectOption({ label: 'Strict' });
+    await page.getByText('0.00%', { exact: true }).waitFor();
+    await inspect('0.00%', 'No recoveries', '90.00%');
+    step = 'separate observed and stationary acceptability while contributions arrive';
+    await submit('Default', [0, 0, 0, 3]);
+    await variant.selectOption({ label: 'Default' });
+    await page.getByText('75.00%', { exact: true }).waitFor();
+    await submit('Default', [500, 0, 0, 0]);
+    await inspect('900 ms', '100 ms', '3.333333 per second', '10 per second', '90.00%', '75.00000000%', 'Rank 1 of 1');
+    await page.getByRole('link', { name: 'Back to control' }).click();
+    await page.getByRole('link', { name: 'Evidence', exact: true }).click();
+    for (const name of ['Default', 'Strict']) {
+        await page.getByRole('button', { name: `Reset Sunset / Rainy / ${name}` }).click();
+        await confirm.click();
+        await dialog.waitFor({ state: 'hidden' });
+    }
     await page.getByText('No evidence yet.').waitFor();
 
     step = 'review the same evidence in two sessions';

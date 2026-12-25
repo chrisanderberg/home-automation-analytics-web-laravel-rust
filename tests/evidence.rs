@@ -589,6 +589,13 @@ async fn rankings_score_accumulated_evidence_and_keep_empty_pairs_visible() {
             .equals("rows.0.cells.0.status", "No evidence")
             .equals("rows.0.cells.0.rank", Value::Null)
             .equals("rows.0.cells.1.score", "75.00%")
+            .equals("rows.0.cells.1.details.acceptableMs", "900")
+            .equals("rows.0.cells.1.details.unacceptableMs", "100")
+            .equals("rows.0.cells.1.details.toUnacceptable", "3")
+            .equals("rows.0.cells.1.details.toAcceptable", "1")
+            .equals("rows.0.cells.1.details.failureRate", "3.333333")
+            .equals("rows.0.cells.1.details.recoveryRate", "10")
+            .equals("rows.0.cells.1.details.observed", "90.00%")
             .equals("rows.0.cells.1.rank", 1);
     })
     .await;
@@ -649,6 +656,12 @@ async fn rankings_compare_exact_scores_globally_before_rounding() {
         assert_eq!(rows[2]["cells"][0]["rank"], 5);
         assert_eq!(rows[1]["cells"][0]["score"], "50.00%");
         assert_eq!(rows[1]["cells"][1]["score"], "50.00%");
+        assert_eq!(rows[1]["cells"][0]["details"]["acceptableMs"], "9223372036854775807");
+        assert_eq!(rows[1]["cells"][0]["details"]["observed"], "50.00%");
+        assert_eq!(
+            rows[1]["cells"][1]["precise"],
+            "50.00000000% (85070591730234615838173535747377725442/170141183460469231685570443531610226691)"
+        );
     })
     .await;
 }
@@ -669,6 +682,18 @@ async fn rankings_explain_incomplete_and_one_direction_evidence() {
             ],
         )
         .await;
+        let transitions = &rows[0]["cells"][0]["details"];
+        assert_eq!(transitions["toAcceptable"], "1");
+        assert!(transitions["observed"].is_null());
+        assert!(transitions["failureRate"].is_null());
+        assert!(transitions["recoveryRate"].is_null());
+        let partial = &rows[0]["cells"][1]["details"];
+        assert_eq!(partial["observed"], "100.00%");
+        assert_eq!(partial["failureRate"], "0");
+        assert!(partial["recoveryRate"].is_null());
+        assert_eq!(rows[1]["cells"][0]["details"]["observed"], "50.00%");
+        assert_eq!(rows[1]["cells"][1]["details"]["failureRate"], "0");
+        assert_eq!(rows[2]["cells"][0]["details"]["recoveryRate"], "0");
         for (row, column) in [(0, 0), (0, 1), (1, 0)] {
             let cell = &rows[row]["cells"][column];
             assert_eq!(cell["status"], "Insufficient evidence");

@@ -1,23 +1,19 @@
 import { Link, router } from '@inertiajs/react';
+import { ScoreDetails, type ResultCell } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
 
 type Definition = Pick<Choice, 'id' | 'name'>;
-type Cell = {
-    score: string | null;
-    rank: number | null;
-    status: string | null;
-    reasons: string[];
-};
 type RankingsProps = {
     control: Choice;
     variants: Definition[];
     variantId: string | null;
     conditions: Definition[];
-    rows: { model: Definition; cells: Cell[] }[];
+    rows: { model: Definition; cells: ResultCell[] }[];
 };
 
 export default function Rankings({ control, variants, variantId, conditions, rows }: RankingsProps) {
     const path = `/controls/${control.id}`;
+    const eligible = rows.reduce((count, row) => count + row.cells.filter((cell) => cell.rank !== null).length, 0);
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
@@ -96,6 +92,11 @@ export default function Rankings({ control, variants, variantId, conditions, row
                                                             {reason}
                                                         </small>
                                                     ))}
+                                                    <ScoreDetails
+                                                        cell={cells[index]}
+                                                        label={`${model.name} / ${conditions[index].name}`}
+                                                        eligible={eligible}
+                                                    />
                                                 </td>
                                             ))}
                                         </tr>
