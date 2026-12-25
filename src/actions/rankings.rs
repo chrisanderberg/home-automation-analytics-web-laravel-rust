@@ -27,6 +27,14 @@ pub struct Row {
 }
 
 #[derive(Serialize)]
+pub struct Exclusion {
+    model: String,
+    condition: String,
+    baseline: Cell,
+    alternative: Cell,
+}
+
+#[derive(Serialize)]
 pub struct Comparison {
     model: String,
     condition: String,
@@ -57,16 +65,23 @@ pub fn compare(
     conditions: &[Choice],
     baseline: Vec<Totals>,
     alternative: Vec<Totals>,
-) -> Vec<Comparison> {
+) -> (Vec<Comparison>, Vec<Exclusion>) {
     let baseline = by_pair(baseline);
     let alternative = by_pair(alternative);
     let mut rows = Vec::new();
+    let mut exclusions = Vec::new();
     for model in models {
         for condition in conditions {
             let pair = (model.id, condition.id);
             let baseline = Cell::estimate(baseline.get(&pair));
             let alternative = Cell::estimate(alternative.get(&pair));
             let (Some(before), Some(after)) = (&baseline.exact, &alternative.exact) else {
+                exclusions.push(Exclusion {
+                    model: model.name.clone(),
+                    condition: condition.name.clone(),
+                    baseline,
+                    alternative,
+                });
                 continue;
             };
             rows.push(Comparison {
@@ -84,7 +99,7 @@ pub fn compare(
     for row in &mut rows {
         row.movement = row.baseline.rank.unwrap() as isize - row.alternative.rank.unwrap() as isize;
     }
-    rows
+    (rows, exclusions)
 }
 
 fn by_pair(totals: Vec<Totals>) -> HashMap<(Uuid, Uuid), Totals> {

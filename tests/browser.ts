@@ -579,7 +579,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await page.getByText(/No pairs are rankable/).waitFor();
     await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'prepare shared pairs with a missing leader and a tie';
-    for (const model of ['Absent', 'Fixed', 'Light', 'Sunset', 'Timer']) await create(page, 'model', model);
+    for (const model of ['Absent', 'Fixed', 'Light', 'Sunset', 'Timer', 'Void']) await create(page, 'model', model);
     await page.reload();
     const { props } = JSON.parse(await page.locator('script[type="application/json"]').innerText());
     for (const [i, scores] of [
@@ -588,6 +588,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
         [50, 80],
         [50, 80],
         [40, 40],
+        [100, 0],
     ].entries()) {
         for (const [j, score] of scores.entries()) {
             if (!score) continue;
@@ -620,10 +621,40 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     assert(await baseline.locator('option', { hasText: 'Strict' }).isDisabled());
     const rows = page.locator('tbody tr');
     assert.equal(await rows.count(), 4);
-    await page.getByRole('row', { name: /Fixed All 60.00% 1 70.00% 3 [+]10.00 pp Fall -2/ }).waitFor();
+    await page.getByRole('row', { name: /Fixed All 60.00% .* 1 70.00% .* 3 [+]10.00 pp Fall -2/ }).waitFor();
     for (const model of ['Light', 'Sunset'])
-        await page.getByRole('row', { name: new RegExp(model + ' All 50.00% 2 80.00% 1') }).waitFor();
+        await page.getByRole('row', { name: new RegExp(model + ' All 50.00% .* 2 80.00% .* 1') }).waitFor();
     await page.getByRole('row', { name: /Timer.*Unchanged/ }).waitFor();
+    step = 'account for excluded pairs and explain each variant';
+    await page.getByText('6 selected · 4 compared · 2 excluded').waitFor();
+    const disclosure = page.locator('summary').filter({ hasText: 'Excluded pairs' });
+    if (hasTouch) await disclosure.tap();
+    else await disclosure.press('Enter');
+    const excluded = page.getByRole('list', { name: 'Excluded pairs' });
+    assert.equal(await excluded.getByRole('listitem').count(), 2);
+    const absent = excluded.getByRole('listitem').filter({ hasText: 'Absent' });
+    assert.match(await absent.innerText(), /Baseline.*Default.*90.00%.*Alternative.*Strict.*No evidence/s);
+    assert.match(
+        await excluded.getByRole('listitem').filter({ hasText: 'Void' }).innerText(),
+        /Insufficient evidence.*No unacceptable time.*No evidence/s,
+    );
+    step = 'inspect shared ranks and unranked evidence on both sides';
+    for (const [label, rank, evidence] of [
+        ['Fixed · All · Baseline · Default', 'Rank 1 of 4', '60 ms'],
+        ['Fixed · All · Alternative · Strict', 'Rank 3 of 4', '70 ms'],
+        ['Absent · All · Baseline · Default', 'Unranked', '90 ms'],
+        ['Absent · All · Alternative · Strict', 'Unranked', 'No evidence'],
+    ]) {
+        const inspect = page.getByRole('button', { name: `Inspect ${label}`, exact: true });
+        if (hasTouch) await inspect.tap();
+        else await inspect.press('Enter');
+        const dialog = page.getByRole('dialog', { name: label });
+        await dialog.getByText(rank, { exact: true }).waitFor();
+        await dialog.getByText(evidence).first().waitFor();
+        if (hasTouch) await dialog.getByRole('button', { name: 'Close' }).tap();
+        else await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+    }
     step = 'sort shared results and swap variants';
     const sort = page.getByRole('button', { name: 'Alternative rank' });
     if (hasTouch) await sort.tap();
@@ -632,8 +663,10 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     const swap = page.getByRole('button', { name: 'Swap' });
     if (hasTouch) await swap.tap();
     else await swap.press('Enter');
-    await page.getByRole('row', { name: /Fixed All 70.00% 3 60.00% 1 -10.00 pp Climb [+]2/ }).waitFor();
+    await page.getByRole('row', { name: /Fixed All 70.00% .* 3 60.00% .* 1 -10.00 pp Climb [+]2/ }).waitFor();
     assert.equal(await rows.count(), 4);
+    await disclosure.click();
+    assert.match(await absent.innerText(), /Baseline.*Strict.*No evidence.*Alternative.*Default.*90.00%/s);
     step = 'choose an archived alternative explicitly';
     await page.getByRole('link', { name: 'Back to control' }).click();
     await page.getByRole('button', { name: 'Archive evaluation variant Strict' }).click();
@@ -680,6 +713,10 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     assert.equal(await baseline.inputValue(), zero);
     assert.equal(await alternative.inputValue(), props.variants[0].id);
 
+    await page.getByText('6 selected · 0 compared · 6 excluded').waitFor();
+    await excluded.waitFor();
+    assert.equal(await excluded.getByRole('listitem').count(), 6);
+    assert.match(await absent.innerText(), /Baseline.*Zero.*No evidence.*Alternative.*Default.*90.00%/s);
     step = 'restore settled choices after a failed comparison';
     await page.route('**/compare?*', (route) => route.abort(), { times: 1 });
     await baseline.selectOption({ label: 'Wide' });
