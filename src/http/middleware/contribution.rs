@@ -1,5 +1,5 @@
 use crate::actions::evidence;
-use crate::http::{duplicate_contribution, internal_error};
+use crate::http::{duplicate_contribution, internal_error, invalid_payload};
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use laravel::http::{Next, middleware};
 use laravel::{prelude::*, str::Uuid};
@@ -56,9 +56,15 @@ async fn load_contribution(request: Request) -> Result<Request, Response> {
     if bytes.is_empty() {
         return Err(malformed_json());
     }
-    *http.body_mut() = bytes.into();
+    *http.body_mut() = bytes.clone().into();
     let mut request = Request::from_http(http);
     if request.load_input().await.is_err() {
+        // IgnoredAny checks syntax iteratively even beyond the framework's nesting limit.
+        if let Ok(json) = std::str::from_utf8(&bytes)
+            && serde_json::from_str::<serde::de::IgnoredAny>(json).is_ok()
+        {
+            return Err(invalid_payload());
+        }
         return Err(malformed_json());
     }
     Ok(request)

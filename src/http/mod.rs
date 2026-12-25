@@ -11,3 +11,7 @@ fn duplicate_contribution() -> Response {
 fn internal_error() -> Response {
     Json(json!({"error":"internal_error"})).with_status(500)
 }
+
+fn invalid_payload() -> Response {
+    Json(json!({"error":"invalid_payload"})).with_status(422)
+}

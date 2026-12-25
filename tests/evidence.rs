@@ -314,12 +314,17 @@ async fn contribution_errors_distinguish_json_syntax_from_media_type() {
                 .body(body.to_owned())
                 .await
         };
-        for body in ["{", "", "{}{}", "  "] {
+        let nested = format!("{}{}", "[".repeat(129), "]".repeat(129));
+        for body in ["{", "", "{}{}", "  ", &nested[..nested.len() - 1]] {
             send("application/json", body)
                 .await
                 .assert_status(400)
                 .assert_exact_json(json!({"error":"malformed_json"}));
         }
+        send("application/json", &nested)
+            .await
+            .assert_status(422)
+            .assert_exact_json(json!({"error":"invalid_payload"}));
         for media in [
             "text/plain",
             "application/problem+json",

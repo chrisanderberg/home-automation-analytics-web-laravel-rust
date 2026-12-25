@@ -38,3 +38,16 @@ With TMPDIR set to $HOME/.cache/haa-ci-tmp, `./verify full` passed in
 240717 ms, including formatting, strict Clippy, Rust tests, frontend checks
 and build, desktop and mobile Chromium and 174 tooling tests. Clean CI and
 reviews remain with the coordinator.
+
+## Spec review follow-up
+
+The HTTP regression test reproduced 400 malformed_json for 129 nested arrays
+(258 bytes). On Laravel input failure, the middleware now checks UTF-8 and
+uses serde_json's iterative IgnoredAny syntax check within the existing
+4,096-byte limit. Laravel's nesting limit remains enabled. The complete
+array returns 422 invalid_payload, the same array missing its final bracket
+returns 400 malformed_json and a valid submission reuses the key successfully.
+
+The focused HTTP test passed after the fix. The feature tip e03b3d7 was
+already merged before verification. With TMPDIR set to $HOME/.cache/haa-ci-tmp,
+`./verify full` passed in 305455 ms, including all 174 tooling tests.

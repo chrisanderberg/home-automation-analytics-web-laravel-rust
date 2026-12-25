@@ -1,6 +1,6 @@
 use crate::actions::evidence::{self, Acceptance, Contribution};
 use crate::http::middleware::ContributionKey;
-use crate::http::{duplicate_contribution, internal_error};
+use crate::http::{duplicate_contribution, internal_error, invalid_payload};
 use crate::models::Control;
 use laravel::db;
 use laravel::head::{self, Head};
@@ -111,8 +111,4 @@ async fn parse_contribution(request: &Request) -> Option<Contribution> {
     }
     serde_json::from_slice::<Contribution>(bytes).ok()?;
     request.validate::<Contribution>().await.ok()
-}
-
-fn invalid_payload() -> Response {
-    Json(json!({"error":"invalid_payload"})).with_status(422)
 }
