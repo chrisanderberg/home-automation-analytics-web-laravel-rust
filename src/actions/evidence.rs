@@ -31,6 +31,7 @@ pub enum Acceptance {
     Overflow,
     InvalidPayload,
     InvalidCombination,
+    InactiveCombination,
 }
 
 pub async fn accept(key: Uuid, input: Contribution) -> laravel::Result<Acceptance> {
@@ -59,18 +60,20 @@ async fn add(key: Uuid, input: Contribution) -> laravel::Result<Acceptance> {
     if increments == [0; 4] {
         return Ok(Acceptance::InvalidPayload);
     }
-    let eligible = db::query!(
-        "SELECT 1 FROM controls c
+    let archived = db::query!(
+        "SELECT c.archived OR m.archived OR d.archived OR v.archived
+        FROM controls c
         JOIN strategy_models m ON m.control_id = c.id
         JOIN conditions d ON d.control_id = c.id
         JOIN evaluation_variants v ON v.control_id = c.id
-        WHERE c.id = {control_id} AND m.id = {model_id} AND d.id = {condition_id} AND v.id = {variant_id}
-          AND NOT (c.archived OR m.archived OR d.archived OR v.archived)"
+        WHERE c.id = {control_id} AND m.id = {model_id} AND d.id = {condition_id} AND v.id = {variant_id}"
     )
-    .scalar::<i64>()
+    .scalar::<bool>()
     .await?;
-    if eligible.is_none() {
-        return Ok(Acceptance::InvalidCombination);
+    match archived {
+        None => return Ok(Acceptance::InvalidCombination),
+        Some(true) => return Ok(Acceptance::InactiveCombination),
+        Some(false) => {}
     }
     let changed = db::query!(
         "INSERT INTO combination_totals

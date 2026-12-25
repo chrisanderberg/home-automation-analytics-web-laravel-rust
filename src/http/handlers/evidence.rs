@@ -91,6 +91,7 @@ pub async fn store(request: Request) -> Response {
     match evidence::accept(key, input).await {
         Ok(Acceptance::InvalidPayload) => invalid_payload(),
         Ok(Acceptance::InvalidCombination) => Json(json!({"error":"invalid_combination"})).with_status(422),
+        Ok(Acceptance::InactiveCombination) => Json(json!({"error":"inactive_combination"})).with_status(422),
         Ok(Acceptance::Duplicate) => duplicate_contribution(),
         Ok(Acceptance::Overflow) => Json(json!({"error":"aggregate_overflow"})).with_status(422),
         Ok(Acceptance::Accepted) => NoContent.into_response(),
