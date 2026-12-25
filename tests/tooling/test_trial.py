@@ -3,6 +3,7 @@ from http.client import HTTPConnection
 import errno
 import hashlib
 import ipaddress
+import json
 import os
 from pathlib import Path
 import re
@@ -121,10 +122,10 @@ exec sleep 3
             with self.start("alpha", shutdown_timeout=0.1):
                 pass
 
-    def get(self, url, headers=None):
+    def get(self, url, headers=None, path="/"):
         connection = HTTPConnection(url.netloc, timeout=5)
         try:
-            connection.request("GET", "/", headers=headers or {})
+            connection.request("GET", path, headers=headers or {})
             response = connection.getresponse()
             self.assertEqual(response.status, 200)
             return response.read().decode(), response.headers
@@ -628,6 +629,65 @@ fcntl.flock = pause
                 self.assertNotEqual(sender.returncode, 0)
                 self.assertTrue("Try again" in error)
                 self.assertTrue("Nothing to retry" in self.command("retry", "sample").stderr)
+
+    def analytics_totals(self, url):
+        def props(path):
+            html, _ = self.get(url, path=path)
+            page = html.split('type="application/json">', 1)[1].split("</script>", 1)[0]
+            return json.loads(page)["props"]
+
+        controls = props("/")["controls"]
+        control, = controls
+        self.assertEqual(control["name"], "Evening lighting")
+        rows = props(f"/controls/{control['id']}/evidence")["rows"]
+        self.assertTrue(any(row["model"] == "Timer" and row["modelArchived"] for row in rows))
+        self.assertTrue(any(row["variant"] == "Exact" and row["variantArchived"] for row in rows))
+        return {(row["model"], row["condition"], row["variant"]):
+                tuple(int(row[field]) for field in ("acceptableMs", "unacceptableMs", "toAcceptable", "toUnacceptable"))
+                for row in rows}
+
+    def test_analytics_trial(self):
+        with self.start("analytics", "--scenario", "analytics") as (url, guide):
+            self.assert_sender_output_private(guide)
+            expected = {
+                ("Sunset", "All", "±5 minutes"): (84000, 16000, 1, 1),
+                ("Fixed time", "All", "±5 minutes"): (62000, 38000, 1, 1),
+                ("Sunset", "All", "±30 minutes"): (91000, 9000, 1, 1),
+                ("Fixed time", "All", "±30 minutes"): (96000, 4000, 1, 1),
+                ("Fixed time", "Weekday", "±5 minutes"): (70000, 30000, 1, 1),
+                ("Sunset", "Weekday", "±30 minutes"): (40000, 10000, 0, 0),
+                ("Sunset", "All", "Exact"): (30000, 70000, 1, 1),
+            }
+            for window in ("±5 minutes", "±30 minutes"):
+                expected["Timer", "All", window] = (80000, 20000, 1, 1)
+                for model in ("Sunset", "Fixed time"):
+                    expected[model, "Weekend", window] = (50000, 50000, 1, 1)
+            self.assertTrue(self.analytics_totals(url) == expected, "Unexpected analytics evidence")
+
+    def test_analytics_trial_submission_restart_and_reset(self):
+        def sender(action, expected):
+            result = self.command(action, "sample")
+            self.assert_sender_output_private(result.stdout + result.stderr)
+            self.assertTrue(expected in result.stdout + result.stderr, "Missing analytics sender guidance")
+
+        with self.start("other", "--scenario", "analytics") as (other, _):
+            original = self.analytics_totals(other)
+            with self.start("sample", "--scenario", "analytics") as (url, guide):
+                sender("send", "Accepted")
+                self.assert_sender_output_private(guide)
+                self.assertTrue("./trial send sample" in guide)
+                updated = original.copy()
+                updated["Sunset", "All", "±5 minutes"] = (114000, 21000, 3, 2)
+                self.assertTrue(self.analytics_totals(url) == updated)
+            with self.start("sample") as (url, _):
+                sender("retry", "Duplicate")
+                self.assertTrue(self.analytics_totals(url) == updated)
+            self.assertTrue(self.analytics_totals(other) == original)
+            self.assertEqual(self.command("reset", "sample").returncode, 0)
+            with self.start("sample") as (url, _):
+                sender("retry", "Nothing to retry")
+                self.assertTrue(self.analytics_totals(url) == original)
+            self.assertTrue(self.analytics_totals(other) == original)
 
     def test_evidence_sender(self):
         def check(action, expected, name="sample", success=True):

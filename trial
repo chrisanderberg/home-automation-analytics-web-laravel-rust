@@ -27,10 +27,11 @@ import uuid
 MODELS = {"sunset": "Sunset", "fixed": "Fixed time"}
 
 
-SCENARIOS = {"empty": "Empty collection", "populated": "Populated collection"}
+SCENARIOS = {"empty": "Empty collection", "populated": "Populated collection", "analytics": "Analytics collection"}
+SEND_TARGETS = {"populated": ("Garden lights", "Default"), "analytics": ("Evening lighting", "±5 minutes")}
 
 
-def populate(root):
+def populate(root, scenario):
     initialized = root / "initialized"
     if initialized.exists():
         return
@@ -38,26 +39,63 @@ def populate(root):
         db.execute("PRAGMA foreign_keys = ON")
         # A previous launch may have committed just before writing the marker.
         if not db.execute("SELECT 1 FROM controls LIMIT 1").fetchone():
-            add_examples(db)
+            if scenario == "analytics":
+                add_analytics(db)
+            else:
+                add_examples(db)
     initialized.touch()
 
 
-def add_examples(db):
-    def definition(table, control, name):
-        identifier = str(uuid.uuid4())
-        db.execute(f"INSERT INTO {table}(id, control_id, name, name_key) VALUES (?, ?, ?, ?)",
-                   (identifier, control, name, name.lower()))
-        return identifier
+def definition(db, table, control, name, archived=False):
+    identifier = str(uuid.uuid4())
+    db.execute(f"INSERT INTO {table}(id, control_id, name, name_key, archived) VALUES (?, ?, ?, ?, ?)",
+               (identifier, control, name, name.lower(), archived))
+    return identifier
 
+
+def add_analytics(db):
+    control = str(uuid.uuid4())
+    db.execute("INSERT INTO controls(id, name, name_key) VALUES (?, 'Evening lighting', 'evening lighting')",
+               (control,))
+    sunset = definition(db, "strategy_models", control, "Sunset")
+    fixed = definition(db, "strategy_models", control, "Fixed time")
+    all_days = definition(db, "conditions", control, "All")
+    weekday = definition(db, "conditions", control, "Weekday")
+    weekend = definition(db, "conditions", control, "Weekend")
+    timer = definition(db, "strategy_models", control, "Timer", archived=True)
+    exact = definition(db, "evaluation_variants", control, "Exact", archived=True)
+    narrow = definition(db, "evaluation_variants", control, "±5 minutes")
+    wide = definition(db, "evaluation_variants", control, "±30 minutes")
+
+    def evidence(model, condition, variant, acceptable, unacceptable, recoveries=1, failures=1):
+        db.execute("INSERT INTO combination_totals "
+                   "(control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, "
+                   "to_acceptable, to_unacceptable) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   (control, model, condition, variant, acceptable, unacceptable, recoveries, failures))
+
+    evidence(sunset, all_days, narrow, 84000, 16000)
+    evidence(fixed, all_days, narrow, 62000, 38000)
+    evidence(sunset, all_days, wide, 91000, 9000)
+    evidence(fixed, all_days, wide, 96000, 4000)
+    for window in (narrow, wide):
+        evidence(sunset, weekend, window, 50000, 50000)
+        evidence(fixed, weekend, window, 50000, 50000)
+        evidence(timer, all_days, window, 80000, 20000)
+    evidence(fixed, weekday, narrow, 70000, 30000)
+    evidence(sunset, weekday, wide, 40000, 10000, 0, 0)
+    evidence(sunset, all_days, exact, 30000, 70000)
+
+
+def add_examples(db):
     for name in ("Garden lights", "Hall fan", "Old lamp"):
         control = str(uuid.uuid4())
         db.execute("INSERT INTO controls(id, name, name_key, archived) VALUES (?, ?, ?, ?)",
                    (control, name, name.lower(), name == "Old lamp"))
-        condition = definition("conditions", control, "All")
-        variant = definition("evaluation_variants", control, "Default")
+        condition = definition(db, "conditions", control, "All")
+        variant = definition(db, "evaluation_variants", control, "Default")
         if name == "Garden lights":
-            model = definition("strategy_models", control, "Sunset")
-            definition("strategy_models", control, "Timer")
+            model = definition(db, "strategy_models", control, "Sunset")
+            definition(db, "strategy_models", control, "Timer")
             db.execute("INSERT INTO combination_totals "
                        "(control_id, model_id, condition_id, variant_id, acceptable_ms) "
                        "VALUES (?, ?, ?, ?, 60000)", (control, model, condition, variant))
@@ -157,7 +195,7 @@ def retry_interrupted(name):
     sys.exit(f"Sender interrupted. Check the trial and run ./trial retry {name} before sending again.")
 
 
-def send_evidence(root, action, request):
+def send_evidence(root, action, request, scenario):
     pending = root / "sender.pending"
     accepted = root / "sender.accepted"
     if any(path.is_symlink() for path in (pending, accepted)):
@@ -165,17 +203,18 @@ def send_evidence(root, action, request):
     if action == "send":
         if pending.exists():
             sys.exit(f"Retry the pending contribution with ./trial retry {root.name} before sending another.")
-        experiment = request("experiments/lookup", {"name": "Garden lights"})
+        control, variant = SEND_TARGETS[scenario]
+        experiment = request("experiments/lookup", {"name": control})
 
         def identifier(group, name):
             for entry in experiment[group]:
                 if entry["name"] == name:
                     return entry["id"]
-            sys.exit(f"{name} is missing. Start a fresh populated trial.")
+            sys.exit(f"{name} is missing. Start a fresh trial.")
 
         identifiers = [str(uuid.uuid4()), experiment["control"]["id"],
                        identifier("models", "Sunset"), identifier("conditions", "All"),
-                       identifier("variants", "Default")]
+                       identifier("variants", variant)]
         # Publish a complete retry record before the first submission.
         staging = root / "sender.tmp"
         staging.unlink(missing_ok=True)
@@ -184,12 +223,12 @@ def send_evidence(root, action, request):
         staging.replace(pending)
     # Keep retry guidance even after acceptance moves the pending record.
     try:
-        submit_evidence(root, request, pending, accepted)
+        submit_evidence(root, request, pending, accepted, scenario)
     except GUIDE_ERRORS:
         retry_interrupted(root.name)
 
 
-def submit_evidence(root, request, pending, accepted):
+def submit_evidence(root, request, pending, accepted, scenario):
     source = pending if pending.exists() else accepted
     if not source.exists():
         sys.exit("Nothing to retry. Send a contribution first.")
@@ -203,7 +242,8 @@ def submit_evidence(root, request, pending, accepted):
     if status == 204 or (status == 409 and error == "duplicate_contribution"):
         if source == pending:
             pending.replace(accepted)
-        message = ("Accepted. Refresh evidence for Garden lights / Sunset / All / Default."
+        target, window = SEND_TARGETS[scenario]
+        message = (f"Accepted. Refresh evidence for {target} / Sunset / All / {window}."
                    if status == 204 else
                    "Duplicate. This key was already accepted. Refresh evidence to check unchanged totals.")
         try:
@@ -217,7 +257,7 @@ def submit_evidence(root, request, pending, accepted):
     if status == 422:
         message = ("Rejected. The combination is inactive. Refresh evidence to check unchanged totals."
                    if error == "inactive_combination" else
-                   "Rejected. Check the definitions and totals in Garden lights.")
+                   "Rejected. Check the definitions and totals.")
         try:
             pending.unlink(missing_ok=True)
             sys.exit(message)
@@ -254,10 +294,13 @@ def lock_trial_directory(root, missing):
 
 
 def run_guide(root, name, action):
+    scenario = "analytics" if (root / "analytics").is_file() else "populated"
+    if scenario == "analytics" and action == "discover":
+        sys.exit("The rename walkthrough requires a populated trial.")
     if action == "retry":
         hint = restart_for_retry(name)
     else:
-        hint = f"Start a local populated trial with ./trial start {name} --scenario populated (choose an unused name if needed)."
+        hint = f"Start a local {scenario} trial with ./trial start {name} --scenario {scenario} (choose an unused name if needed)."
     if action in ("send", "retry"):
         lock_trial_directory(root, hint)
     path = session_path(root)
@@ -271,7 +314,7 @@ def run_guide(root, name, action):
                 sys.exit(hint)
             process = Path("/proc") / str(int(pid))
             lease = process / "fd" / str(int(descriptor))
-            walkthrough(session, host, int(port), token, hint, lease, root, action)
+            walkthrough(session, host, int(port), token, hint, lease, root, action, scenario)
         except GUIDE_ERRORS:
             # A signal can arrive after publication but before submission starts.
             if action == "send" and (root / "sender.pending").exists():
@@ -283,7 +326,7 @@ def run_guide(root, name, action):
             sys.exit(f"Discovery could not read the trial. {hint}")
 
 
-def walkthrough(session, host, port, token, hint, lease, root, action):
+def walkthrough(session, host, port, token, hint, lease, root, action, scenario):
     def request(endpoint, body=None, key=None):
         with closing(HTTPConnection(host, port, timeout=5)) as connection:
             connection.connect()
@@ -316,13 +359,13 @@ def walkthrough(session, host, port, token, hint, lease, root, action):
             if response.status == 404:
                 if endpoint == "definitions/lookup":
                     return None
-                sys.exit("Garden lights is missing. Reset a disposable populated trial and restart.")
+                sys.exit("Control is missing. Reset a disposable trial and restart.")
             if response.status != 200:
                 sys.exit(f"Discovery failed (HTTP {response.status}). {hint}")
             return json.load(response)
 
     if action != "discover":
-        return send_evidence(root, action, request)
+        return send_evidence(root, action, request, scenario)
 
     def display(entry):
         return json.dumps(entry["name"])[1:-1]
@@ -404,13 +447,13 @@ def start(root, name, model, origin, lock, checkout, scenario):
                     result = subprocess.run([app, stage], timeout=30, **options)
                 if result.returncode:
                     trial_failure(root, stage, f"exit status {result.returncode}")
-            if scenario == "populated":
+            if scenario in SEND_TARGETS:
                 try:
-                    populate(root)
+                    populate(root, scenario)
                 except (sqlite3.Error, OSError):
                     trial_failure(root, "populate", "check trial migrations and storage")
             stage = "serve"
-            session = discovery_session(root, port, options, leases) if scenario == "populated" and not origin else None
+            session = discovery_session(root, port, options, leases) if scenario in SEND_TARGETS and not origin else None
             server = setup["launch_server"](
                 leases, [app, stage, "--host", host, "--port", str(port)], timeout=5, **options,
             )
@@ -450,7 +493,8 @@ def start(root, name, model, origin, lock, checkout, scenario):
                 f"After stopping, run ./trial reset {name} then {restart} for Sunset."
             )
         if session:
-            instructions = (f"Inspect Garden lights evidence, run ./trial send {name} in another terminal "
+            control, _ = SEND_TARGETS[scenario]
+            instructions = (f"Inspect {control} evidence, run ./trial send {name} in another terminal "
                             f"and refresh. Use ./trial retry {name} to repeat it. " + instructions)
         print(f"{url} {route} Expect {banner}. {instructions}", flush=True)
         trial_failure(root, "serve", f"exit status {server.wait()}")
@@ -502,7 +546,7 @@ def main():
     scenario = next((key for key in SCENARIOS if (root / key).is_file()), None)
     if args.scenario and args.scenario != scenario and root.exists() and any(root.iterdir()):
         sys.exit("Choose a new trial name for a different scenario.")
-    if scenario == "populated":
+    if scenario in SEND_TARGETS:
         # With the trial lock held, any session left by an interrupted run is stale.
         path = session_path(root)
         path.unlink(missing_ok=True)
