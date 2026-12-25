@@ -26,3 +26,9 @@ User stories: 45
 - Red checks rejected the unknown scenario, then exposed missing archived evidence and an unavailable sender. Both focused tests passed with the seeded examples, including simultaneous trials, restart, duplicate retry, reset and diagnostic privacy checks.
 - `./setup --parallel`, `./verify focused tooling test_analytics_trial`, `./verify full` and `git diff --check` passed. Full verification included 85 Rust tests, frontend checks and build, desktop and mobile Chromium, and 187 tooling tests.
 - Feature merge was already up to date at the recorded base. Independent reviews and integration remain with the coordinator.
+
+## Review follow-up
+
+- Confirmed the **Clear filters** label in Evidence and added that step after inspecting Exact so the updated Sunset row remains visible.
+- Shared the sender assertions across both scenarios. A temporary successful exit for **Nothing to retry** caused the analytics test to fail as expected. Restored the launcher and verified both success and failure cases.
+- Focused tooling checks for `test_analytics_trial` and `test_evidence_sender`, `./verify full` (187 tooling tests) and `git diff --check` passed. The feature branch remains at the recorded base.

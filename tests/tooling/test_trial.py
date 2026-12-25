@@ -664,50 +664,45 @@ fcntl.flock = pause
                     expected[model, "Weekend", window] = (50000, 50000, 1, 1)
             self.assertTrue(self.analytics_totals(url) == expected, "Unexpected analytics evidence")
 
-    def test_analytics_trial_submission_restart_and_reset(self):
-        def sender(action, expected):
-            result = self.command(action, "sample")
-            self.assert_sender_output_private(result.stdout + result.stderr)
-            self.assertTrue(expected in result.stdout + result.stderr, "Missing analytics sender guidance")
+    def check_sender(self, action, expected, name="sample", success=True):
+        result = self.command(action, name)
+        output = result.stdout + result.stderr
+        self.assert_sender_output_private(output)
+        self.assertEqual(result.returncode == 0, success)
+        self.assertTrue(expected in output, "Missing sender guidance")
 
+    def test_analytics_trial_submission_restart_and_reset(self):
         with self.start("other", "--scenario", "analytics") as (other, _):
             original = self.analytics_totals(other)
             with self.start("sample", "--scenario", "analytics") as (url, guide):
-                sender("send", "Accepted")
+                self.check_sender("send", "Accepted")
                 self.assert_sender_output_private(guide)
                 self.assertTrue("./trial send sample" in guide)
                 updated = original.copy()
                 updated["Sunset", "All", "±5 minutes"] = (114000, 21000, 3, 2)
                 self.assertTrue(self.analytics_totals(url) == updated)
             with self.start("sample") as (url, _):
-                sender("retry", "Duplicate")
+                self.check_sender("retry", "Duplicate")
                 self.assertTrue(self.analytics_totals(url) == updated)
             self.assertTrue(self.analytics_totals(other) == original)
             self.assertEqual(self.command("reset", "sample").returncode, 0)
             with self.start("sample") as (url, _):
-                sender("retry", "Nothing to retry")
+                self.check_sender("retry", "Nothing to retry", success=False)
                 self.assertTrue(self.analytics_totals(url) == original)
             self.assertTrue(self.analytics_totals(other) == original)
 
     def test_evidence_sender(self):
-        def check(action, expected, name="sample", success=True):
-            result = self.command(action, name)
-            output = result.stdout + result.stderr
-            self.assert_sender_output_private(output)
-            self.assertEqual(result.returncode == 0, success)
-            self.assertTrue(expected in output, "Missing sender guidance")
-
         with self.start("sample", "--scenario", "populated"):
-            check("send", "Accepted")
-            check("retry", "Duplicate")
+            self.check_sender("send", "Accepted")
+            self.check_sender("retry", "Duplicate")
             with self.start("other", "--scenario", "populated"):
-                check("retry", "Nothing to retry", "other", False)
-        check("retry", "./trial start sample, then run ./trial retry sample", success=False)
+                self.check_sender("retry", "Nothing to retry", "other", False)
+        self.check_sender("retry", "./trial start sample, then run ./trial retry sample", success=False)
         with self.start("sample"):
-            check("retry", "Duplicate")
+            self.check_sender("retry", "Duplicate")
         self.assertEqual(self.command("reset", "sample").returncode, 0)
         with self.start("sample"):
-            check("retry", "Nothing to retry", success=False)
+            self.check_sender("retry", "Nothing to retry", success=False)
 
     def test_discovery_requires_running_populated_trial(self):
         with self.start("blank", "--scenario", "empty"):

@@ -174,7 +174,8 @@ stands alone. Do not add Weekday and Weekend to infer All.
   pair qualifies for comparison.
 - Select archived **Timer** for 80% under both windows on All.
   Clear that model filter and select archived **Exact** for Sunset's
-  30% on All.
+  30% on All. Choose **Clear filters** so the Sunset / All / ±5 minutes
+  row is visible again.
 
 With the local trial running without `--protected-origin`, use another
 terminal to run `./trial send analytics` once. Choose **Refresh evidence**.
