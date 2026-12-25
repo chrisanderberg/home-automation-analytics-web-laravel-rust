@@ -4,7 +4,7 @@
 
 Blocked by: 03 Enforce the submission contract, 04 Enforce experiment lifecycle during ingestion, 05 Guarantee safe concurrent submissions and retries
 
-Status: claimed
+Status: resolved
 
 Branch: t3/evidence-ingestion-issue-12
 
@@ -37,7 +37,6 @@ With TMPDIR set to $HOME/.cache/haa-ci-tmp, `./setup --parallel` passed
 in 118.62 s. The feature tip remained at the claimed base before
 `./verify full`, which passed on cb96cfc in 443.15 s including 78 Rust
 tests, frontend checks and build, Chromium and 174 tooling tests.
-Clean CI, independent reviews and integration remain with the coordinator.
 
 ## Verification after reset and recovery changes
 
@@ -56,3 +55,10 @@ the earlier key and allowed the later contribution exactly once.
 With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed on `510e070`
 in 242.04 s, including 85 Rust tests, frontend checks and build, Chromium
 and 174 tooling tests (183.949 s). `git diff --check` passed.
+
+## Integration
+
+Clean CI passed full verification for `78977b41c5d92e3efff6165174e03d694bc797d5`.
+CI did not select Docker for this documentation change. Independent Standards
+and Spec reviews each reported zero findings. CodeRabbit passed. The review
+check passed before and after fast-forwarding `feature/evidence-ingestion`.
