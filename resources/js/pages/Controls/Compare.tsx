@@ -17,7 +17,21 @@ type Row = ReportPair & {
     change: string;
 };
 type Pair = { baseline: string | null; alternative: string | null };
-type Props = Pair & { control: Choice; variants: Choice[]; rows: Row[]; exclusions: ReportPair[] };
+type Summary = {
+    climbs: number;
+    falls: number;
+    unchanged: number;
+    largestClimb: number | null;
+    largestFall: number | null;
+    leadersChanged: boolean;
+};
+type Props = Pair & {
+    control: Choice;
+    variants: Choice[];
+    rows: Row[];
+    exclusions: ReportPair[];
+    summary: Summary | null;
+};
 
 export default function Compare(props: Props) {
     const { control, variants, rows, exclusions } = props;
@@ -117,6 +131,7 @@ export default function Compare(props: Props) {
                             {rows.length + exclusions.length} selected · {rows.length} compared · {exclusions.length}{' '}
                             excluded
                         </p>
+                        {props.summary && <MovementSummary summary={props.summary} rows={rows} />}
                         {rows.length ? (
                             <Results rows={rows} labels={labels} view={view} setView={setView} />
                         ) : (
@@ -156,6 +171,49 @@ export default function Compare(props: Props) {
                 )}
             </main>
         </div>
+    );
+}
+
+function MovementSummary({ summary, rows }: { summary: Summary; rows: Row[] }) {
+    const { climbs, falls, unchanged, leadersChanged } = summary;
+    function largest(movement: number | null) {
+        if (movement === null) return 'None';
+        return (
+            <>
+                {Math.abs(movement)} {Math.abs(movement) === 1 ? 'place' : 'places'}
+                <ul>
+                    {rows
+                        .filter((row) => row.movement === movement)
+                        .map(({ model, condition }) => (
+                            <li key={JSON.stringify([model, condition])}>
+                                {model} · {condition}
+                            </li>
+                        ))}
+                </ul>
+            </>
+        );
+    }
+    return (
+        <section aria-labelledby="movement-title" className="mb-5 rounded-xl bg-white p-5">
+            <h2 id="movement-title" className="font-serif text-2xl">
+                Rank movement
+            </h2>
+            <p>
+                {climbs} {climbs === 1 ? 'climb' : 'climbs'} · {falls} {falls === 1 ? 'fall' : 'falls'} · {unchanged}{' '}
+                unchanged
+            </p>
+            <p>{leadersChanged ? 'Rank-one pairs changed.' : 'Rank-one pairs stayed the same.'}</p>
+            <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                    <dt className="font-semibold">Largest climb</dt>
+                    <dd>{largest(summary.largestClimb)}</dd>
+                </div>
+                <div>
+                    <dt className="font-semibold">Largest fall</dt>
+                    <dd>{largest(summary.largestFall)}</dd>
+                </div>
+            </dl>
+        </section>
     );
 }
 

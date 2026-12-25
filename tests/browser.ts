@@ -822,21 +822,14 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     for (const model of ['Absent', 'Fixed', 'Light', 'Sunset', 'Timer', 'Void']) await create(page, 'model', model);
     await page.reload();
     const { props } = JSON.parse(await page.locator('script[type="application/json"]').innerText());
-    for (const [i, scores] of [
-        [90, 0],
-        [60, 70],
-        [50, 80],
-        [50, 80],
-        [40, 40],
-        [100, 0],
-    ].entries()) {
-        for (const [j, score] of scores.entries()) {
+    async function seedVariant(variantId: string, scores: number[]) {
+        for (const [i, score] of scores.entries()) {
             if (!score) continue;
             await submitEvidence(page, {
                 control_id: props.control.id,
                 model_id: props.models[i].id,
                 condition_id: props.conditions[0].id,
-                variant_id: props.variants[j].id,
+                variant_id: variantId,
                 acceptable_ms: score,
                 unacceptable_ms: 100 - score,
                 to_acceptable: 1,
@@ -844,6 +837,8 @@ async function compareVariants(page: Page, hasTouch: boolean) {
             });
         }
     }
+    await seedVariant(props.variants[0].id, [90, 60, 50, 50, 40, 100]);
+    await seedVariant(props.variants[1].id, [0, 70, 80, 80, 40]);
     step = 'verify shared ranks and distinct choices';
     await compare.click();
     const baseline = page.getByRole('combobox', { name: 'Baseline' });
@@ -858,6 +853,11 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     for (const model of ['Light', 'Sunset'])
         await page.getByRole('row', { name: new RegExp(model + ' All 50.00% .* 2 80.00% .* 1') }).waitFor();
     await page.getByRole('row', { name: /Timer.*Unchanged/ }).waitFor();
+    step = 'summarize movements over shared pairs';
+    const summary = page.getByRole('region', { name: 'Rank movement' });
+    await summary.getByText('2 climbs · 1 fall · 1 unchanged').waitFor();
+    const extremes = summary.getByRole('definition');
+    assert.deepEqual(await extremes.allInnerTexts(), ['1 place\nLight · All\nSunset · All', '2 places\nFixed · All']);
     step = 'account for excluded pairs and explain each variant';
     await page.getByText('6 selected · 4 compared · 2 excluded').waitFor();
     const disclosure = page.locator('summary').filter({ hasText: 'Excluded pairs' });
@@ -900,6 +900,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     else await chart.press('Enter');
     const slopes = page.getByRole('figure', { name: 'Shared ranks' });
     await slopes.waitFor();
+    await summary.getByText('2 climbs · 1 fall · 1 unchanged').waitFor();
     assert(await rows.first().isHidden());
     assert.equal(await slopes.getByRole('button').count(), 4);
     assert(await slopes.getByText('Absent').isHidden());
@@ -936,9 +937,11 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     else await swap.press('Enter');
     await slopes.getByRole('button', { name: /Fixed All 3 → 1 Climb/ }).waitFor();
     await slopes.getByRole('button', { name: /Light All 1 tied → 2 tied Fall/ }).waitFor();
+    await summary.getByText('1 climb · 2 falls · 1 unchanged').waitFor();
     await table.click();
     await page.getByRole('row', { name: /Fixed All 70.00% .* 3 60.00% .* 1 -10.00 pp Climb [+]2/ }).waitFor();
     assert.equal(await rows.count(), 4);
+    assert.deepEqual(await extremes.allInnerTexts(), ['2 places\nFixed · All', '1 place\nLight · All\nSunset · All']);
     await disclosure.click();
     assert.match(await absent.innerText(), /Baseline.*Strict.*No evidence.*Alternative.*Default.*90.00%/s);
     step = 'choose an archived alternative explicitly';
@@ -972,11 +975,13 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     const [wide] = await baseline.selectOption({ label: 'Wide' });
     await first;
     assert(await original.isHidden());
+    assert(await summary.isHidden());
     assert(await slopes.isHidden());
     assert(await alternative.locator('option', { hasText: 'Wide' }).isDisabled());
     const [zero] = await alternative.selectOption({ label: 'Zero' });
     await page.getByText(/No pairs are rankable/).waitFor();
     assert(await chart.isHidden());
+    assert(await summary.isHidden());
     step = 'retain the newly selected baseline after changing alternative';
     assert.equal(await baseline.inputValue(), wide);
     assert.equal(await alternative.inputValue(), zero);
@@ -1002,6 +1007,18 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await page.getByRole('alert').filter({ hasText: 'Could not load the comparison' }).waitFor();
     assert.equal(await baseline.inputValue(), zero);
     assert.equal(await alternative.inputValue(), props.variants[0].id);
+
+    step = 'compare tied leaders with one member replaced';
+    await seedVariant(wide, [0, 80, 80, 70, 40]);
+    await seedVariant(zero, [0, 75, 75, 60, 30]);
+    await alternative.selectOption({ label: 'Strict (Archived)' });
+    await summary.getByText('Rank-one pairs changed.').waitFor();
+    await summary.getByText('1 climb · 1 fall · 2 unchanged').waitFor();
+    step = 'compare identical ranks with different scores';
+    await alternative.selectOption({ label: 'Wide' });
+    await summary.getByText('Rank-one pairs stayed the same.').waitFor();
+    await summary.getByText('0 climbs · 0 falls · 4 unchanged').waitFor();
+    assert.deepEqual(await extremes.allInnerTexts(), ['None', 'None']);
 }
 
 async function retiredDrafts(page: Page, hasTouch: boolean) {

@@ -51,3 +51,7 @@ the complete final name in its pinned heading and hit-tested all four
 corners of focused Inspect buttons while tabbing forward and back after
 scrolling both axes. Portrait and short-height checks also passed.
 `./verify full` passed with all 187 tooling tests. Feature tip `3754a68` was already included.
+
+Merged feature tip `f67e518` without conflicts. `./verify full` passed,
+including Chromium coverage for keyboard focus, long headings in landscape,
+movement summaries and slope charts, plus all 187 tooling tests.
