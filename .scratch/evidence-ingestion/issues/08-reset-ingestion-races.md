@@ -4,7 +4,10 @@
 
 Blocked by: 01 Accept an authenticated evidence contribution, 07 Reset evidence safely
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: t3/evidence-ingestion-08
+Base: feature/evidence-ingestion 6b3ff323435287f532423454c453fe05facd9035
 
 User stories: 12, 13, 16, 26, 27, 29, 30
 
