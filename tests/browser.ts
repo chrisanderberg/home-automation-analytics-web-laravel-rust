@@ -2,9 +2,16 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { chromium, type Browser, type Locator, type Page } from 'playwright';
+import { chromium, type Browser, type Locator, type Page, type Route } from 'playwright';
 
 let step = 'read journey arguments';
+
+async function holdReport(page: Page, pattern: string, change: () => Promise<unknown>) {
+    const request = Promise.withResolvers<Route>();
+    await page.route(pattern, (route) => request.resolve(route), { times: 1 });
+    await Promise.all([page.waitForRequest(pattern), change()]);
+    return request.promise;
+}
 
 async function navigateControl(page: Page, hasTouch: boolean, destination: string) {
     step = `navigate within the control to ${destination}`;
@@ -1011,6 +1018,32 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await page.getByRole('button', { name: 'Archive evaluation variant Strict' }).click();
     await page.getByRole('checkbox', { name: 'Show archived evaluation variants (1)' }).waitFor();
     await compare.click();
+    step = 'keep the missing alternative empty while changing baseline';
+    const held = await holdReport(page, '**/compare?*', () => baseline.selectOption({ label: 'Strict (Archived)' }));
+    await page.getByText('Loading comparison…').waitFor();
+    assert.equal(await alternative.inputValue(), '');
+    assert(await swap.isDisabled());
+    await held.continue();
+    await page.waitForURL(/alternative=none/);
+    step = 'keep the missing baseline empty while changing alternative';
+    await page.goto(new URL('?baseline=none', page.url()).href);
+    const missingBaseline = await holdReport(page, '**/compare?*', () =>
+        alternative.selectOption({ label: 'Strict (Archived)' }),
+    );
+    await page.getByText('Loading comparison…').waitFor();
+    assert.equal(await baseline.inputValue(), '');
+    assert(await swap.isDisabled());
+    await missingBaseline.continue();
+    await page.waitForURL(/alternative=/);
+    step = 'restore the only active baseline while Compare defaults load';
+    const restoring = await holdReport(page, '**/compare', () =>
+        page.getByRole('button', { name: 'Restore defaults' }).click(),
+    );
+    await page.getByText('Loading comparison…').waitFor();
+    assert.equal(await baseline.inputValue(), props.variants[0].id);
+    assert(await swap.isDisabled());
+    await restoring.continue();
+    await page.waitForURL('**/compare');
     assert.equal(await alternative.inputValue(), '');
     await alternative.selectOption({ label: 'Strict (Archived)' });
     await page.getByRole('row', { name: /Fixed.*Fall -2/ }).waitFor();
@@ -1098,6 +1131,17 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     step = 'choose Strict from Rankings';
     await page.getByRole('combobox', { name: 'Evaluation variant' }).selectOption({ label: 'Strict (Archived)' });
     step = 'persist Strict as the Rankings variant';
+    await page.waitForURL(/variant=/);
+    step = 'carry the default baseline into Compare while Rankings defaults load';
+    const reset = await holdReport(page, '**/rankings', () =>
+        page.getByRole('button', { name: 'Restore defaults' }).click(),
+    );
+    assert.equal(await page.getByRole('combobox', { name: 'Evaluation variant' }).inputValue(), props.variants[0].id);
+    await navigateControl(page, hasTouch, 'Compare');
+    await reset.continue();
+    assert.equal(await baseline.inputValue(), props.variants[0].id);
+    assert.equal(await alternative.inputValue(), wide);
+    await page.goBack();
     await page.waitForURL(/variant=/);
     step = 'clear Rankings models';
     const models = page.getByRole('group', { name: 'Models', exact: true });

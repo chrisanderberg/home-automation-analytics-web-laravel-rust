@@ -1,4 +1,4 @@
-import { compareHref, usePresentation, useReportSelection } from '../../components/report';
+import { compareHref, pendingVariant, usePresentation, useReportSelection } from '../../components/report';
 import { ReportFilters, action, label } from '../../components/ReportFilters';
 import { ControlNavigation } from '../../components/ControlNavigation';
 import { EvidenceDownload } from '../../components/EvidenceDownload';
@@ -32,10 +32,10 @@ export default function Rankings({
         conditionIds: conditions.map((c) => c.id),
     });
     const { query, custom, update } = selection;
-    const selectedVariant = selection.pending?.get('variant') ?? variantId;
+    const selectedVariant = selection.pending ? pendingVariant(variants, query.get('variant')) : variantId;
     const eligible = rows.reduce((count, row) => count + row.cells.filter((cell) => cell.rank !== null).length, 0);
     const activeVariant = variants.some((v) => !v.archived);
-    const unavailable = !variantId && query.has('variant');
+    const unavailable = !selectedVariant && query.has('variant');
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">

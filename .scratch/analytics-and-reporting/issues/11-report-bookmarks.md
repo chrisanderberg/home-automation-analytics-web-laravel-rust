@@ -52,3 +52,21 @@ The focused Chromium run and `git diff --cached --check` passed.
 `./verify full` passed in 262063 ms, including Rust checks and tests,
 frontend checks and build, desktop and mobile Chromium (downloads, matrix
 focus and touch, history and bookmarks), and 187 tooling tests.
+
+## Pending selections
+
+Chromium reproduced both CodeRabbit findings with synthetic requests held
+open. Compare lost its empty alternative while the baseline changed, and
+Rankings kept the archived variant while restoring defaults. Pending choices
+now follow Rust's variant selection rules. Only omitted choices use active
+defaults. Explicit unavailable choices stay empty, and the alternative
+excludes the baseline.
+
+The focused Chromium journey passed at both viewport sizes. It checks both
+empty slots and disabled Swap, restores Compare with one active variant,
+and opens Compare during a Rankings reset to verify the default baseline
+and distinct active alternative. Back still restores the archived choice.
+
+`./verify full` passed in 263976 ms, including formatting, Clippy, 97 Rust
+tests, frontend checks and build, both Chromium sizes and 187 tooling tests.
+`git diff --cached --check` passed. Ticket remains claimed.

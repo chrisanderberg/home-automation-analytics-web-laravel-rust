@@ -1,5 +1,5 @@
 import { ReportFilters, action, label as choiceLabel } from '../../components/ReportFilters';
-import { usePresentation, useReportSelection } from '../../components/report';
+import { pendingVariant, usePresentation, useReportSelection } from '../../components/report';
 import { useState } from 'react';
 import { ControlNavigation } from '../../components/ControlNavigation';
 import { EvidenceDownload } from '../../components/EvidenceDownload';
@@ -40,8 +40,8 @@ type Props = Pair &
 export default function Compare(props: Props) {
     const { control, variants, rows, exclusions } = props;
     const { pending, failed, update, modelIds, conditionIds, custom } = useReportSelection(props);
-    const baseline = pending?.get('baseline') ?? props.baseline;
-    const alternative = pending?.get('alternative') ?? props.alternative;
+    const baseline = pending ? pendingVariant(variants, pending.get('baseline')) : props.baseline;
+    const alternative = pending ? pendingVariant(variants, pending.get('alternative'), baseline) : props.alternative;
     const path = `/controls/${control.id}`;
     function visit(left: string | null, right: string | null) {
         update({ baseline: left ?? '', alternative: right ?? '' });

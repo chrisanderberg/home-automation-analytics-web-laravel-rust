@@ -13,6 +13,12 @@ export function usePresentation() {
     return { query, present };
 }
 
+export function pendingVariant(variants: Choice[], requested: string | null, exclude?: string | null) {
+    return (
+        variants.find((v) => v.id !== exclude && (requested === null ? !v.archived : v.id === requested))?.id ?? null
+    );
+}
+
 export function compareHref(
     path: string,
     baseline: string | null,
