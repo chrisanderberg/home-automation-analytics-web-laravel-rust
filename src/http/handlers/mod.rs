@@ -5,5 +5,6 @@ pub mod discovery;
 pub mod evidence;
 mod metadata;
 pub mod models;
+pub mod rankings;
 pub mod variants;
 pub mod welcome;

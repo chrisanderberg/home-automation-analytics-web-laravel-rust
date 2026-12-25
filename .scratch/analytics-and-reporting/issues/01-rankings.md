@@ -14,8 +14,17 @@ Base: feature/analytics-and-reporting at 9b43dc53e58573f7e24bf2dfc96c1f3f1d45f04
 
 User stories: 2, 3, 5, 6, 11, 12, 13, 14, 15
 
-- [ ] Open on the alphabetically first active variant. Switching the dropdown recomputes the matrix. Explain when no active variant exists.
-- [ ] Calculate in Rust from one consistent read. Divide transitions to unacceptable by acceptable time and transitions to acceptable by unacceptable time. Score by recovery rate divided by the sum of the two rates. Keep overlapping conditions separate.
-- [ ] Distinguish No evidence (all zeros) from Insufficient evidence. Explain missing positive durations and absent transitions. With both durations positive, flag one-direction estimates of 0% or 100% and apply no other threshold.
-- [ ] Show two-decimal percentages and global ranks across the entire matrix. Count strictly higher exact scores plus one, leaving unrankable cells visible without ranks.
-- [ ] Verify through HTTP/Inertia and Chromium with synthetic totals, including 900 ms acceptable, 100 ms unacceptable, three failures and one recovery yielding 75%. Cover exact ties (1, 2, 2, 4), identical rounded displays with different ranks, and large totals without overflow.
+- [x] Open on the alphabetically first active variant. Switching the dropdown recomputes the matrix. Explain when no active variant exists.
+- [x] Calculate in Rust from one consistent read. Divide transitions to unacceptable by acceptable time and transitions to acceptable by unacceptable time. Score by recovery rate divided by the sum of the two rates. Keep overlapping conditions separate.
+- [x] Distinguish No evidence (all zeros) from Insufficient evidence. Explain missing positive durations and absent transitions. With both durations positive, flag one-direction estimates of 0% or 100% and apply no other threshold.
+- [x] Show two-decimal percentages and global ranks across the entire matrix. Count strictly higher exact scores plus one, leaving unrankable cells visible without ranks.
+- [x] Verify through HTTP/Inertia and Chromium with synthetic totals, including 900 ms acceptable, 100 ms unacceptable, three failures and one recovery yielding 75%. Cover exact ties (1, 2, 2, 4), identical rounded displays with different ranks, and large totals without overflow.
+
+## Implementation and verification
+
+Rankings reads the control, active definitions and selected totals together in a SQLite transaction. Rust forms the matrix after the read, compares exact fractions by cross multiplication and rounds only the displayed percentage. Products can exceed 128 bits, so the calculation uses the existing locked num-bigint 0.4 dependency directly. Only the selected variant identifier is sent in the query.
+
+- HTTP/Inertia red then green. The missing report returned 404. Subsequent tests exposed uniform ranks, absent exclusion reasons and an ignored variant selection. All four focused tests passed, including the 75.00% example, competition ranks, near ties at maximum totals, incomplete evidence, one-direction flags and no active variant.
+- Chromium red then green. The control initially lacked Rankings navigation. Desktop keyboard and mobile touch journeys now open Rankings, verify empty pairs, switch to Strict and check the resulting score and rank.
+- Parallel setup and full verification passed. The feature tip was already merged at the recorded base. Full verification covered formatting, Clippy, 89 Rust tests, TypeScript, frontend checks and build, both Chromium sizes and 185 tooling tests.
+- Independent reviews, CI and integration remain with the coordinator.

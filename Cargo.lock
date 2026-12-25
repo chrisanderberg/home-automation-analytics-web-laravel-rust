@@ -2764,6 +2764,7 @@ dependencies = [
  "jsonschema",
  "laravel-rust",
  "mimalloc",
+ "num-bigint 0.4.8",
  "serde",
  "serde_json",
  "sha2",
