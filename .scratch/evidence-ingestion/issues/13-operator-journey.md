@@ -44,3 +44,5 @@ passed before and after fast-forwarding `feature/evidence-ingestion`.
 
 - Addressed CodeRabbit’s stale directory lock finding. A synthetic sender paused before flock, then incorrectly submitted to a retired and recreated trial (red in 0.803 s). The launcher now checks the locked directory against the current name before accessing sender state. Reset, retirement and interrupted cleanup take the directory lock under the trial lock. Five focused launcher tests passed in 13.431 s, including a check that the replacement trial had nothing to retry.
 - With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 249.65 s including 85 Rust tests, frontend checks and build, both Chromium viewports and 185 tooling tests in 205.262 s.
+- Resolved the Standards duplication finding by sharing filter selection and persistence checks with `option:checked`. Each journey still specifies its own archive states and checks them at the same points.
+- With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 248.96 s including 85 Rust tests, frontend checks and build, Chromium at 1280×800 and 375×812, and 185 tooling tests including trial checks in 204.007 s.

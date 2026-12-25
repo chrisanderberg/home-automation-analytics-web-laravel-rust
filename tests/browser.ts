@@ -683,6 +683,19 @@ async function refreshBeforeReset(page: Page) {
     assert(blocked);
 }
 
+async function selectEvidenceFilters(page: Page, labels: { model: string; condition: string; variant: string }) {
+    const selections = [
+        ['Model', labels.model],
+        ['Condition', labels.condition],
+        ['Evaluation variant', labels.variant],
+    ].map(([name, label]) => ({ select: page.getByRole('combobox', { name, exact: true }), label }));
+    for (const { select, label } of selections) await select.selectOption({ label });
+    return async () => {
+        for (const { select, label } of selections)
+            assert.equal(await select.locator('option:checked').innerText(), label);
+    };
+}
+
 async function resetArchivedEvidence(page: Page, hasTouch: boolean, database: string, strict: string) {
     step = 'review and cancel an archived evidence reset';
     const reset = (target: Page) => target.getByRole('button', { name: 'Reset Sunset / All / Default' });
@@ -727,12 +740,11 @@ async function resetArchivedEvidence(page: Page, hasTouch: boolean, database: st
     const peer = await isolatedPage(page.context().browser()!, new URL(page.url()), page.viewportSize(), hasTouch);
     await peer.page.goto(page.url());
     step = 'keep archived filters after resetting the last matching row';
-    const filters = [
-        ['Model', 'Archived: Sunset'],
-        ['Condition', 'Archived: All'],
-        ['Evaluation variant', 'Archived: Default'],
-    ].map(([name, label]) => ({ select: peer.page.getByRole('combobox', { name, exact: true }), label }));
-    for (const { select, label } of filters) await select.selectOption({ label });
+    const checkFilters = await selectEvidenceFilters(peer.page, {
+        model: 'Archived: Sunset',
+        condition: 'Archived: All',
+        variant: 'Archived: Default',
+    });
     await refreshBeforeReset(peer.page);
     await reset(peer.page).click();
     step = 'block refresh during reset and restore it after success';
@@ -750,7 +762,7 @@ async function resetArchivedEvidence(page: Page, hasTouch: boolean, database: st
     await peer.page.getByText('No evidence matches these filters.').waitFor();
     assert(refreshBlocked);
     assert(await refresh.isEnabled());
-    for (const { select, label } of filters) assert.equal(await select.locator('option:checked').innerText(), label);
+    await checkFilters();
     await peer.page.getByRole('button', { name: 'Clear filters' }).click();
     await peer.page.getByText('42 ms', { exact: true }).waitFor();
     assert.equal(await reset(peer.page).count(), 0);
@@ -1043,18 +1055,6 @@ async function evidenceRehearsal(page: Page, cwd: string, restarted: boolean) {
         await response;
         await button('Refresh evidence').click({ trial: true });
     };
-    const filters = async (state: string) => {
-        const selections = [
-            ['Model', state + ': Sunset'],
-            ['Condition', 'Active: All'],
-            ['Evaluation variant', 'Active: Default'],
-        ].map(([name, label]) => ({ select: page.getByRole('combobox', { name, exact: true }), label }));
-        for (const { select, label } of selections) await select.selectOption({ label });
-        return async () => {
-            for (const { select, label } of selections)
-                assert.equal(await select.locator(':checked').innerText(), label);
-        };
-    };
     const totals = async (state: 'initial' | 'accumulated' | 'archived') => {
         const row = page.locator('tbody tr').filter({ has: button('Reset Sunset / All / Default') });
         await row.waitFor();
@@ -1085,7 +1085,11 @@ async function evidenceRehearsal(page: Page, cwd: string, restarted: boolean) {
         step = 'accumulate trial evidence through the sender';
         await link('Evidence');
         await totals('initial');
-        const active = await filters('Active');
+        const active = await selectEvidenceFilters(page, {
+            model: 'Active: Sunset',
+            condition: 'Active: All',
+            variant: 'Active: Default',
+        });
         sender('send', 'Accepted');
         await refresh();
         await totals('accumulated');
@@ -1103,7 +1107,11 @@ async function evidenceRehearsal(page: Page, cwd: string, restarted: boolean) {
         await link('Evidence');
         await totals('archived');
         step = 'clear archived trial evidence while preserving filters';
-        const archived = await filters('Archived');
+        const archived = await selectEvidenceFilters(page, {
+            model: 'Archived: Sunset',
+            condition: 'Active: All',
+            variant: 'Active: Default',
+        });
         await button('Reset Sunset / All / Default').click();
         await button('Confirm reset').click();
         await text('No evidence yet.');
