@@ -34,3 +34,12 @@ The first `./verify full` run failed after 451.71 s during fixture setup
 for two Vite tests. An unchanged rerun without concurrent Docker work
 passed in 239.75 s, including all 174 tooling tests in 190.575 s.
 Clean CI, independent reviews and integration remain with the coordinator.
+
+## Verification after issue 07
+
+Merged feature tip 6b3ff323435287f532423454c453fe05facd9035 into the
+ticket branch without conflicts, preserving the original claimed base.
+Verified merge 8e23a590fcd7397ddbf18cae628d7b4d8f8cdaba with
+`TMPDIR=$HOME/.cache/haa-ci-tmp` and synthetic data. Both focused checks
+listed above passed in 221.49 s. The subsequent `./verify full` passed
+in 251.69 s, including all 174 tooling tests in 194.148 s.
