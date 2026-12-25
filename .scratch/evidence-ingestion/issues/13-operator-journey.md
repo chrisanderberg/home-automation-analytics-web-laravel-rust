@@ -4,7 +4,10 @@
 
 Blocked by: 04 Enforce experiment lifecycle during ingestion, 06 Filter and refresh evidence, 08 Protect resets against concurrent ingestion
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: t3/implement-evidence-ingestion-issue-13
+Base: feature/evidence-ingestion a044b15ed01d350f8cc43ca574f081cea2265d7d
 
 User stories: 18, 19, 21, 22, 24, 25, 26, 28, 29, 30, 35
 
