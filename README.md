@@ -211,6 +211,9 @@ after `./setup` to exercise the resolved configuration, migration failure,
 health and privacy against a native build with disposable SQLite storage.
 These checks do not require daemon access or touch the installation.
 
+See [Evidence storage](docs/evidence-storage.md) to estimate database and
+backup space from reporting frequency and combination count.
+
 ### Back up before upgrading
 
 Use Python 3 and the same local Docker daemon and Compose project name
