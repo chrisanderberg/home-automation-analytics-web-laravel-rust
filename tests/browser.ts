@@ -515,6 +515,94 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     await deleteDefinition(page, hasTouch);
     await deleteControl(page, hasTouch);
     await retiredDrafts(page, hasTouch);
+    await rankingPopulation(page, url, hasTouch);
+}
+
+async function rankingPopulation(page: Page, url: URL, hasTouch: boolean) {
+    step = 'link missing ranking definitions to Experiment';
+    await page.goto(url.href);
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const link = (name: string) => page.getByRole('link', { name, exact: true });
+    const name = page.getByLabel('Name', { exact: true });
+    await button('Create control').click();
+    await name.fill('Weekend report');
+    await button('Save control').click();
+    await link('Rankings').click();
+    await page.getByText('No models defined.').waitFor();
+    await link('Experiment').click();
+    for (const [kind, label] of [
+        ['model', 'Timer'],
+        ['condition', 'Weekend'],
+    ]) {
+        await button(`Add ${kind}`).click();
+        await name.fill(label);
+        await button(`Save ${kind}`).click();
+        await button(`Archive ${kind} ${label}`).waitFor();
+    }
+    const control_id = await copyId(page, 'control Weekend report', hasTouch);
+    const model_id = await copyId(page, 'model Timer', hasTouch);
+    const variant_id = await copyId(page, 'evaluation variant Default', hasTouch);
+    for (const [condition, acceptable_ms] of [
+        ['All', 9],
+        ['Weekend', 1],
+    ] as const) {
+        const condition_id = await copyId(page, `condition ${condition}`, hasTouch);
+        const response = await page.request.post(new URL('/api/v1/evidence', url).href, {
+            headers: {
+                Authorization: `Bearer ${process.env.ANALYTICS_API_TOKEN}`,
+                'Idempotency-Key': crypto.randomUUID(),
+            },
+            data: {
+                control_id,
+                model_id,
+                condition_id,
+                variant_id,
+                acceptable_ms,
+                unacceptable_ms: 1,
+                to_acceptable: 1,
+                to_unacceptable: 1,
+            },
+        });
+        assert.equal(response.status(), 204);
+    }
+    step = 'rerank Weekend alone and restore active defaults';
+    await link('Rankings').click();
+    const weekend = (rank: number) => page.getByRole('cell', { name: new RegExp(`50.00%.*Rank ${rank}`) });
+    await weekend(2).waitFor();
+    const conditions = page.getByRole('group', { name: 'Conditions' });
+    const all = conditions.getByRole('checkbox', { name: 'All', exact: true });
+    if (hasTouch) await all.tap();
+    else await all.press('Space');
+    await weekend(1).waitFor();
+    await page.getByText(/Custom population.*1 of 1 pairs eligible/).waitFor();
+    await conditions.getByRole('button', { name: 'Clear' }).click();
+    await page.getByText('Choose at least one condition.').waitFor();
+    assert.equal(await page.getByRole('table').count(), 0);
+    await conditions.getByRole('button', { name: 'Select all' }).click();
+    await weekend(2).waitFor();
+    await link('Back to control').click();
+    step = 'include archived-only definitions on a retired control';
+    for (const target of ['model Timer', 'condition Weekend', 'evaluation variant Default', 'control']) {
+        const archive = button(`Archive ${target}`);
+        await archive.click();
+        await archive.waitFor({ state: 'hidden' });
+    }
+    await link('Rankings').click();
+    await page.getByText('Weekend report (Archived)').waitFor();
+    await page.getByText(/No active models/).waitFor();
+    await page.getByText(/No active evaluation variant/).waitFor();
+    await page.getByRole('combobox').selectOption({ label: 'Default (Archived)' });
+    await page.waitForURL(/variant=/);
+    await page.getByRole('checkbox', { name: 'Timer (Archived)' }).click();
+    await page.getByRole('rowheader', { name: 'Timer (Archived)' }).waitFor();
+    await page.getByRole('checkbox', { name: 'Weekend (Archived)' }).click();
+    await page.getByRole('columnheader', { name: 'Weekend (Archived)' }).waitFor();
+    await weekend(2).waitFor();
+    await button('Restore defaults').click();
+    await page.waitForURL(/\/rankings$/);
+    assert.equal(await page.getByRole('table').count(), 0);
+    assert.equal(await page.getByRole('combobox').inputValue(), '');
+    assert(!(await page.getByRole('checkbox', { name: 'Timer (Archived)' }).isChecked()));
 }
 
 async function retiredDrafts(page: Page, hasTouch: boolean) {

@@ -728,9 +728,14 @@ async fn rankings_default_to_first_active_variant_and_switch_by_identifier() {
             .header("X-Inertia", "true")
             .await
             .assert_inertia()
-            .equals("variants.0.id", default)
-            .equals("variantId", Value::Null)
-            .equals("rows", json!([]));
+            .equals("variants.0.archived", true)
+            .equals("variantId", &alternate)
+            .equals("rows.0.cells.1.status", "No evidence");
+        app.get(&report)
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("variantId", default);
 
         app.put(format!("{path}/variants/{default}/archive"))
             .await
@@ -739,8 +744,78 @@ async fn rankings_default_to_first_active_variant_and_switch_by_identifier() {
             .header("X-Inertia", "true")
             .await
             .assert_inertia()
-            .equals("variants", json!([]))
+            .equals("variants.1.archived", true)
             .equals("variantId", Value::Null)
+            .equals("rows", json!([]));
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn rankings_rerank_only_selected_weekend_pairs() {
+    with_senders(async |app, _, contribution| {
+        let rows = ranking_matrix(
+            app,
+            &contribution,
+            [[9, 1, 1, 1], [3, 1, 1, 1], [2, 1, 1, 1], [1, 1, 1, 1], [0; 4], [0; 4]],
+        )
+        .await;
+        assert_eq!(rows[0]["cells"][1]["rank"], 2);
+        let control = contribution["control_id"].as_str().unwrap();
+        let weekend = contribution["condition_id"].as_str().unwrap();
+        let report = format!("/controls/{control}/rankings?conditions={weekend}");
+        app.get(&report)
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("conditions.0.name", "Weekend")
+            .missing("conditions.1")
+            .equals("rows.0.cells.0.rank", 1)
+            .equals("rows.1.cells.0.rank", 2)
+            .equals("rows.2.cells.0.status", "No evidence");
+        let model = rows[1]["model"]["id"].as_str().unwrap();
+        app.get(format!("{report}&models={model}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("rows.0.model.id", model)
+            .equals("rows.0.cells.0.rank", 1)
+            .missing("rows.1");
+        app.get(format!("{report}&models=none"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("rows", json!([]));
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn rankings_include_archived_evidence_only_by_explicit_choice() {
+    with_senders(async |app, _, contribution| {
+        submit(app, KEY, &contribution).await.assert_no_content();
+        let path = format!("/controls/{}", contribution["control_id"].as_str().unwrap());
+        let model = contribution["model_id"].as_str().unwrap();
+        let weekend = contribution["condition_id"].as_str().unwrap();
+        let variant = contribution["variant_id"].as_str().unwrap();
+        for (group, id) in [("models", model), ("conditions", weekend), ("variants", variant)] {
+            app.put(format!("{path}/{group}/{id}/archive")).await.assert_redirect();
+        }
+        app.get(format!(
+            "{path}/rankings?models={model}&conditions={weekend}&variant={variant}"
+        ))
+        .header("X-Inertia", "true")
+        .await
+        .assert_inertia()
+        .equals("conditions.0.archived", true)
+        .equals("rows.0.model.archived", true)
+        .equals("rows.0.cells.0.rank", 1);
+        app.get(format!("{path}/rankings"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("variantId", Value::Null)
+            .missing("conditions.1")
             .equals("rows", json!([]));
     })
     .await;

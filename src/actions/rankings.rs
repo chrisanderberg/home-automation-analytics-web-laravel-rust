@@ -4,10 +4,11 @@ use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-#[derive(db::FromRow, Serialize)]
+#[derive(Clone, db::FromRow, Serialize)]
 pub struct Choice {
     pub id: Uuid,
     name: String,
+    pub archived: bool,
 }
 
 #[derive(db::FromRow)]
