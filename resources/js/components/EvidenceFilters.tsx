@@ -38,8 +38,7 @@ export function useEvidenceFilters<T extends Combination>(rows: T[], choices: Ch
                         )}
                         {options.map((option) => (
                             <option key={option.id} value={option.id}>
-                                {option.name}
-                                {option.archived ? ' (Archived)' : ''}
+                                {option.archived ? 'Archived' : 'Active'}: {option.name}
                             </option>
                         ))}
                     </select>

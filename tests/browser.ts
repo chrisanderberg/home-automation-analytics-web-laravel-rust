@@ -307,7 +307,9 @@ async function controls(page: Page, url: URL, hasTouch: boolean, database: strin
     await condition.locator(`option[value="${rainy}"]`).filter({ hasText: 'Rainy' }).waitFor({ state: 'detached' });
     assert.equal(await condition.inputValue(), rainy);
     assert.equal(await condition.locator('option:checked').textContent(), `Deleted condition (${rainy})`);
-    const replacement = await condition.getByRole('option', { name: 'Rainy', exact: true }).getAttribute('value');
+    const replacement = await condition
+        .getByRole('option', { name: 'Active: Rainy', exact: true })
+        .getAttribute('value');
     assert(replacement && replacement !== rainy);
     copied.set('condition Rainy', replacement);
     await empty.waitFor();
@@ -661,7 +663,9 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
         await text(value).waitFor();
     }
     assert.equal(await text('Archived').count(), 4);
-    assert.equal(await page.locator('option').filter({ hasText: '(Archived)' }).count(), 3);
+    for (const label of ['Archived: Sunset', 'Archived: All', 'Archived: Default']) {
+        assert.equal(await page.getByRole('option', { name: label, exact: true }).count(), 1);
+    }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'restore All while suspended';
@@ -683,6 +687,24 @@ async function archiveExperiment(page: Page, detail: string, hasTouch: boolean, 
     await show('controls').check();
     assert.match(await summary.innerText(), /Archived[\s\S]*1 model[\s\S]*2 conditions[\s\S]*1 evaluation variant/i);
     await summary.click();
+    step = 'distinguish model names from unrestricted and archived choices';
+    for (const model of ['Any', 'Sunset (Archived)']) {
+        await button('Add model').click();
+        await page.getByLabel('Name', { exact: true }).fill(model);
+        await button('Save model').click();
+        await text(model).waitFor();
+    }
+    await page.getByRole('link', { name: 'Evidence', exact: true }).click();
+    const models = page.getByRole('combobox', { name: 'Model', exact: true });
+    await models.waitFor();
+    assert.deepEqual((await models.getByRole('option').allTextContents()).sort(), [
+        'Active: Any',
+        'Active: Sunset (Archived)',
+        'Active: Twilight',
+        'Any',
+        'Archived: Sunset',
+    ]);
+    await page.getByRole('link', { name: 'Back to control' }).click();
     step = 'reactivate and reload the same experiment';
     await button('Reactivate control').click();
     await text('Ready').waitFor();
