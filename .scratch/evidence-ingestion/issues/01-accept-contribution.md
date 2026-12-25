@@ -33,3 +33,5 @@ Final `./verify full` passed in 227.209 s with formatting, warning-free Clippy, 
 Merged feature/evidence-ingestion at 13e704fefc2ef1b7fc6c0b93cd6cd93e216e09be into the ticket branch, retaining the original base above. Resolved the shared evidence handler with both inspection and submission. A new HTTP test observed 404 before inspection was merged, then confirmed that 204 followed by 409 leaves one inspected row with the exact four submitted totals. All five evidence tests passed.
 
 After the merge, `./verify full` passed in 267.04 s with formatting, Clippy, 57 Rust tests, frontend checks and build, Chromium and 174 tooling tests.
+
+Ticket CI on cf1e84a passed full verification but failed two Docker recovery tests. Reproduced both failures at backup. The synthetic pre-totals installations retained the later registry migration, leaving a gap in migration history. Updated only the fixture to remove the registry and its migration before reverting totals. Both focused recovery tests passed in 31.512 s. Production recovery behavior remains unchanged.

@@ -272,14 +272,16 @@ class Recovery(Installation):
         self.command("./backup", self.project, self.archive, success=False)
         self.assertFalse(self.archive.exists())
 
-    def remove_totals_migration(self):
+    def revert_to_before_totals(self):
+        self.sql("DROP TABLE accepted_contributions")
+        self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000010_register_contributions'")
         self.sql("DROP TABLE combination_totals")
         for table in ("strategy_models", "conditions", "evaluation_variants"):
             self.sql(f"DROP INDEX {table}_owner")
         self.sql("DELETE FROM migrations WHERE migration='2026_12_24_000009_create_combination_totals'")
 
     def test_upgrade_suspended_experiment_and_restore_definition_states(self):
-        self.remove_totals_migration()
+        self.revert_to_before_totals()
         # Reproduce the feature base before definitions had individual archive states.
         tables = ("strategy_models", "conditions", "evaluation_variants")
         control = str(uuid.uuid4())
@@ -308,7 +310,7 @@ class Recovery(Installation):
         self.assertEqual(self.sql("SELECT archived FROM strategy_models"), b"[(0,)]\n")
 
     def test_restore_earlier_migration_history(self):
-        self.remove_totals_migration()
+        self.revert_to_before_totals()
         for table in ("strategy_models", "evaluation_variants", "conditions", "controls",
                       "job_batch_jobs", "job_batches", "failed_jobs", "jobs"):
             self.sql(f"DROP TABLE {table}")
