@@ -225,8 +225,10 @@ Each command uses the socket it resolved at startup for both volume
 inspection and maintenance, even if the active Docker context changes.
 Check the selected context before each command.
 
-Stop traffic and all writers, including any manual SQLite
-tools. The entrypoint and maintenance commands lock the volume exclusively.
+Pause all evidence senders before backup or recovery. Let in-flight requests
+finish and keep pending contributions with their original keys. Stop traffic
+and all writers, including any manual SQLite tools. The entrypoint and
+maintenance commands lock the volume exclusively.
 Keep the current release and store a separate protected copy of
 `.env.production` off the host. The archive excludes the application key.
 Without that same key, encrypted state can become unreadable.
@@ -284,6 +286,17 @@ database cannot be backed up or SQLite sidecars remain, preserve the entire
 volume and recover into a fresh project using a new name consistently.
 After successful recovery run the launch command, check health and verify
 the expected data before resuming writes.
+
+One snapshot restores evidence totals and accepted
+contribution keys together. An older snapshot loses all later changes,
+including the record of contributions acknowledged after the backup.
+Their keys are absent, so a retry can add those measurements again.
+Contributions discarded by senders after acknowledgment may be unrecoverable.
+
+Before restarting senders, agree on the restored snapshot and which pending
+or retained contributions to retry. Use each contribution’s original key.
+A duplicate response confirms that the snapshot or a subsequent retry
+already recorded that key. Resume normal submissions after reconciliation.
 
 Developers can run `python3 -B tests/recovery.py` with Docker daemon access
 to exercise disposable Compose volumes and synthetic records.

@@ -1,6 +1,6 @@
 """Rehearse an upgrade in a private, disposable deployment."""
 from contextlib import contextmanager, suppress
-from http.client import HTTPConnection
+from http.client import BadStatusLine, HTTPConnection, HTTPException
 from io import StringIO
 import json
 import os
@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import uuid
 from unittest.mock import patch
 
 from recovery import Installation, ROOT, defer_interrupts, docker_environment, run_suite
@@ -107,9 +108,11 @@ class Privacy(unittest.TestCase):
         installation = Lifecycle("test_experiment_replacement")
         installation.env = {"HAA_APP_KEY": "synthetic_key"}
         installation.tokens = [b"synthetic_old", b"synthetic_new"]
+        installation.evidence_markers = [b"synthetic_identifier", b"synthetic_increment"]
         installation.address = "localhost"
         markers = [
-            *installation.tokens, b"synthetic_key", b"synthetic_control_marker",
+            *installation.tokens, *installation.evidence_markers, b"synthetic_key", b"synthetic_control_marker",
+            b"POST /api/v1/evidence", b"Idempotency-Key", b"acceptable_ms",
             b"synthetic_model_marker", b"synthetic_description_marker", b"synthetic_payload_marker",
         ]
 
@@ -126,6 +129,10 @@ class Privacy(unittest.TestCase):
 
         for marker in markers:
             assert_private_failure(lambda: installation.check_diagnostics(marker),
+                                   "Disclosure in deployment diagnostics")
+
+        for rejection in (b"duplicate_contribution", b'{"error":"invalid_payload"}', b"INVALID_LOOKUP"):
+            assert_private_failure(lambda: installation.check_diagnostics(rejection),
                                    "Disclosure in deployment diagnostics")
 
         with patch.object(installation, "request", return_value={"props": {
@@ -153,6 +160,17 @@ class Privacy(unittest.TestCase):
             token = installation.tokens[1].decode()
             assert_private_failure(lambda: installation.reject_invalid_lookup("/api/v1/controls", token),
                                    "503 != 400")
+            response.status = 204
+            response.read.return_value = markers[-1]
+            assert_private_failure(lambda: installation.request("POST", "/api/v1/evidence", 204),
+                                   "Expected an empty acknowledgment")
+            response.status = 409
+            response.read.return_value = b'{"error":"unknown"}'
+            assert_private_failure(lambda: installation.request("POST", "/api/v1/evidence", 409),
+                                   "Unexpected contribution error")
+            connection.return_value.getresponse.side_effect = BadStatusLine(markers[-1].decode())
+            assert_private_failure(lambda: installation.request("POST", "/api/v1/evidence", 204),
+                                   "Invalid deployment response")
 
 
 CONTROL_NAME = "synthetic_control_marker"
@@ -163,15 +181,18 @@ PAYLOAD = "synthetic_payload_marker"
 
 class Lifecycle(Installation):
     tokens = ()
+    evidence_markers = ()
 
     @property
     def credentials(self):
         return [*self.tokens, self.env["HAA_APP_KEY"].encode()]
 
-    def request(self, method, path, status, data=None, token=None):
+    def request(self, method, path, status, data=None, token=None, key=None):
         headers = {"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
+        if key:
+            headers["Idempotency-Key"] = key
         client = HTTPConnection(self.address, timeout=5)
         try:
             client.request(method, path, json.dumps(data) if data else None, headers)
@@ -179,13 +200,23 @@ class Lifecycle(Installation):
             body = response.read()
             check_private(response.headers.as_bytes(), self.credentials)
             check_private(body, self.credentials)
+            if path == "/api/v1/evidence" or response.status >= 400:
+                self.check_response_privacy(response.headers.as_bytes())
             if response.status >= 400:
-                self.check_diagnostics(body)
+                self.check_response_privacy(body)
             self.assertEqual(response.status, status)
+            if status == 204:
+                self.assertTrue(body == b"", "Expected an empty acknowledgment")
+            if path == "/api/v1/evidence" and status >= 400:
+                errors = {401: "unauthorized", 409: "duplicate_contribution",
+                          422: "invalid_payload", 503: "discovery_unavailable"}
+                self.assertTrue(json.loads(body) == {"error": errors[status]}, "Unexpected contribution error")
             if status == 200:
                 if not token:
                     body = body.split(b'type="application/json">', 1)[1].split(b"</script>", 1)[0]
                 return json.loads(body)
+        except (HTTPException, ValueError):
+            raise AssertionError("Invalid deployment response") from None
         finally:
             client.close()
 
@@ -237,29 +268,65 @@ class Lifecycle(Installation):
         ids = [control, *(page[group][0]["id"] for group in ("models", "conditions", "variants"))]
         self.assertTrue(all(ids) and len(set(ids)) == 4)
         self.assertTrue(page["control"]["hasEvidence"] is False)
-        self.volume_python("""
-import sqlite3, sys
-with sqlite3.connect("/data/database.sqlite") as db:
-    db.execute("INSERT INTO combination_totals (control_id, model_id, condition_id, variant_id, acceptable_ms) "
-               "VALUES (?, ?, ?, ?, 1)", sys.argv[1:])
-""", *ids)
+        experiment = self.request("POST", "/api/v1/experiments/lookup", 200, {"name": CONTROL_NAME}, old)
+        contribution = {
+            "control_id": experiment["control"]["id"],
+            "model_id": experiment["models"][0]["id"],
+            "condition_id": experiment["conditions"][0]["id"],
+            "variant_id": experiment["variants"][0]["id"],
+            "acceptable_ms": 73158429, "unacceptable_ms": 48296513,
+            "to_acceptable": 3928167, "to_unacceptable": 6285914,
+        }
+        key, second = str(uuid.uuid4()), str(uuid.uuid4())
+        self.evidence_markers = [str(value).encode() for value in (*contribution.values(), key, second)]
+        endpoint = "/api/v1/evidence"
+        self.request("POST", endpoint, 422, {**contribution, "extra": PAYLOAD}, old, key)
+        self.request("POST", endpoint, 204, contribution, old, key)
+        self.assert_totals(path, ids)
+        self.stop_and_check_logs(original)
+
+        retained = self.start()
+        self.assertNotEqual(original, retained)
+        self.request("POST", endpoint, 409, contribution, old, key)
+        self.assert_totals(path, ids)
         self.request("PUT", f"{path}/models/{ids[1]}/archive", 302)
         self.request("PUT", f"{path}/archive", 302)
         before = self.request("GET", listing, 200, token=old)
         self.assertTrue(before == [{"id": control, "name": CONTROL_NAME, "archived": True}])
         self.assert_experiment(path, ids)
-        self.stop_and_check_logs(original)
+        self.stop_and_check_logs(retained)
 
         self.env["ANALYTICS_API_TOKEN"] = new
         replacement = self.start()
-        self.assertNotEqual(original, replacement)
+        self.assertNotEqual(retained, replacement)
         self.request("GET", listing, 401, token=old)
         self.assertTrue(self.request("GET", listing, 200, token=new) == before)
         self.assert_experiment(path, ids)
+        self.request("POST", endpoint, 401, contribution, old, key)
+        self.request("POST", endpoint, 409, contribution, new, key)
+        self.assert_totals(path, ids)
         self.request("DELETE", f"{path}/archive", 302)
         self.assertTrue(self.request("GET", listing, 200, token=new) == [initial])
         self.reject_invalid_lookup(listing, new)
+        self.request("DELETE", f"{path}/models/{ids[1]}/archive", 302)
+        self.request("POST", endpoint, 204, contribution, new, second)
+        self.assert_totals(path, ids, copies=2)
         self.stop_and_check_logs(replacement)
+
+        self.env["ANALYTICS_API_TOKEN"] = ""
+        unconfigured = self.start()
+        self.request("GET", listing, 503, token=new)
+        self.request("POST", endpoint, 503, contribution, new, second)
+        self.assert_totals(path, ids, copies=2)
+        self.stop_and_check_logs(unconfigured)
+
+    def assert_totals(self, path, ids, copies=1):
+        row, = self.request("GET", f"{path}/evidence", 200)["props"]["rows"]
+        self.assertTrue([row["modelId"], row["conditionId"], row["variantId"]] == ids[1:],
+                        "Evidence combination changed")
+        totals = [row[field] for field in ("acceptableMs", "unacceptableMs", "toAcceptable", "toUnacceptable")]
+        expected = [str(value * copies) for value in (73158429, 48296513, 3928167, 6285914)]
+        self.assertTrue(totals == expected, "Evidence totals changed")
 
     def test_invalid_key_retries_without_serving_until_stopped(self):
         self.use_disposable_port()
@@ -278,7 +345,7 @@ with sqlite3.connect("/data/database.sqlite") as db:
         else:
             self.fail("Docker did not retry startup")
         logs = self.stop_and_check_logs(container)
-        self.assertIn(b"Invalid application key", logs)
+        self.assertTrue(b"Invalid application key" in logs, "Missing startup diagnostic")
 
     def use_disposable_port(self):
         override = self.root / "ports.yaml"
@@ -345,7 +412,7 @@ with sqlite3.connect("/data/database.sqlite") as db:
                                headers={"User-Agent": "synthetic_agent", "Accept": "application/json"})
             response = connection.getresponse()
             self.assertEqual(response.status, 404)
-            self.check_diagnostics(response.read())
+            self.check_response_privacy(response.read())
         finally:
             connection.close()
         self.address = address
@@ -364,12 +431,23 @@ with sqlite3.connect("/data/database.sqlite") as db:
         return logs.stdout
 
     def check_diagnostics(self, output):
+        self.check_response_privacy(output)
+        check_private(output.lower(), [
+            b"unauthorized", b"discovery_unavailable", b"invalid_lookup", b"control_not_found",
+            b"definition_not_found", b"missing_idempotency_key", b"invalid_idempotency_key",
+            b"malformed_json", b"duplicate_contribution", b"payload_too_large", b"unsupported_media_type",
+            b"invalid_payload", b"invalid_combination", b"inactive_combination", b"aggregate_overflow",
+            b"internal_error", b"temporarily_unavailable",
+        ])
+
+    def check_response_privacy(self, output):
         markers = [
             b"synthetic_missing", b"synthetic_query", b"synthetic_agent", b"synthetic_sunset",
             CONTROL_NAME.encode(), MODEL_NAME.encode(), DESCRIPTION.encode(), PAYLOAD.encode(),
-            *self.credentials,
+            b"/api/v1/", b"Idempotency-Key", b"acceptable_ms", b"to_acceptable",
+            *self.credentials, *self.evidence_markers,
         ]
-        check_private(output, markers)
+        check_private(output.lower(), [marker.lower() for marker in markers])
 
 
 if __name__ == "__main__":
