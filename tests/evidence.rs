@@ -268,3 +268,106 @@ async fn overflow_in_the_last_increment_preserves_all_totals_and_the_key_can_be_
     })
     .await;
 }
+
+#[laravel::test]
+async fn contribution_size_is_checked_after_the_key_and_before_json_parsing() {
+    with_senders(async |app, peer, contribution| {
+        let exact = format!("{:<4096}", contribution.to_string());
+        assert_eq!(exact.len(), 4096);
+        let send = async |body: String| {
+            app.post(EVIDENCE)
+                .token(token())
+                .header("idempotency-key", KEY)
+                .header("content-type", "application/json; charset=utf-8")
+                .header("content-length", body.len().to_string())
+                .body(body)
+                .await
+        };
+        for body in [format!("{exact} "), "{".repeat(4097)] {
+            send(body)
+                .await
+                .assert_status(413)
+                .assert_exact_json(json!({"error":"payload_too_large"}));
+        }
+        send(exact).await.assert_no_content();
+        for size in [4097, 2_100_000] {
+            send("{".repeat(size))
+                .await
+                .assert_status(409)
+                .assert_exact_json(json!({"error":"duplicate_contribution"}));
+        }
+        submit(peer, KEY, &contribution).await.assert_status(409);
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn contribution_errors_distinguish_json_syntax_from_media_type() {
+    with_senders(async |app, peer, contribution| {
+        let send = async |media: &str, body: &str| {
+            app.post(EVIDENCE)
+                .token(token())
+                .header("idempotency-key", KEY)
+                .header("content-type", media)
+                .body(body.to_owned())
+                .await
+        };
+        for body in ["{", "", "{}{}", "  "] {
+            send("application/json", body)
+                .await
+                .assert_status(400)
+                .assert_exact_json(json!({"error":"malformed_json"}));
+        }
+        for media in [
+            "text/plain",
+            "application/problem+json",
+            "application/x-www-form-urlencoded",
+        ] {
+            send(media, &contribution.to_string())
+                .await
+                .assert_status(415)
+                .assert_exact_json(json!({"error":"unsupported_media_type"}));
+        }
+        submit(peer, KEY, &contribution).await.assert_no_content();
+        send("text/plain", "{")
+            .await
+            .assert_status(409)
+            .assert_exact_json(json!({"error":"duplicate_contribution"}));
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn contributions_require_discovery_uuid_strings_and_integer_literals() {
+    with_senders(async |app, peer, contribution| {
+        for field in ["control_id", "model_id", "condition_id", "variant_id"] {
+            let mut invalid = contribution.clone();
+            for value in [
+                Value::Null,
+                json!(1),
+                json!(contribution[field].as_str().unwrap().replace('-', "")),
+            ] {
+                invalid[field] = value;
+                submit(app, KEY, &invalid)
+                    .await
+                    .assert_status(422)
+                    .assert_exact_json(json!({"error":"invalid_payload"}));
+            }
+        }
+        for literal in ["1.0", "1e0", "9223372036854775808", "true", "null", r#""1""#] {
+            let body = contribution
+                .to_string()
+                .replace(r#""acceptable_ms":1200"#, &format!(r#""acceptable_ms":{literal}"#));
+            app.post(EVIDENCE)
+                .token(token())
+                .header("idempotency-key", KEY)
+                .header("content-type", "application/json")
+                .body(body)
+                .await
+                .assert_status(422)
+                .assert_exact_json(json!({"error":"invalid_payload"}));
+        }
+        submit(peer, KEY, &contribution).await.assert_no_content();
+    })
+    .await;
+}

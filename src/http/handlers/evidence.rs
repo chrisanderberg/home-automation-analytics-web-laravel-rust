@@ -9,7 +9,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[derive(db::FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -101,8 +101,12 @@ pub async fn store(request: Request) -> Response {
 async fn parse_contribution(request: &Request) -> Option<Contribution> {
     // Laravel's input map loses repeated fields and Serde also accepts positional arrays.
     let bytes = request.content()?;
-    if bytes.iter().find(|byte| !byte.is_ascii_whitespace()) != Some(&b'{') {
-        return None;
+    let body = serde_json::from_slice::<Value>(bytes).ok()?;
+    for field in ["control_id", "model_id", "condition_id", "variant_id"] {
+        // Uuid also accepts compact, braced and URN forms outside discovery's contract.
+        if body.get(field)?.as_str()?.len() != 36 {
+            return None;
+        }
     }
     serde_json::from_slice::<Contribution>(bytes).ok()?;
     request.validate::<Contribution>().await.ok()
