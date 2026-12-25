@@ -23,3 +23,8 @@ User stories: 25, 26, 27, 28, 29, 30
 - Desktop and mobile Chromium verified archived review, exact large totals, cancellation, changed totals, another operator clearing evidence, reload and remaining deletion protection.
 - `./verify full` passed in 285,028 ms on `b2ecec2045e3f13d07d917b595f1533f0f655592` with formatting, Clippy, 53 Rust tests, frontend checks and build, both Chromium sizes and 174 tooling tests. The feature tip remained at the claimed base.
 - Reset uses Inertia state preservation. Combined filter testing awaits ticket 06 integration. SQLite triggers rotate freshness on insert and total updates, including ticket 01 upserts. Live ingestion races remain with ticket 08. Clean CI, reviews and integration are pending with the coordinator.
+
+## Review correction
+
+- Spec review passed. Standards review flagged duplicate freshness updates and ownership predicates. A migration-local macro now joins each literal SQLite trigger header to one shared SQL body at compile time. Insert and updates to the four totals retain distinct events.
+- All four focused evidence tests passed before and after the refactor. The feature tip remained at the claimed base. `./verify full` passed in 281,086 ms with formatting, Clippy, 53 Rust tests, frontend checks and build, Chromium and 174 tooling tests. The coordinator handles clean CI, re-review and integration.
