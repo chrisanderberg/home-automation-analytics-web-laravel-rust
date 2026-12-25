@@ -56,3 +56,10 @@ User stories: 25, 26, 27, 28, 29, 30
 
 - Merged feature/evidence-ingestion at `e03b3d7b9ae27b2f91e9495961865599113f3ecc`. Archived evidence remains eligible for reset with freshness checks. Fresh contributions to archived combinations return HTTP 422 with `inactive_combination`.
 - With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 256,784 ms, including formatting, Clippy, Rust tests, frontend checks and build, desktop and mobile Chromium and 174 tooling tests. Clean CI and reviews remain with the coordinator.
+
+## Ticket 05 integration and CodeRabbit contention finding
+
+- Merged `feature/evidence-ingestion` at `88048cff49024a8ed9000163d884c31bb8ad11d4`. Ticket 05 fixes the inherited 500 for SQLite contention during registry lookup or acceptance.
+- A writer holding the same key can still roll back. If the five-second wait expires before acceptance can be confirmed, HTTP 503 `temporarily_unavailable` with `Retry-After: 5` tells the sender to retry with the original key. Only a committed key warrants HTTP 409 `duplicate_contribution`. An earlier 409 could cause the sender to discard evidence that never committed.
+- The new shared SQLite HTTP test holds the key and totals in one uncommitted transaction. Against the pre-merge handlers the retry returned 500 instead of 503. With ticket 05 it passed in 5.14 s, including the retry header, 409 after commit and all four totals counted once on the Evidence page.
+- With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `./verify full` passed in 260,086 ms, including 75 Rust tests, desktop and mobile Chromium and 174 tooling tests. Clean CI, reviews and integration remain with the coordinator.

@@ -284,6 +284,45 @@ async fn assert_totals(app: &Application, contribution: &Value, condition: &str,
 }
 
 #[laravel::test]
+async fn a_retry_confirms_a_duplicate_only_after_the_first_writer_commits() {
+    with_senders(async |_, peer, contribution| {
+        let control = contribution["control_id"].as_str().unwrap();
+        let model = contribution["model_id"].as_str().unwrap();
+        let condition = contribution["condition_id"].as_str().unwrap();
+        let variant = contribution["variant_id"].as_str().unwrap();
+        laravel::db::transaction(async |tx| {
+            laravel::db::query!(
+                tx,
+                "INSERT INTO combination_totals
+                 (control_id, model_id, condition_id, variant_id, acceptable_ms, unacceptable_ms, to_acceptable, to_unacceptable)
+                 VALUES ({control}, {model}, {condition}, {variant}, 1200, 3400, 5, 7)"
+            )
+            .statement()
+            .await?;
+            laravel::db::query!(tx, "INSERT INTO accepted_contributions (id) VALUES ({KEY})")
+                .statement()
+                .await?;
+
+            submit(peer, KEY, &contribution)
+                .await
+                .assert_status(503)
+                .assert_header("retry-after", "5")
+                .assert_exact_json(json!({"error":"temporarily_unavailable"}));
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+        submit(peer, KEY, &contribution)
+            .await
+            .assert_status(409)
+            .assert_exact_json(json!({"error":"duplicate_contribution"}));
+        assert_totals(peer, &contribution, "Weekend", ["1200", "3400", "5", "7"]).await;
+    })
+    .await;
+}
+
+#[laravel::test]
 async fn a_busy_writer_leaves_totals_and_the_retry_key_untouched() {
     with_senders(async |app, peer, contribution| {
         submit(app, OTHER_KEY, &contribution).await.assert_no_content();
