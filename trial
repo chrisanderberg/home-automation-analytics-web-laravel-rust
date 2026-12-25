@@ -234,11 +234,32 @@ def restart_for_retry(name):
     return f"Restart the same trial with ./trial start {name}, then run ./trial retry {name}."
 
 
+def lock_trial_directory(root, missing):
+    try:
+        directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        sys.exit(missing)
+    except NotADirectoryError:
+        sys.exit("Trial must be a directory and not a symbolic link.")
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # Retirement may have replaced the directory between open and flock.
+        if not os.path.samestat(os.fstat(directory), root.lstat()):
+            sys.exit("Trial changed. Try again.")
+    except FileNotFoundError:
+        sys.exit(missing)
+    except BlockingIOError:
+        sys.exit("A trial operation is in progress. Try again.")
+    return directory
+
+
 def run_guide(root, name, action):
     if action == "retry":
         hint = restart_for_retry(name)
     else:
         hint = f"Start a local populated trial with ./trial start {name} --scenario populated (choose an unused name if needed)."
+    if action in ("send", "retry"):
+        lock_trial_directory(root, hint)
     path = session_path(root)
     if path.is_symlink() or not path.is_file():
         sys.exit(hint)
@@ -463,14 +484,6 @@ def main():
     paths = (storage, parent.parent, parent, root, lock_path)
     if any(path.is_symlink() for path in paths):
         sys.exit("Trial directories and locks must not be symbolic links.")
-    # Serialize sender state changes with each other and whole-trial cleanup.
-    directory = None
-    if root.is_dir() and (args.action in ("send", "retry", "reset", "retire") or (root / "resetting").exists()):
-        directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            sys.exit("A trial operation is in progress. Try again.")
     if args.action in ("discover", "send", "retry"):
         return run_guide(root, args.name, args.action)
     parent.mkdir(parents=True, exist_ok=True)
@@ -479,6 +492,11 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         sys.exit("Stop this trial before changing it.")
+    # The trial lock keeps starts and retirements out while checking for cleanup.
+    resetting = root / "resetting"
+    directory = None
+    if args.action in ("reset", "retire") or resetting.exists():
+        directory = lock_trial_directory(root, "No such trial.")
     if any(path.is_symlink() for path in root.rglob("*")):
         sys.exit("Trial files must not be symbolic links.")
     scenario = next((key for key in SCENARIOS if (root / key).is_file()), None)
@@ -494,15 +512,12 @@ def main():
     scenario = scenario or args.scenario
     if scenario and args.model:
         parser.error("--model applies only to the lighting example")
-    if args.action != "start" and not root.is_dir():
-        sys.exit("No such trial.")
     if args.action == "retire":
         shutil.rmtree(root)
         return
 
     # Finish interrupted cleanup before migrations can reopen a partial database.
-    resetting = root / "resetting"
-    if args.action == "reset" or resetting.exists():
+    if directory is not None:
         resetting.touch()
         for entry in list(root.iterdir()):
             if entry.name in (scenario, "port", resetting.name):
@@ -517,7 +532,6 @@ def main():
         if args.action == "reset":
             print(f"Reset to {scenario or 'Sunset'}. Run ./trial start {args.name}")
             return
-    if directory is not None:
         os.close(directory)
     for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(signum, lambda *_: sys.exit(0))

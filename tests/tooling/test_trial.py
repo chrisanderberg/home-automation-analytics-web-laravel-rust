@@ -599,6 +599,36 @@ Path.unlink = interrupt
             self.assert_sender_output_private(result.stderr)
             self.assertTrue("Duplicate" in self.command("retry", "sample").stdout)
 
+    def test_sender_cannot_use_recreated_trial(self):
+        (self.root / "sitecustomize.py").write_text("""
+import fcntl
+import os
+import stat
+
+flock = fcntl.flock
+def pause(directory, operation):
+    if operation & fcntl.LOCK_EX and stat.S_ISDIR(os.fstat(directory).st_mode):
+        print("opened", flush=True)
+        input()
+    return flock(directory, operation)
+fcntl.flock = pause
+""")
+        (self.root / "storage/app/trials/sample").mkdir(parents=True)
+        with subprocess.Popen(
+            ["./trial", "send", "sample"], cwd=self.root,
+            env=dict(self.env, PYTHONPATH=str(self.root)), stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        ) as sender:
+            self.assertTrue(select.select([sender.stdout], [], [], 10)[0])
+            self.assertTrue(sender.stdout.readline() == "opened\n")
+            self.assertEqual(self.command("retire", "sample").returncode, 0)
+            with self.start("sample", "--scenario", "populated"):
+                output, error = sender.communicate("\n", timeout=10)
+                self.assert_sender_output_private(output + error)
+                self.assertNotEqual(sender.returncode, 0)
+                self.assertTrue("Try again" in error)
+                self.assertTrue("Nothing to retry" in self.command("retry", "sample").stderr)
+
     def test_evidence_sender(self):
         def check(action, expected, name="sample", success=True):
             result = self.command(action, name)
