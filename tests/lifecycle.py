@@ -1,6 +1,6 @@
 """Rehearse an upgrade in a private, disposable deployment."""
 from contextlib import contextmanager, suppress
-from http.client import BadStatusLine, HTTPConnection, HTTPException
+from http.client import BadStatusLine, HTTPConnection
 from io import StringIO
 import json
 import os
@@ -16,7 +16,7 @@ import unittest
 import uuid
 from unittest.mock import patch
 
-from recovery import Installation, ROOT, defer_interrupts, docker_environment, run_suite
+from recovery import Installation, ROOT, defer_interrupts, docker_environment, private_response, run_suite
 
 
 def check_private(output, markers):
@@ -188,6 +188,7 @@ class Lifecycle(Installation):
     def credentials(self):
         return [*self.tokens, self.env["HAA_APP_KEY"].encode()]
 
+    @private_response()
     def request(self, method, path, status, data=None, token=None, key=None):
         headers = {"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}
         if token:
@@ -216,8 +217,6 @@ class Lifecycle(Installation):
                 if not token:
                     body = body.split(b'type="application/json">', 1)[1].split(b"</script>", 1)[0]
                 return json.loads(body)
-        except (HTTPException, ValueError):
-            raise AssertionError("Invalid deployment response") from None
         finally:
             client.close()
 

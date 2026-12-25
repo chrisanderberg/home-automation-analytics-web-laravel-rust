@@ -88,3 +88,14 @@ With `TMPDIR=$HOME/.cache/haa-ci-tmp`, `python3 -B tests/deployment.py EvidenceP
 passed in 16.147 s and `python3 -B tests/recovery.py Recovery.test_restore_evidence_and_duplicate_protection_together`
 passed in 16.953 s. `./verify full` passed in 248.53 s, including all
 184 tooling tests in 203.696 s.
+
+## Final Standards review correction
+
+Lifecycle requests now use the shared `@private_response()` decorator.
+The existing `finally` block still closes the connection.
+
+With `TMPDIR=$HOME/.cache/haa-ci-tmp`, both focused suites passed before
+and after the refactor. Afterward, `python3 -B tests/lifecycle.py Privacy`
+passed 2 tests in 0.372 s and `python3 -B tests/deployment.py EvidencePrivacy`
+passed 1 test in 0.003 s. `./verify full` passed in 249.36 s, including
+all 184 tooling tests in 204.193 s.
