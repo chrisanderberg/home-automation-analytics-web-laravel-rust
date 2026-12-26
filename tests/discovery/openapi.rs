@@ -34,8 +34,12 @@ fn response_spec<'a>(doc: &'a Value, response: &'a Value) -> &'a Value {
     }
 }
 
+fn expected_method(path: &str) -> &'static str {
+    if matches!(path, LIST | CSV) { "get" } else { "post" }
+}
+
 fn check(doc: &Value, path: &str, status: u16, response: TestResponse) {
-    let method = if matches!(path, LIST | CSV) { "get" } else { "post" };
+    let method = expected_method(path);
     let operation = &doc["paths"][path][method];
     assert!(operation.get("security").is_none());
     let documented = response_spec(doc, &operation["responses"][status.to_string()]);
@@ -161,10 +165,8 @@ async fn openapi_experiment_lookup(app: Application) {
 async fn check_auth(app: &Application, status: u16, credential: Option<String>) {
     let doc = contract();
     for path in [LIST, LOOKUP, DEFINITION, EXPERIMENT, EVIDENCE, CSV] {
-        let request = if path == CSV {
-            app.get(CSV.replace("{control_id}", UNKNOWN))
-        } else if path == LIST {
-            app.get(path)
+        let request = if expected_method(path) == "get" {
+            app.get(path.replace("{control_id}", UNKNOWN))
         } else {
             app.post(path).json(json!({}))
         };
@@ -268,11 +270,7 @@ fn openapi_examples_and_coverage() {
     for (path, item) in paths {
         let operations = item.as_object().unwrap();
         assert_eq!(operations.len(), 1);
-        let operation = &item[if matches!(path.as_str(), LIST | CSV) {
-            "get"
-        } else {
-            "post"
-        }];
+        let operation = &item[expected_method(path)];
         let responses = operation["responses"].as_object().unwrap();
         assert_eq!(
             responses.len(),

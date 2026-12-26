@@ -42,3 +42,9 @@ conflicts. The original ticket base is unchanged. Only the CSV API, its
 OpenAPI contract, tests and this ticket differ from the feature branch.
 ./verify full passed in 297350 ms, including formatting, Clippy, 99 Rust
 tests, frontend checks and build, Chromium and 187 tooling tests.
+
+Addressed the Standards warning by sharing the expected HTTP method across
+OpenAPI response checks, authentication requests and example coverage.
+The request builder still substitutes the control identifier. No application
+behavior or test cases changed. ./verify full passed in 268554 ms, including
+99 Rust tests and 187 tooling tests.
