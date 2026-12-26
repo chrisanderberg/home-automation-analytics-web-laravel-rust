@@ -65,12 +65,6 @@ export default function Index({ controls }: { controls: Summary[] }) {
                         </li>
                     ))}
                 </ul>
-                <aside className="mt-9 border-t border-stone-300 pt-5">
-                    <Link className="font-semibold text-[#15695f] underline" href="/comparison">
-                        Synthetic lighting comparison
-                    </Link>
-                    <p className="mt-1 text-sm">Explore a separate example without adding any controls.</p>
-                </aside>
             </main>
         </div>
     );

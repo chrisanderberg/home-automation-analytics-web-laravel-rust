@@ -1,7 +1,7 @@
 # Porting Home Automation Analytics
 
 The Rust application supports experiment management, authenticated discovery
-and a separate synthetic lighting comparison. It uses a local
+and ingestion, evidence management, rankings, comparison and CSV export. It uses a local
 SQLite file for development and an in-memory database for tests. See the
 [README](../README.md) for setup and checks.
 

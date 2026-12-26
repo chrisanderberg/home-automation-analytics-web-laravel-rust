@@ -78,7 +78,7 @@ def journey(url, *args, token=""):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("name", choices=["welcome"], nargs="?", default="welcome")
+    parser.add_argument("name", choices=["controls"], nargs="?", default="controls")
     args = parser.parse_args()
     try:
         for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):

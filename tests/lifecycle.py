@@ -26,7 +26,7 @@ def check_private(output, markers):
 
 @contextmanager
 def browser_session(address, output=None):
-    command = ["./verify", "focused", "browser", "welcome", "--url", f"http://{address}"]
+    command = ["./verify", "focused", "browser", "controls", "--url", f"http://{address}"]
     browser = None
     try:
         with defer_interrupts():
@@ -214,6 +214,8 @@ class Lifecycle(Installation):
                           422: "invalid_payload", 503: "discovery_unavailable"}
                 self.assertTrue(json.loads(body) == {"error": errors[status]}, "Unexpected contribution error")
             if status == 200:
+                if path.endswith("/evidence.csv"):
+                    return body
                 if not token:
                     body = body.split(b'type="application/json">', 1)[1].split(b"</script>", 1)[0]
                 return json.loads(body)
@@ -257,6 +259,7 @@ class Lifecycle(Installation):
         self.tokens = [old.encode(), new.encode()]
         self.env["ANALYTICS_API_TOKEN"] = old
         original = self.start()
+        self.assertTrue(self.request("GET", "/", 200)["props"]["controls"] == [])
         self.create_control()
         listing = "/api/v1/controls"
         initial, = self.request("GET", listing, 200, token=old)
@@ -283,12 +286,17 @@ class Lifecycle(Installation):
         self.request("POST", endpoint, 422, {**contribution, "extra": PAYLOAD}, old, key)
         self.request("POST", endpoint, 204, contribution, old, key)
         self.assert_totals(path, ids)
+        self.assert_ranking(path)
+        export = self.request("GET", f"/api/v1{path}/evidence.csv", 200, token=old)
+        self.assertTrue(export.endswith(b",73158429,48296513,3928167,6285914\r\n"))
         self.stop_and_check_logs(original)
 
         retained = self.start()
         self.assertNotEqual(original, retained)
         self.request("POST", endpoint, 409, contribution, old, key)
         self.assert_totals(path, ids)
+        self.assert_ranking(path)
+        self.assertTrue(self.request("GET", f"{path}/evidence.csv", 200) == export)
         self.request("PUT", f"{path}/models/{ids[1]}/archive", 302)
         self.request("PUT", f"{path}/archive", 302)
         before = self.request("GET", listing, 200, token=old)
@@ -319,6 +327,10 @@ class Lifecycle(Installation):
         self.request("POST", endpoint, 503, contribution, new, second)
         self.assert_totals(path, ids, copies=2)
         self.stop_and_check_logs(unconfigured)
+
+    def assert_ranking(self, path):
+        cell = self.request("GET", f"{path}/rankings", 200)["props"]["rows"][0]["cells"][0]
+        self.assertTrue(cell["score"] == "48.63%" and cell["rank"] == 1, "Unexpected retained ranking")
 
     def assert_totals(self, path, ids, copies=1):
         row, = self.request("GET", f"{path}/evidence", 200)["props"]["rows"]

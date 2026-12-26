@@ -132,16 +132,6 @@ exec sleep 3
         finally:
             connection.close()
 
-    def test_recovers_persisted_model(self):
-        selection = self.root / "storage/app/trials/alpha/model"
-        selection.parent.mkdir(parents=True)
-        for value, expected in [(b"", "Sunset"), (b"unknown", "Sunset"), (b"\xff", "Sunset"),
-                                (b"fixed\n", "Fixed time")]:
-            with self.subTest(value=value):
-                selection.write_bytes(value)
-                with self.start("alpha") as (url, _):
-                    self.assertIn(expected, self.get(url)[0])
-
     def test_retry_scenario_after_interrupted_directory_creation(self):
         root = self.root / "storage/app/trials/alpha"
         root.mkdir(parents=True)
@@ -149,15 +139,15 @@ exec sleep 3
             self.assertIn("Empty collection", self.get(url)[0])
         self.assertIn("different scenario", self.command("start", "alpha", "--scenario", "populated").stderr)
 
-    def test_scenario_refuses_lighting_and_unmarked_data(self):
-        with self.start("lighting") as (_, guide):
-            self.assertIn("Evening lighting", guide)
+    def test_scenario_refuses_other_scenarios_and_unmarked_data(self):
+        with self.start("blank") as (_, guide):
+            self.assertIn("Empty collection", guide)
         partial = self.root / "storage/app/trials/partial"
         partial.mkdir()
         (partial / ".sentinel").touch()
-        for name in ("lighting", "partial"):
+        for name in ("blank", "partial"):
             with self.subTest(name=name):
-                self.assertIn("different scenario", self.command("start", name, "--scenario", "empty").stderr)
+                self.assertIn("different scenario", self.command("start", name, "--scenario", "analytics").stderr)
 
     def test_interrupted_reset_keeps_selected_scenario(self):
         # Interrupt destructive cleanup on either side of database removal.
@@ -180,7 +170,7 @@ trial = Path.cwd() / "storage/app/trials/alpha"
 os.rmdir = interrupt_cleanup(os.rmdir)
 os.unlink = interrupt_cleanup(os.unlink)
 """)
-        with self.start("other", "--model", "fixed") as (other, _):
+        with self.start("other") as (other, _):
             for scenario in ("empty", "populated"):
                 options = ("--scenario", scenario)
                 with self.start("alpha", *options) as (original, _):
@@ -197,7 +187,7 @@ os.unlink = interrupt_cleanup(os.unlink)
                         html = self.get(url)[0]
                         self.assertNotIn("Test fan", html)
                         self.assertEqual("Garden lights" in html, scenario == "populated")
-                        self.assertIn("Fixed time", self.get(other)[0])
+                        self.assertIn("Empty collection", self.get(other)[0])
                         width = "1280" if retry else "375"
                         self.assertEqual(browser.journey(url.geturl(), width, "", scenario), 0)
                 self.assertEqual(self.command("retire", "alpha").returncode, 0)
@@ -211,7 +201,7 @@ os.unlink = interrupt_cleanup(os.unlink)
                 self.assertEqual(self.command("reset", "alpha").returncode, 0)
         self.assertEqual(self.command("retire", "alpha").returncode, 0)
         with self.start("alpha") as (_, guide):
-            self.assertIn("Evening lighting", guide)
+            self.assertIn("Empty collection", guide)
 
     def runtime_session(self):
         root = self.root / "storage/app/trials/sample"
@@ -646,6 +636,18 @@ fcntl.flock = pause
                 tuple(int(row[field]) for field in ("acceptableMs", "unacceptableMs", "toAcceptable", "toUnacceptable"))
                 for row in rows}
 
+    def test_analytics_trial_walkthrough(self):
+        for width in ("1280", "375"):
+            with self.start("sample", "--scenario", "analytics") as (url, guide):
+                self.assertIn("Rankings", guide)
+                self.assertIn("./trial check-export sample", guide)
+                self.assertLess(guide.index("Rankings"), guide.index("check-export"))
+                self.assertLess(guide.index("check-export"), guide.index("./trial send"))
+                self.assertEqual(browser.journey(url.geturl(), width, str(self.root), "analytics"), 0)
+            self.assertEqual(self.command("reset", "sample").returncode, 0)
+        with self.start("sample") as (url, _):
+            self.assertEqual(browser.journey(url.geturl(), "375", str(self.root), "restored"), 0)
+
     def test_analytics_trial(self):
         with self.start("analytics", "--scenario", "analytics") as (url, guide):
             self.assert_sender_output_private(guide)
@@ -859,13 +861,11 @@ Path.touch = fail_marker
         with self.start("alpha") as (url, guide):
             html, _ = self.get(url)
             self.assertIn("Synthetic trial alpha", guide)
-            self.assertIn("Synthetic lighting comparison", guide)
-            self.assertIn("±30 min", guide)
-            self.assertIn("Fixed time leads", guide)
+            self.assertIn("Empty collection", guide)
+            self.assertNotIn("lighting comparison", guide)
             self.assertIn("<aside", html)
             self.assertIn("Synthetic trial alpha", html)
-            self.assertIn("Evening lighting", html)
-            self.assertIn("Sunset", html)
+            self.assertNotIn("Evening lighting", html)
 
     def command(self, *args, input=None):
         return subprocess.run(["./trial", *args], cwd=self.root, env=self.env,
@@ -964,23 +964,23 @@ exit 0
         development = self.root / "development.sqlite"
         development.touch()
         self.env.update(DB_WRITE_URL=f"sqlite://{development}", APP_BASE_PATH=str(self.root))
-        with self.start("beta", "--model", "fixed") as (other, _):
-            with self.start("alpha", "--model", "fixed") as (url, _):
+        with self.start("beta") as (other, _):
+            with self.start("alpha") as (url, _):
                 self.assertNotEqual(url.hostname, other.hostname)
-                self.assertIn("Fixed time", self.get(url)[0])
+                self.assertIn("Empty collection", self.get(url)[0])
                 for action in ("retire", "reset"):
                     self.assertNotEqual(self.command(action, "alpha").returncode, 0)
             with test_sqlite.disposable_database(self.root / test_setup.APP):
                 pass
             with self.start("alpha") as (url, _):
-                self.assertIn("Fixed time", self.get(url)[0])
+                self.assertIn("Empty collection", self.get(url)[0])
             self.assertEqual(self.command("reset", "alpha").returncode, 0)
             with self.start("alpha") as (reset_url, _):
                 self.assertEqual(reset_url, url)
-                self.assertIn("Sunset", self.get(reset_url)[0])
+                self.assertIn("Empty collection", self.get(reset_url)[0])
             self.assertEqual(self.command("retire", "alpha").returncode, 0)
             self.assertNotEqual(self.command("retire", "alpha").returncode, 0)
-            self.assertIn("Fixed time", self.get(other)[0])
+            self.assertIn("Empty collection", self.get(other)[0])
         self.assertEqual(development.stat().st_size, 0)
 
     def test_restart_reuses_the_last_available_url(self):
@@ -1001,8 +1001,7 @@ exit 0
         origin = "https://trial.invalid"
         with self.start("alpha", "--protected-origin", origin) as (backend, guide):
             self.assertIn(origin, guide)
-            self.assertIn(f"./trial start alpha --protected-origin {origin} --model fixed", guide)
-            self.assertIn(f"./trial reset alpha then ./trial start alpha --protected-origin {origin} for Sunset", guide)
+            self.assertIn(f"./trial reset alpha then ./trial start alpha --protected-origin {origin} to restore", guide)
             cookies = self.get(backend, {"Host": "trial.invalid"})[1].get_all("Set-Cookie")
             self.assertTrue(all("secure" in cookie.lower() for cookie in cookies))
         with self.start("alpha") as (url, guide):

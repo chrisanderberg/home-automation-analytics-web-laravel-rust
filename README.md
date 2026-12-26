@@ -5,14 +5,15 @@ change under different definitions of success. See the [project goals](PROJECT.m
 [domain glossary](GLOSSARY.md) and [port guide](docs/port.md).
 
 This repository starts from [Laravel for Rust at 8b885b9](https://github.com/laravel/rust/tree/8b885b91778d23800fe3cc73508d0e48315ad3b5).
-Try the [synthetic lighting comparison](docs/trial.md) to see how widening
-the acceptable timing window changes the ranking. Scores are illustrative.
+Try the [analytics walkthrough](docs/trial.md#analytics-walkthrough) to see how widening
+the acceptable timing window changes the ranking. The trial calculates scores from isolated synthetic evidence.
 
 ## Shared controls
 
 Open the home page and choose **Create your first control**. Each control
 starts with the All condition and Default evaluation variant. It stays
-Incomplete until it has a model. The synthetic comparison is separate.
+Incomplete until it has a model. Open a control to move between Experiment,
+Evidence, Rankings and Compare. The last three offer a full control CSV.
 
 Use this installation only on a trusted home network. Browser management
 has no sign-in. Anyone with access can view and manage the same collection.
@@ -53,7 +54,7 @@ migrations, then uses two Python connections to verify that rollback
 releases a write lock. Application retry policy is outside this test.
 
 ```sh
-./verify focused rust welcome
+./verify focused rust fresh_installation
 ./verify focused tooling test_fast_rust
 ./verify fast rust
 ./verify fast frontend

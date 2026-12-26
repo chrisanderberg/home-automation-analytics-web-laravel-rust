@@ -6,43 +6,17 @@ acceptance. Keep the checkout frozen during acceptance. The launcher
 builds the Rust binary and copies the checkout's production frontend
 build and views on each start.
 
-1. Run `./trial start lamp`. Open the printed loopback URL. Expect a
-   **Synthetic trial lamp** banner showing **Evening lighting** and
-   **Sunset** above Controls. Open **Synthetic lighting comparison**.
-   At **±5 min**, Sunset ranks first (84%) and Fixed time second (62%).
-   Tap **±30 min** or press Tab then Right Arrow. Fixed time now ranks
-   first (96%) and Sunset second (91%). Both improve, but Fixed time gains
-   34 percentage points and Sunset gains only seven. Press Left Arrow
-   or choose **±5 min** to restore the original ranking.
-2. Stop with Ctrl+C. Run `./trial start lamp --model fixed` and look
-   for **Fixed time** in the banner. Stop and run `./trial start lamp` again. The
-   selection persists. The trial reuses its URL when the port is free.
-   If the port is busy, it prints a new URL and remembers it for the
-   next restart.
-3. In another terminal run `./trial start comparison`. Expect **Sunset**
-   there while **lamp** still shows **Fixed time**.
-4. Stop **lamp** and run `./trial reset lamp`, then `./trial start lamp`.
-   Expect **Sunset** with a fresh database and session. Check that
-   **comparison** still works.
-5. Stop both and run `./trial retire lamp` and `./trial retire comparison`
-   to remove their data permanently.
-
-Each trial owns its key, database, saved example and assets under
-`storage/app/trials/<name>`. Keep this directory private. A stopped
-trial is retained until retirement. Reset keeps the preferred port,
-clears the trial data and restores the original example. Retirement
-removes the port preference too. Use only synthetic examples.
-The banner identifies the saved model. The comparison always shows both
-models across all days using illustrative scores. Changing the window
-affects only the open page. It does not save evidence or edit any trial.
+Use the [analytics walkthrough](#analytics-walkthrough) for combined acceptance.
+Choose an unused name. A plain `./trial start lamp` starts an empty collection.
+The banner identifies the trial and its scenario. Each name has a private key,
+database and assets under `storage/app/trials/<name>`. Keep that directory
+private and use synthetic data only. Stop with Ctrl+C. Restarting keeps the
+scenario and changes and reuses the URL when the port is free. If busy, the
+launcher remembers a new port. Reset clears the trial data and keeps its
+scenario and preferred port. Retirement removes both. Use a different name
+to run another scenario alongside it.
 
 ## Experiment scenarios
-
-Choose unused names. The first start saves the scenario. Later starts
-can omit the option. A name already used for another scenario or the
-lighting example stays with its original example. Use a different name
-to keep both. The lighting banner's `--model` option applies only to
-the lighting example.
 
 1. Run `./trial start blank --scenario empty`. Open the printed URL.
    Expect **Create your first control**. Create **Test fan** and expect
@@ -99,7 +73,7 @@ or Clock already exists in any capitalization, use a fresh name for the trial or
 ## Rehearse evidence ingestion
 
 Use two terminals in this checkout and an unused trial name. Like discovery,
-the sender requires a running local populated trial without `--protected-origin`.
+this rehearsal requires a running local populated trial without `--protected-origin`.
 It discovers Garden lights, Sunset, All and Default by name. Leave these names
 unchanged. The launcher handles authentication. Keep the trial directory private.
 
@@ -143,10 +117,11 @@ that the trial already accepted the contribution.
    with the original 60000 ms and `./trial retry rehearsal` has nothing to
    retry. Stop and run `./trial retire rehearsal` to remove this trial.
 
-## Inspect synthetic analytics evidence
+## Analytics walkthrough
 
 Run `./trial start analytics --scenario analytics` with an unused trial
-name. Open **Evening lighting** then **Evidence**. Select **Active: All**
+name on local loopback without `--protected-origin`. Open the printed URL,
+check the **Synthetic trial analytics** banner and open **Evening lighting** then **Evidence**. Select **Active: All**
 in the condition filter. Use these four totals to check each score by hand.
 
 | Model | Variant | Acceptable ms | Unacceptable ms | To acceptable | To unacceptable | Stationary |
@@ -162,32 +137,47 @@ Stationary acceptability is A / (A + B) for these rankable rows. With one
 transition each way the score equals the fraction of time acceptable.
 Sunset leads at ±5 minutes and Fixed time leads at ±30 minutes.
 
-Clear the condition filter to inspect the other rows. Each condition
-stands alone. Do not add Weekday and Weekend to infer All.
-
-- Both Weekend models tie at 50% under either window. At ±5 minutes,
-  Fixed time / Weekday scores 70%, placing Fixed time / All third
-  among active pairs. Filtering to All alone would put it second.
-- Fixed time / Weekday has no ±30 minutes row. Sunset / Weekday has
-  40000 ms acceptable and 10000 ms unacceptable at ±30 minutes but
-  no transitions, so its evidence is insufficient. Neither Weekday
-  pair qualifies for comparison.
-- Select archived **Timer** for 80% under both windows on All.
-  Clear that model filter and select archived **Exact** for Sunset's
-  30% on All. Choose **Clear filters** so the Sunset / All / ±5 minutes
-  row is visible again.
-
-With the local trial running without `--protected-origin`, use another
-terminal to run `./trial send analytics` once. Choose **Refresh evidence**.
-Sunset / All / ±5 minutes now shows 114000 ms acceptable, 21000 ms
-unacceptable, three transitions to acceptable and two to unacceptable.
-The new stationary score is 342000 / (342000 + 42000) = 89.0625%.
-The sender uses the same retry rules as the ingestion rehearsal above.
+1. Open **Rankings** and explicitly select **±5 minutes**. Inspect
+   **Sunset / All** at rank 1 and reconcile the durations and transitions
+   with the table above. Fixed time / Weekday scores 70%, so Fixed time /
+   All ranks third. Both Weekend pairs tie at 50%. Conditions can overlap.
+2. Switch to **±30 minutes**. Fixed time / All leads at 96% and Sunset /
+   All follows at 91%. Fixed time / Weekday has no evidence. Inspect
+   Sunset / Weekday to see why 40000 ms acceptable and 10000 ms
+   unacceptable with no transitions give insufficient evidence.
+3. Return to **±5 minutes**. Deselect Weekday and watch Fixed time / All
+   rise to second. Select Weekday again, deselect Weekend and include
+   **Timer (Archived)**. Timer / All ranks second at 80%.
+4. Follow **Compare**. Check the baseline is ±5 minutes and the alternative
+   is ±30 minutes. Of six selected pairs, only the three All pairs can be
+   compared. Expand **Excluded pairs** to check the Weekday reasons,
+   including Timer with no evidence on either side.
+5. Expect one climb, two falls and none unchanged. Fixed time gains 34
+   percentage points and climbs from 3 to 1. Sunset moves from 1 to 2
+   despite improving by seven points. Timer falls from 2 to 3. Match these
+   movements in **Slope chart**, choose **Swap** and return to **Table**.
+   Fixed time now falls from 1 to 3 and Sunset climbs from 2 to 1.
+6. Keep Weekend excluded. Choose **Download full control CSV**. Keep the
+   original file unchanged. In another terminal in this checkout run
+   `./trial check-export analytics < "/path/to/download.csv"` using the
+   downloaded path. Expect **CSV matches the authenticated export.** This
+   uses the running trial's local credential and compares bytes in memory.
+   Leave the data unchanged between downloads. Never print or copy the token.
+   Import text columns as text to avoid spreadsheet formula interpretation.
+   Expect 27 data rows (3 models × 3 conditions × 3 variants), including
+   Weekend, archived Timer and Exact, and four zeros for Timer / Weekend /
+   Exact. Sunset / All / Exact has 30000 and 70000 ms.
+7. Leave Compare open and run `./trial send analytics` once. The displayed
+   scores and generation time stay fixed. The old download now fails the
+   same check. Choose **Refresh report**. Sunset / All at ±5 minutes changes
+   from 84% to 89.06%. Inspect its 114000 ms acceptable, 21000 ms unacceptable,
+   three transitions to acceptable and two to unacceptable. The score is
+   342000 / (342000 + 42000) = 89.0625%. Use the retry rules above if interrupted.
 
 Stop with Ctrl+C and run `./trial start analytics`. The updated totals
 persist. Stop again, run `./trial reset analytics` and restart with
-`./trial start analytics` to recover the original inputs and clear the
-retry key. Stop and run `./trial retire analytics` to remove the trial.
+`./trial start analytics` to clear the retry key. Reopen Rankings and
+select ±5 minutes to confirm Sunset leads again at 84%. Stop and run `./trial retire analytics` to remove the trial.
 
 ## Optional LAN access
 

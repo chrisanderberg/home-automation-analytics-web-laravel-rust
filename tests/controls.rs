@@ -5,8 +5,8 @@ use laravel::testing::prelude::*;
 use serde_json::json;
 
 #[laravel::test]
-async fn comparison_leaves_the_collection_empty(app: Application) {
-    app.get("/comparison").await.assert_ok();
+async fn fresh_installation_has_no_demo_or_controls(app: Application) {
+    app.get("/comparison").await.assert_not_found();
     app.get("/")
         .await
         .assert_ok()

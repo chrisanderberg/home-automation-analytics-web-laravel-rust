@@ -13,9 +13,9 @@ from application import ROOT
 from browser import application
 
 
-def run_welcome(url, **env):
+def run_controls(url, **env):
     return subprocess.run(
-        ["./verify", "focused", "browser", "welcome", "--url", url],
+        ["./verify", "focused", "browser", "controls", "--url", url],
         cwd=ROOT, text=True, capture_output=True, timeout=30,
         env=dict(os.environ, **env),
     )
@@ -70,10 +70,10 @@ time.sleep(30)
 
     def test_supplied_url_runs_both_viewports(self):
         with application() as url:
-            result = run_welcome(url)
+            result = run_controls(url)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Chromium welcome 1280x800", result.stdout)
-        self.assertIn("Chromium welcome 375x812", result.stdout)
+        self.assertIn("Chromium controls 1280x800", result.stdout)
+        self.assertIn("Chromium controls 375x812", result.stdout)
 
     def fixture(self, fixture):
         (fixture / "public").mkdir()
@@ -89,7 +89,7 @@ time.sleep(30)
             image = f'<img src="http://127.0.0.1:{listener.getsockname()[1]}/synthetic-private">'
             self.fixture(fixture).write_text(template.replace("</body>", image + "</body>"))
             with patch("browser.ROOT", fixture), application() as url:
-                result = run_welcome(url)
+                result = run_controls(url)
             listener.setblocking(False)
             with self.assertRaises(BlockingIOError):
                 listener.accept()
@@ -101,19 +101,19 @@ time.sleep(30)
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory)
             self.fixture(fixture).write_text("""
-<h1>Evening lighting</h1>
+<h1>Controls</h1>
 <a href="/">Synthetic payload marker</a>
-<label><input type="radio" checked>±5 min</label>
+<button>Create your first control</button>
 """)
             scratch = fixture / "scratch"
             scratch.mkdir()
             with patch("browser.ROOT", fixture), patch("tempfile.tempdir", str(scratch)):
                 with application() as url:
-                    result = run_welcome(
+                    result = run_controls(
                         url, DEBUG="pw:api", APP_KEY="Synthetic secret marker",
                     )
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Tab to timing window", result.stderr)
+            self.assertIn("Tab to create control", result.stderr)
             self.assertNotIn("Synthetic", result.stdout + result.stderr)
             self.assertNotIn(url, result.stdout + result.stderr)
             self.assertEqual(list(scratch.iterdir()), [])

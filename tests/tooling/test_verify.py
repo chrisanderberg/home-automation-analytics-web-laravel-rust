@@ -37,9 +37,9 @@ if [ "$1" = test ] && [ "$3" != absent ]; then echo "test result: ok. 1 passed; 
         return (self.root / "commands").read_text().splitlines()
 
     def test_focused_rust_runs_only_filtered_tests(self):
-        result = self.verify("focused", "rust", "welcome")
+        result = self.verify("focused", "rust", "controls")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.commands(), ["cargo test --locked welcome"])
+        self.assertEqual(self.commands(), ["cargo test --locked controls"])
 
     def test_empty_rust_selection_fails(self):
         result = self.verify("focused", "rust", "absent")
@@ -129,25 +129,25 @@ class Example(unittest.TestCase):
 [ "$CARGO_TARGET_DIR" = "$PWD/target" ] || exit 1
 [ "$CARGO_BUILD_BUILD_DIR" = "$PWD/target" ] || exit 2
 """)
-        result = self.verify("focused", "rust", "welcome")
+        result = self.verify("focused", "rust", "controls")
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_focused_browser_builds_and_runs_one_journey(self):
-        result = self.verify("focused", "browser", "welcome")
+        result = self.verify("focused", "browser", "controls")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.commands(), ["npm run build", "npm run browser -- welcome"])
+        self.assertEqual(self.commands(), ["npm run build", "npm run browser -- controls"])
         self.assertEqual((self.root / "origin").read_text(), "")
 
     def test_rejects_unknown_browser_journey_and_private_urls_before_logging(self):
         for args in [
             ["unknown"],
-            ["welcome", "--url", r"https://example.test\marker"],
-            ["welcome", "--url", r"http://127.0.0.1\marker/"],
-            ["welcome", "--url", "https://example.test/marker"],
-            ["welcome", "--url", "https://example.test#marker"],
-            ["welcome", "--url", "https://example.test:marker"],
-            ["welcome", "--url", "http://user:marker@127.0.0.1"],
-            ["welcome", "--url", "http://127.0.0.1/?marker"],
+            ["controls", "--url", r"https://example.test\marker"],
+            ["controls", "--url", r"http://127.0.0.1\marker/"],
+            ["controls", "--url", "https://example.test/marker"],
+            ["controls", "--url", "https://example.test#marker"],
+            ["controls", "--url", "https://example.test:marker"],
+            ["controls", "--url", "http://user:marker@127.0.0.1"],
+            ["controls", "--url", "http://127.0.0.1/?marker"],
         ]:
             with self.subTest(args=args):
                 result = self.verify("focused", "browser", *args)
@@ -160,9 +160,9 @@ class Example(unittest.TestCase):
 
     def test_loopback_url_reaches_browser_without_command_logging(self):
         url = "http://127.0.0.1:8000"
-        result = self.verify("focused", "browser", "welcome", "--url", url)
+        result = self.verify("focused", "browser", "controls", "--url", url)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.commands(), ["npm run browser -- welcome"])
+        self.assertEqual(self.commands(), ["npm run browser -- controls"])
         self.assertNotIn(url, result.stdout + result.stderr)
         self.assertEqual((self.root / "origin").read_text(), url)
 

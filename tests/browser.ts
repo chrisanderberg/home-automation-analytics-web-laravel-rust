@@ -59,6 +59,10 @@ async function submitEvidence(page: Page, data: EvidenceContribution) {
 }
 
 async function downloadEvidence(page: Page, hasTouch: boolean) {
+    return (await downloadCsv(page, hasTouch)).trimEnd().split('\r\n');
+}
+
+async function downloadCsv(page: Page, hasTouch: boolean) {
     step = 'download complete evidence and check spreadsheet guidance';
     const link = page.getByRole('link', { name: 'Download full control CSV' });
     await page.getByText(/spreadsheets may interpret names as formulas.*import text columns as text/i).waitFor();
@@ -70,7 +74,7 @@ async function downloadEvidence(page: Page, hasTouch: boolean) {
     assert.match(download.suggestedFilename(), new RegExp(`^evidence-${id}-[0-9]{8}T[0-9]{6}Z[.]csv$`));
     const csv = readFileSync(await download.path(), 'utf8');
     await download.delete();
-    return csv.trimEnd().split('\r\n');
+    return csv;
 }
 
 async function assertFieldError(field: Locator, alert: Locator, help?: string | null) {
@@ -82,39 +86,16 @@ async function assertFieldError(field: Locator, alert: Locator, help?: string | 
     assert.equal(await field.page().locator(`[id="${error}"]`).count(), 1);
 }
 
-async function welcome(page: Page, url: URL) {
-    step = 'load synthetic comparison';
-    assert.equal((await page.goto(new URL('/comparison', url).href))?.status(), 200);
-    step = 'find lighting comparison';
-    await page.getByRole('heading', { name: 'Evening lighting' }).waitFor();
-    step = 'Tab to timing window';
+async function collection(page: Page, url: URL) {
+    step = 'load Controls';
+    assert.equal((await page.goto(url.href))?.status(), 200);
+    await page.getByRole('heading', { name: 'Controls', exact: true }).waitFor();
+    assert.equal(await page.locator('a[href="/comparison"]').count(), 0);
+    step = 'Tab to create control';
     await page.keyboard.press('Tab');
-    const tight = page.getByRole('radio', { name: '±5 min', exact: true });
-    const wide = page.getByRole('radio', { name: '±30 min', exact: true });
-    assert(await tight.evaluate((element) => element.matches(':focus-visible')));
-    step = 'identify synthetic example';
-    assert.equal(await page.title(), 'Home Automation Analytics');
-    await page.getByText('Home Automation Analytics', { exact: true }).waitFor();
-    await page.getByText('Synthetic example', { exact: true }).waitFor();
-
-    const ranks = page.getByRole('listitem');
-    async function checkRanks(first: RegExp, second: RegExp) {
-        await ranks.nth(0).filter({ hasText: first }).waitFor();
-        await ranks.nth(1).filter({ hasText: second }).waitFor();
-        assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    }
-
-    step = 'check initial ranks and horizontal fit';
-    assert(await tight.isChecked());
-    await checkRanks(/Sunset.*84%/, /Fixed time.*62%/);
-    step = 'widen window and check reversed ranks';
-    await page.keyboard.press('ArrowRight');
-    assert(await wide.isChecked());
-    await checkRanks(/Fixed time.*96%/, /Sunset.*91%/);
-    step = 'restore original ranks';
-    await page.keyboard.press('ArrowLeft');
-    assert(await tight.isChecked());
-    await checkRanks(/Sunset.*84%/, /Fixed time.*62%/);
+    const create = page.getByRole('button', { name: /^Create (your first )?control$/ });
+    assert(await create.evaluate((element) => element.matches(':focus-visible')));
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
 async function copyId(page: Page, label: string, hasTouch: boolean) {
@@ -442,13 +423,10 @@ async function loseCommittedResetResponse(page: Page, url: string) {
 }
 
 async function controls(page: Page, url: URL, hasTouch: boolean, database: string) {
-    step = 'empty controls and separate comparison';
+    step = 'empty controls';
     await page.goto(url.href);
     const first = page.getByRole('button', { name: 'Create your first control' });
     await first.waitFor();
-    await page.getByRole('link', { name: 'Synthetic lighting comparison' }).click();
-    await page.getByRole('heading', { name: 'Evening lighting' }).waitFor();
-    await page.getByRole('link', { name: 'Controls' }).click();
     await first.click();
     step = 'recover invalid draft';
     const name = page.getByLabel('Name', { exact: true });
@@ -2035,9 +2013,90 @@ async function evidenceRehearsal(page: Page, cwd: string, restarted: boolean) {
     await text('No evidence yet.');
 }
 
+async function analyticsTrial(page: Page, cwd: string, hasTouch: boolean, restored: boolean) {
+    step = 'inspect the original narrow-window leader';
+    await page.getByRole('link', { name: /Evening lighting/ }).click();
+    await page.getByRole('heading', { name: 'Evening lighting' }).waitFor();
+    await navigateControl(page, hasTouch, 'Rankings');
+    const variant = page.getByRole('combobox', { name: 'Evaluation variant' });
+    const cell = (name: RegExp) => page.getByRole('cell', { name });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const toggle = (name: string) => page.getByRole('checkbox', { name, exact: true }).click();
+    await variant.selectOption({ label: '±5 minutes' });
+    const original = cell(/84.00%.*Rank 1/);
+    await original.waitFor();
+    await original.getByRole('button', { name: 'Inspect Sunset / All' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('84000 ms', { exact: true }).waitFor();
+    await dialog.getByText('16000 ms', { exact: true }).waitFor();
+    await button('Close').click();
+    if (restored) return;
+
+    step = 'reverse the leader and explain missing Weekday scores';
+    await variant.selectOption({ label: '±30 minutes' });
+    await cell(/96.00%.*Rank 1/)
+        .getByRole('button', { name: 'Inspect Fixed time / All' })
+        .waitFor();
+    await cell(/Insufficient evidence.*No transitions/).waitFor();
+    await cell(/No evidence/).waitFor();
+    step = 'rerank without Weekday and include archived Timer';
+    await variant.selectOption({ label: '±5 minutes' });
+    await cell(/62.00%.*Rank 3/).waitFor();
+    await toggle('Weekday');
+    await cell(/62.00%.*Rank 2/).waitFor();
+    await toggle('Weekday');
+    await cell(/62.00%.*Rank 3/).waitFor();
+    await toggle('Weekend');
+    await page.getByRole('columnheader', { name: 'Weekend' }).waitFor({ state: 'hidden' });
+    await toggle('Timer (Archived)');
+    await cell(/80.00%.*Rank 2/).waitFor();
+
+    step = 'compare the selected population and inspect exclusions';
+    await navigateControl(page, hasTouch, 'Compare');
+    await page.getByText('6 selected · 3 compared · 3 excluded').waitFor();
+    await page.getByText('1 climb · 2 falls · 0 unchanged').waitFor();
+    await page.locator('summary').filter({ hasText: 'Excluded pairs' }).click();
+    const excluded = page.getByRole('list', { name: 'Excluded pairs' }).getByRole('listitem');
+    await excluded.filter({ hasText: /Sunset.*Weekday.*Insufficient evidence/s }).waitFor();
+    await excluded.filter({ hasText: /Fixed time.*Weekday.*70.00%.*No evidence/s }).waitFor();
+    step = 'reconcile table and chart before and after swapping variants';
+    const row = (name: RegExp) => page.getByRole('row', { name });
+    await row(/Fixed time All 62.00% .* 3 96.00% .* 1 [+]34.00 pp Climb/).waitFor();
+    await button('Slope chart').click();
+    const slopes = page.getByRole('figure', { name: 'Shared ranks' });
+    await slopes.getByRole('button', { name: /Fixed time All 3 → 1 Climb/ }).waitFor();
+    await button('Swap').click();
+    await slopes.getByRole('button', { name: /Fixed time All 1 → 3 Fall/ }).waitFor();
+    await button('Table').click();
+    await row(/Fixed time All 96.00% .* 1 62.00% .* 3 -34.00 pp Fall/).waitFor();
+
+    const csv = await downloadCsv(page, hasTouch);
+    const rows = csv.trimEnd().split('\r\n');
+    assert.equal(rows.length, 28);
+    assert(rows.some((line) => line.includes(',Timer,true,') && line.endsWith(',80000,20000,1,1')));
+    assert(rows.some((line) => line.includes(',Weekend,false,') && line.endsWith(',Exact,true,0,0,0,0')));
+    step = 'compare downloaded bytes with the authenticated CSV';
+    const runTrial = (action: string, input = '') =>
+        spawnSync('./trial', [action, 'sample'], { cwd, input, encoding: 'utf8', timeout: 10000 });
+    const match = runTrial('check-export', csv);
+    assert.equal(match.status, 0);
+    assert.equal(match.stdout, 'CSV matches the authenticated export.\n');
+    step = 'keep the comparison stable until explicit refresh';
+    const before = await page.locator('tbody').innerText();
+    assert.equal(runTrial('send').status, 0);
+    const stale = runTrial('check-export', csv);
+    assert.equal(stale.status, 1);
+    assert.equal(stale.stderr, 'CSV mismatch. Download again without changing the trial.\n');
+    assert.equal(await page.locator('tbody').innerText(), before);
+    await refreshReport(page, hasTouch);
+    await row(/Sunset All 91.00% .* 2 89.06% .* 1/).waitFor();
+}
+
 async function trial(page: Page, url: URL, scenario: string, hasTouch: boolean, cwd: string) {
     step = 'check trial collection';
     await page.goto(url.href);
+    if (scenario === 'analytics' || scenario === 'restored')
+        return analyticsTrial(page, cwd, hasTouch, scenario === 'restored');
     if (scenario === 'rehearsal' || scenario === 'restarted')
         return evidenceRehearsal(page, cwd, scenario === 'restarted');
     if (scenario === 'empty') {
@@ -2107,7 +2166,7 @@ async function run() {
         step = 'parse target URL';
         const url = new URL(target);
         for (const { viewport, hasTouch } of selected) {
-            console.log(`Chromium welcome ${viewport.width}x${viewport.height}`);
+            console.log(`Chromium controls ${viewport.width}x${viewport.height}`);
             step = 'open isolated page';
             const { page, close } = await isolatedPage(browser, url, viewport, hasTouch);
             if (scenario) {
@@ -2115,7 +2174,7 @@ async function run() {
                 await close();
                 continue;
             }
-            await welcome(page, url);
+            await collection(page, url);
             if (width) await controls(page, url, hasTouch, databaseOrTrialRoot);
             await close();
         }
@@ -2125,6 +2184,6 @@ async function run() {
 }
 
 run().catch(() => {
-    console.error(`FAILED Chromium welcome at step "${step}"`);
+    console.error(`FAILED Chromium controls at step "${step}"`);
     process.exitCode = 1;
 });

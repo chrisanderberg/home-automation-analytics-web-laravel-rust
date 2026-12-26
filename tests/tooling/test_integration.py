@@ -115,7 +115,7 @@ fi
             self.assertIn("Retired", self.call(*self.command()))
             self.assertFalse(self.repo.exists())
             self.assertEqual(receipt.read_bytes(), before)
-            self.assertIn("Sunset", trial.get(url)[0])
+            self.assertIn("Empty collection", trial.get(url)[0])
             self.repo = self.destination
             self.call("./review", "check", *self.scope)
             self.assertEqual(self.git("-C", self.operator, "rev-parse", "HEAD"), self.head)
@@ -147,7 +147,7 @@ fi
         self.agent()
         trial = self.trial_fixture()
         with trial.start("evening") as (url, _):
-            self.assertIn("Sunset", trial.get(url)[0])
+            self.assertIn("Empty collection", trial.get(url)[0])
         shutil.copytree(trial.root / "storage/app", self.repo / "storage/app", dirs_exist_ok=True)
         return self.repo / "storage/app/trials/evening"
 

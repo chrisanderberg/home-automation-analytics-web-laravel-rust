@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    archives, comparisons, conditions, controls, evidence, evidence_exports, models, rankings, variants, welcome,
+    archives, comparisons, conditions, controls, evidence, evidence_exports, models, rankings, variants,
 };
 
 pub fn routes(route: &mut Router) {
@@ -53,8 +53,6 @@ pub fn routes(route: &mut Router) {
             archives::variants::destroy,
         );
     });
-
-    route.get("/comparison", welcome::show);
 
     route.fallback(async || laravel::abort(404));
 }
