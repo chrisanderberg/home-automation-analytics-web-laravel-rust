@@ -42,3 +42,21 @@ passed. Full verification took 312522 ms and covered formatting, Clippy,
 98 Rust tests, frontend checks and build, both Chromium sizes and 187
 tooling tests. The feature branch was already merged at the recorded
 base. Ticket remains claimed for independent review and integration.
+
+### Review follow-up on browser history
+
+Chromium reproduced both stale reports before the fix. Back reopened a
+sorted Rankings list without a newly tied leader. Forward reopened a
+Compare table with a pair that another session had reset. The shared
+selection hook now requests the restored choices when Inertia navigates
+through history or the browser restores a cached document. The request
+replaces the current entry, preserving Forward navigation. Changing the
+presentation and inspecting results continue to use the open report.
+
+The focused Chromium journey passed at both sizes. Full verification
+also checks that returning from Experiment regenerates Rankings at the
+same URL.
+
+`./verify full` passed in 269591 ms with 98 Rust tests, frontend checks
+and build, both Chromium sizes and 187 tooling tests. The staged diff
+passed `git diff --cached --check`. Ticket remains claimed.

@@ -277,7 +277,19 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     const leader = /20\.13%.*Rank 1.*Top rank/;
     await matrix.waitFor();
     assert.equal(await matrix.getByRole('cell', { name: leader }).count(), 2);
-    await list.click();
+    step = 'reopen the sorted Rankings list with current evidence through Back';
+    await page.goBack();
+    await items.filter({ hasText: leader }).nth(1).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('sort'), 'condition');
+    assert.equal(await variant.inputValue(), copied.get('evaluation variant Strict'));
+
+    const sortedRankings = page.url();
+    const generated = await page.locator('time').getAttribute('datetime');
+    await navigateControl(page, hasTouch, 'Experiment');
+    step = 'regenerate Rankings when returning from Experiment';
+    await page.goBack();
+    await page.waitForURL(sortedRankings);
+    await page.locator(`time:not([datetime="${generated}"])`).waitFor();
     await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Model' });
     assert.equal(await items.filter({ hasText: leader }).count(), 2);
 
@@ -1229,6 +1241,11 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await page.goto(bookmark);
     await slopes.getByText('Corrected (Archived)').waitFor();
     await slopes.getByRole('button', { name: /Corrected \(Archived\) All \(Archived\)/ }).waitFor();
+    await table.click();
+    await page.getByRole('row', { name: /Corrected.*40.00%/ }).waitFor();
+    const sortedTable = page.url();
+    await page.goBack();
+    await slopes.waitFor();
     await navigateControl(other, hasTouch, 'Evidence');
     step = 'refresh chart, summary and exclusions after a reset';
     const resetDefault = other.getByRole('button', { name: 'Reset Corrected / All / Default' });
@@ -1244,6 +1261,12 @@ async function compareVariants(page: Page, hasTouch: boolean) {
         .getByText(/No evidence/)
         .first()
         .waitFor();
+
+    step = 'reopen the sorted Compare table after reset through Forward';
+    await page.goForward();
+    await page.waitForURL(sortedTable);
+    await page.getByText('1 selected · 0 compared · 1 excluded').waitFor();
+    assert(await summary.isHidden());
 
     await navigateControl(other, hasTouch, 'Experiment');
     step = 'leave a deleted selection empty despite a same-name replacement';
