@@ -43,3 +43,17 @@ rejection, explicit refresh and restoration after reset.
 
 Focused and full verification ran within the Docker interval. The ticket stays
 claimed for independent CI, reviews, integration and operator acceptance.
+
+## Standards follow-up
+
+Both browser journeys now invoke the trial through one helper that checks the
+exit status and scans both output streams for private diagnostics. The export
+check requires the exact message and an empty opposite stream on both match
+and mismatch. Boolean assertions keep command output out of failure messages.
+
+Temporary synthetic changes to the trial caused the focused walkthrough to
+fail for extra stderr on success, extra stdout on mismatch and a private field
+name in sender output. All three changes were removed. The timed rerun of
+`./verify full` passed in 271831 ms with 99 Rust tests, frontend checks and
+build, Chromium journeys and 187 tooling tests. The first run also passed all
+suites but the timing wrapper failed afterward. The ticket remains claimed.

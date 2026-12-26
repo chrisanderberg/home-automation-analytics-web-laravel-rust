@@ -1920,16 +1920,21 @@ async function isolatedPage(
     return { page, close };
 }
 
+function runTrial(cwd: string, action: string, status = 0, input = '') {
+    const result = spawnSync('./trial', [action, 'sample'], { cwd, input, encoding: 'utf8', timeout: 10000 });
+    assert.equal(result.status, status);
+    const output = result.stdout + result.stderr;
+    assert(!/bearer|authorization|[a-f0-9]{64}|[a-f0-9-]{36}|acceptable_ms|control_id/i.test(output));
+    return result;
+}
+
 async function evidenceRehearsal(page: Page, cwd: string, restarted: boolean) {
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const link = (name: string) => page.getByRole('link', { name, exact: true }).click();
     const text = (name: string) => page.getByText(name, { exact: true }).waitFor();
     const sender = (action: string, expected: string, status = 0) => {
-        const result = spawnSync('./trial', [action, 'sample'], { cwd, encoding: 'utf8', timeout: 10000 });
-        assert.equal(result.status, status);
-        const output = result.stdout + result.stderr;
-        assert(!/bearer|authorization|[a-f0-9]{64}|[a-f0-9-]{36}|acceptable_ms|control_id/i.test(output));
-        assert(output.includes(expected));
+        const { stdout, stderr } = runTrial(cwd, action, status);
+        assert((stdout + stderr).includes(expected));
     };
     const refresh = async () => {
         const response = page.waitForResponse('**/evidence');
@@ -2076,17 +2081,15 @@ async function analyticsTrial(page: Page, cwd: string, hasTouch: boolean, restor
     assert(rows.some((line) => line.includes(',Timer,true,') && line.endsWith(',80000,20000,1,1')));
     assert(rows.some((line) => line.includes(',Weekend,false,') && line.endsWith(',Exact,true,0,0,0,0')));
     step = 'compare downloaded bytes with the authenticated CSV';
-    const runTrial = (action: string, input = '') =>
-        spawnSync('./trial', [action, 'sample'], { cwd, input, encoding: 'utf8', timeout: 10000 });
-    const match = runTrial('check-export', csv);
-    assert.equal(match.status, 0);
-    assert.equal(match.stdout, 'CSV matches the authenticated export.\n');
+    const match = runTrial(cwd, 'check-export', 0, csv);
+    assert(match.stdout === 'CSV matches the authenticated export.\n');
+    assert(match.stderr === '');
     step = 'keep the comparison stable until explicit refresh';
     const before = await page.locator('tbody').innerText();
-    assert.equal(runTrial('send').status, 0);
-    const stale = runTrial('check-export', csv);
-    assert.equal(stale.status, 1);
-    assert.equal(stale.stderr, 'CSV mismatch. Download again without changing the trial.\n');
+    runTrial(cwd, 'send');
+    const stale = runTrial(cwd, 'check-export', 1, csv);
+    assert(stale.stderr === 'CSV mismatch. Download again without changing the trial.\n');
+    assert(stale.stdout === '');
     assert.equal(await page.locator('tbody').innerText(), before);
     await refreshReport(page, hasTouch);
     await row(/Sunset All 91.00% .* 2 89.06% .* 1/).waitFor();
