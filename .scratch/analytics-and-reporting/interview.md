@@ -100,3 +100,21 @@ together, with one integrated operator acceptance walkthrough.
     the update, then reset the trial and confirm the original results return.
     Automate checks for math, precision, concurrency, API authentication, CSV
     correctness, privacy, responsive layouts and persistence.
+
+## Operator feedback — Compare after ticket 16 (accepted)
+
+31. Supersede the default in decision 14. Open Compare on the slope chart
+    unless an explicit view was chosen. Keep the sortable table available.
+32. Show each shared pair twice, baseline left and alternative right. Order
+    each side by its own rank. Break display ties alphabetically by model,
+    then condition. Give each tied pair a row while preserving rank and color.
+33. Show the rank, model, condition and score at each end. Join matching
+    pairs with straight solid black lines. Put movement on the alternative
+    side. Use black arrows everywhere, including the table and summary.
+    Reserve the gradient for relative rank.
+34. Hover or focus either end to highlight both ends and thicken the line.
+    Fade unrelated lines. Allow click, tap and keyboard selection to hold
+    the highlight until dismissed.
+35. Keep both columns aligned on narrow screens. Wrap labels, tighten
+    spacing and allow horizontal scrolling when needed. Verify in desktop
+    and mobile Chromium and the existing synthetic analytics trial.

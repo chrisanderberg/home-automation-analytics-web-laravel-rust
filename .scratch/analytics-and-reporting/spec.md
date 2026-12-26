@@ -47,7 +47,7 @@ Give each control a Rankings view for one evaluation variant, a Compare view for
 33. As an operator, I want excluded pairs and their available scores visible even when none qualify, so that I can diagnose gaps.
 34. As an operator, I want a summary of climbs, falls, unchanged ranks and the largest movements, so that I can find meaningful changes quickly.
 35. As an operator, I want changes to tied leaders identified, so that I can see whether the top group changed.
-36. As an operator, I want a slope chart and accessible table, so that I can spot reversals and verify exact values.
+36. As an operator, I want to follow a named pair between two independently ordered lists and check the table, so that I can see who overtook whom and verify exact values.
 37. As an operator, I want to download a complete control CSV from any evidence or report view, so that filters cannot accidentally narrow my offline dataset.
 38. As an analyst, I want identifiers, names and archive status alongside exact evidence totals, so that I can join exports across renames.
 39. As an analyst, I want zero rows for combinations without evidence and a header even for empty controls, so that I can distinguish missing measurements from missing definitions.
@@ -80,15 +80,17 @@ Give each control a Rankings view for one evaluation variant, a Compare view for
 - Represent explicit choices by permanent identifiers and view preferences in URL query parameters. Preserve browser navigation and bookmarks while loading current evidence on reopening. Keep names, evidence and credentials out of URLs. Store no report history or preferences on the server.
 - Reconcile within the control and definition type on refresh. Defaults follow active membership. Preserve valid explicit choices, identify new archives and explain removed choices. Never resolve missing identifiers by name, broaden an emptied custom population to defaults or pull in another control’s data.
 
-### Variant comparison (decisions 13–18)
+### Variant comparison (decisions 13–18, updated by 31–35)
 
 - Offer distinct Baseline and Alternative dropdowns and Swap. Start with the first two active variants alphabetically. From Rankings carry over the selected models, conditions and baseline and offer a distinct active alternative when available. Explain shortages and allow explicit archived choices. Never silently fill a missing slot with an archived variant.
 - Intersect rankable pairs across both variants before ranking either side. Recalculate competition ranks separately within this shared population. A global rank from Rankings can differ from the corresponding shared-population rank.
-- Default to a sortable table of model, condition, both scores and shared ranks, acceptability change and rank movement. Offer details for both sides. Compute percentage-point change from unrounded alternative minus baseline probabilities multiplied by 100. Subtract alternative rank from baseline rank. Positive movement means a climb, negative a fall and zero unchanged. Swap reverses the sides and signed changes.
+- Default to the slope chart when no view is specified. Honor explicit table and chart choices in bookmarks and history. Keep an accessible sortable table of model, condition, both scores and shared ranks, acceptability change and rank movement. Offer details for both sides. Compute percentage-point change from unrounded alternative minus baseline probabilities multiplied by 100. Subtract alternative rank from baseline rank. Positive movement means a climb, negative a fall and zero unchanged. Swap reverses the sides and signed changes.
 - Show selected, compared and excluded counts. A visible expandable section lists each excluded pair once, with available scores and reasons for each unrankable side. Give these pairs no shared ranks or movement. If none qualify, show the exclusions without inventing leaders or movements.
-- Use colored arrows and absolute places in the table and chart (↑ 2, ↓ 2, → 0). Keep accessible direction and count text. Use the same arrows for counts of pairs in the summary and identify largest changes by direction.
+- Use black movement arrows throughout Compare, including summary counts and largest changes. Show absolute places in the table and at the alternative end of each chart line (↑ 2, ↓ 2, → 0). Keep accessible direction and count text. Summary counts measure pairs. Reserve the gradient for relative rank. Keep names and scores neutral.
 - Summarize counts climbing, falling and unchanged, largest climbs and falls including ties, and whether the set of rank-one pairs changed. Describe results without claiming statistical superiority.
-- Offer a slope chart connecting the same shared ranks with ties explicitly identified. Exclude unrankable pairs from the chart. Keep the table available as an accessible equivalent.
+- Show two ranked columns, baseline left and alternative right. Display each shared pair once on each side with its model, condition, score and colored rank. Exclude unrankable pairs. Order each column independently by ascending shared rank regardless of table sort. Give tied pairs separate rows in alphabetical model then condition order. Mark ties and preserve their competition rank and midpoint color. Calculate movement from ranks even when physical rows differ.
+- Draw one straight solid black line between the matching endpoints of each pair. Match by model and condition identifiers. Keep lines attached to the correct rows through Swap, filtering, refresh, resizing and label wrapping. On mobile retain both columns with compact spacing, wrapped labels and horizontal scrolling when needed.
+- Hovering or focusing either endpoint highlights both endpoints, thickens their line and fades unrelated lines. Allow selection from either end by click, tap or keyboard. Keep the highlight after pointer or focus leaves until dismissed or another pair is selected. Provide keyboard and touch dismissal.
 
 ### Control export (decisions 19–24)
 
@@ -113,8 +115,15 @@ Give each control a Rankings view for one evaluation variant, a Compare view for
 Use synthetic inputs only. Begin each behavior with a failing test at the highest applicable approved boundary. Assert visible outcomes, downloaded bytes and subsequent public reads. Avoid coupling tests to internal helpers, query plans or storage layout.
 
 1. **Rust HTTP, Inertia and OpenAPI.** Extend existing control, discovery contract, evidence and concurrent SQLite journeys. Use independently worked examples for rates and ranks. With 900 ms acceptable, 100 ms unacceptable, three failures and one recovery, expect 90% observed and 75% stationary acceptability. Cover zeros, partial inputs, one-direction flags, large totals, near ties that display identically, exact ties and population changes. Verify both reports against committed evidence, including a baseline leader excluded on the alternative side, swaps, no common pairs, stale identifiers and independent concurrent writers. Check coherent reads during submissions and resets. Compare browser and API exports at unchanged state, parse all 16 columns, and check escaping, Unicode, formula-like names, exact integers, archive flags, zero rows, header-only files, ordering, filename, control isolation and authentication failures against the documented contract.
-2. **Desktop and mobile Chromium.** Extend control and evidence journeys. Exercise keyboard and touch navigation, matrix scrolling, sortable lists and tables, result inspection, tied chart positions and equivalent accessible values. Verify archive inclusion, empty states, comparison summaries, carry-over, Swap, bookmark reopening, back and forward, stale choices, stable inspection before refresh, spreadsheet guidance and full downloads under filters.
+2. **Desktop and mobile Chromium.** Extend control and evidence journeys. Exercise keyboard and touch navigation, matrix scrolling, sortable lists and tables, result inspection, separate rows for tied pairs and equivalent accessible values. Verify archive inclusion, empty states, comparison summaries, carry-over, Swap, bookmark reopening, back and forward, stale choices, stable inspection before refresh, spreadsheet guidance and full downloads under filters.
 3. **Trial and Docker.** Extend the existing synthetic launcher, isolation, restart, reset and container persistence checks. Replace fixed demonstration assertions with the evidence-driven reversal. Verify fresh installation isolation, persistence of results from retained totals, repeatable trial reset and privacy of diagnostics using synthetic markers. Keep secrets, request payloads, evidence and household labels out of logs and review artifacts.
+
+### Compare correction (decisions 31–35)
+
+Use the two approved boundaries below. Existing Rust and Docker checks continue unchanged.
+
+- **Desktop and mobile Chromium.** Check the default and explicit views, both ordered sets of named endpoints, scores, independent rank colors and the actual lines between matching pairs. Include crossings and tied ranks where row order differs from movement. Check solid black lines and black movement arrows throughout Compare, accessible labels, focus, hover, pinned selection and dismissal. Exercise long labels, narrow screens, table sorting, Swap and restored bookmarks.
+- **Synthetic analytics trial.** Exercise the Evening lighting reversal with filters and archived choices. Trace a pair in both directions, swap variants and reconcile scores, ranks and movements with the table. Update the operator walkthrough in the same change.
 
 ## Out of Scope
 
@@ -128,7 +137,7 @@ Retire the standalone hardcoded comparison and its navigation. Update the trial 
 
 1. Start `./trial start analytics --scenario analytics`. Seed synthetic Evening lighting evidence so Sunset leads at ±5 minutes and Fixed time leads at ±30 minutes through the real calculations.
 2. Inspect a score and its supporting evidence. Switch variants, narrow the population, verify reranking and include an archived definition. Inspect missing and insufficient evidence.
-3. Carry the selection into Compare. Inspect shared ranks and exclusions, swap variants and verify that the table and slope chart agree.
+3. Carry the selection into Compare. Trace Fixed time / All from third on the left to first on the right with Weekday and All selected and archived Timer included. Confirm ↑ 2, inspect exclusions, swap variants and verify ↓ 2 and agreement with the table.
 4. Download while filtered and confirm the CSV still includes the full control, archived definitions and combinations without evidence.
 5. Submit additional synthetic evidence. Verify the open report stays stable until refresh, then observe the updated result. Stop, reset and restart the trial to recover the original ranking.
 
