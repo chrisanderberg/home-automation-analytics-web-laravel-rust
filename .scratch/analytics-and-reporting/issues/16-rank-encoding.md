@@ -1,6 +1,6 @@
 # 16: Make ranks and movement easy to scan
 
-Status: claimed
+Status: resolved
 
 Blocked by: 15
 
@@ -55,3 +55,12 @@ and how the midpoint of tied places can give the same rank different colors.
 The Chromium controls journey failed on the missing explanation before
 the change. After rebuilding, `npm run browser -- controls` passed at
 1280×800 and 375×812.
+
+## Integration
+
+Full verification passed. Independent CI passed full and Docker checks for
+cb4b301126e0fc025a76865b0c7abeb5a7068d7d against
+6a9f0bf5b0311bb9defcdd2e41f8becba518b50d.
+Standards, Spec and CodeRabbit reported zero findings after corrections.
+The review receipt passed before and after the feature fast-forward.
+Operator acceptance remains pending.
