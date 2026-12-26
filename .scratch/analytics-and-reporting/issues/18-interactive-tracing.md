@@ -4,7 +4,7 @@
 
 Blocked by: 17
 
-Status: claimed
+Status: resolved
 
 Branch: `t3/interactive-tracing` from `feature/analytics-and-reporting` at `47fbbc28ad4193c3b558c91225c06ba7f6bbb6b8`.
 
@@ -39,5 +39,13 @@ then traces from the alternative after Swap and checks the table.
 `./setup --parallel` passed. The feature tip was unchanged. Final
 `./verify full` passed in 336087 ms, including formatting, Clippy, 99 Rust
 tests, frontend checks and build, desktop and mobile Chromium (including
-the mixed-input regression), and 187 tooling tests. Independent CI,
-reviews, integration and operator acceptance remain pending.
+the mixed-input regression), and 187 tooling tests.
+
+## Integration
+
+Independent CI passed full and Docker checks for
+3deb4f72f85647d341ce259680786de68e89fff5 against
+47fbbc28ad4193c3b558c91225c06ba7f6bbb6b8.
+Standards, Spec and CodeRabbit reported zero findings.
+The review receipt passed before and after the feature fast-forward.
+Operator acceptance remains pending.
