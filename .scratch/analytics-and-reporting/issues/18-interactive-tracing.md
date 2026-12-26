@@ -4,7 +4,9 @@
 
 Blocked by: 17
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: `t3/interactive-tracing` from `feature/analytics-and-reporting` at `47fbbc28ad4193c3b558c91225c06ba7f6bbb6b8`.
 
 [Analytics and reporting](../spec.md) · Stories 28, 30, 36 and 45 · Decisions 34–35
 
