@@ -4,7 +4,7 @@
 
 Blocked by: 02
 
-Status: claimed
+Status: resolved
 
 Branch: t3/implement-csv-api
 
@@ -72,3 +72,16 @@ hook needed no change.
 
 `./verify full` passed in 269767 ms, including formatting, Clippy, 100 Rust
 tests, frontend checks and build, both Chromium sizes and 187 tooling tests.
+
+## Integration
+
+Spec line 106 requires exact display names. Tests cover formula-like
+prefixes and the download warning advises importing text columns as
+text. Spec line 84 requires selection carry-over from Rankings to Compare.
+Reverse navigation falls outside that requirement. Standards, Spec and
+CodeRabbit each reported zero findings on re-review.
+
+Independent CI passed full and Docker checks for
+`d584237eca9180b5c60051713b6cda50285a4090` against
+`5fa39f645ef3596522d79930875135be96a48e6c`. The review receipt passed
+before and after the fast-forward to `feature/analytics-and-reporting`.
