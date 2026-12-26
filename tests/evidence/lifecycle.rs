@@ -463,3 +463,48 @@ async fn delayed_evidence_after_reset_requires_eligibility_and_renews_deletion_p
     })
     .await;
 }
+
+#[laravel::test]
+async fn refreshed_reports_show_one_generation_during_submission_and_reset() {
+    with_senders(async |writer, reader, body| {
+        let path = control_path(&body);
+        writer
+            .post(format!("{path}/variants"))
+            .json(json!({"name":"Strict"}))
+            .await
+            .assert_redirect();
+        let strict = writer.get(&path).header("X-Inertia", "true").await.json()["props"]["variants"][1]["id"].clone();
+        let mut other = body.clone();
+        other["variant_id"] = strict;
+        submit(writer, NEXT, &other).await.assert_no_content();
+        let rankings = format!("{path}/rankings");
+        let compare = format!("{path}/compare");
+        let read = async |url: &str| {
+            let response = reader.get(url).header("X-Inertia", "true").await;
+            response.assert_ok();
+            let mut props = response.json()["props"].take();
+            let generated = props["generatedAt"].take().as_u64().expect("generation time");
+            (generated, props)
+        };
+        let (opened, empty) = read(&rankings).await;
+        let (write, (_, during)) = tokio::join!(submit(writer, KEY, &body), read(&rankings));
+        write.assert_no_content();
+        let (updated, populated) = read(&rankings).await;
+        assert!(updated > opened);
+        assert_eq!(populated["rows"][0]["cells"][1]["rank"], 1);
+        assert!(during == empty || during == populated);
+
+        let (opened, shared) = read(&compare).await;
+        assert_eq!(shared["summary"]["unchanged"], 1);
+        let review = review_reset(writer, &path).await;
+        let (reset, (_, during)) = tokio::join!(writer.delete(format!("{path}/evidence")).json(review), read(&compare));
+        reset.assert_redirect();
+        let (updated, excluded) = read(&compare).await;
+        assert!(updated > opened);
+        assert_eq!(excluded["rows"], json!([]));
+        assert_eq!(excluded["summary"], Value::Null);
+        assert_eq!(excluded["exclusions"].as_array().unwrap().len(), 2);
+        assert!(during == shared || during == excluded);
+    })
+    .await;
+}

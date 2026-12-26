@@ -62,8 +62,16 @@ export function useReportSelection(population: ReportPopulation) {
             .filter((option) => (explicit ? explicit.includes(option.id) : !option.archived))
             .map((option) => option.id);
     }
+    function unavailable(key: string, ids: (string | null)[]) {
+        const requested = new Set(query.get(key)?.split(','));
+        requested.delete('none');
+        requested.delete('');
+        for (const id of ids) if (id) requested.delete(id);
+        return pending ? 0 : requested.size;
+    }
     return {
         query,
+        unavailable,
         update,
         failed,
         pending,

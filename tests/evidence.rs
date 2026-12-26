@@ -874,6 +874,12 @@ async fn compare_requires_distinct_variants_and_only_defaults_to_active_choices(
             .unwrap()
             .to_owned();
         initial.assert_inertia().equals("baseline", alternate.clone());
+        app.get(format!("{report}?alternative={alternate}"))
+            .header("X-Inertia", "true")
+            .await
+            .assert_inertia()
+            .equals("baseline", default)
+            .equals("alternative", alternate.clone());
         app.get(format!("{report}?baseline={default}&alternative={default}"))
             .header("X-Inertia", "true")
             .await
