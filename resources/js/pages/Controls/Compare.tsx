@@ -478,7 +478,7 @@ function SlopeChart({
         return (
             <div role="group" aria-label={labels[side]} className="grid auto-rows-fr">
                 {ordered.map((row) => {
-                    const { rank, score } = row[side];
+                    const { rank, score, status } = row[side];
                     return (
                         <button
                             key={row.model.id + row.condition.id}
@@ -505,6 +505,7 @@ function SlopeChart({
                                 </RankBadge>
                                 {side === 'alternative' && <Movement value={row.movement} />}
                             </span>
+                            {status && <span className="block text-sm">{status}</span>}
                         </button>
                     );
                 })}

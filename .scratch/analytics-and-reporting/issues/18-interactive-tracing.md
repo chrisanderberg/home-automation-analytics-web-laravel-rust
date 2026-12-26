@@ -41,6 +41,15 @@ then traces from the alternative after Swap and checks the table.
 tests, frontend checks and build, desktop and mobile Chromium (including
 the mixed-input regression), and 187 tooling tests.
 
+### Assembled feature review correction
+
+Story 11 requires a warning for one-direction estimates. Both Chromium
+controls journeys failed on the missing endpoint warnings. The chart now
+shows the same status as the table on the affected side. Desktop and mobile
+passed with synthetic 100% and 0% estimates, unflagged opposite endpoints
+and line alignment before and after Swap. TypeScript, Vite Plus checks
+and the production frontend build passed.
+
 ## Integration
 
 Independent CI passed full and Docker checks for

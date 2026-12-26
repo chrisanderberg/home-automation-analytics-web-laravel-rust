@@ -1097,7 +1097,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
             from,
         );
         assert.deepEqual(
-            alternative.map((p) => p.text.split(/ [↑↓→]/)[0]),
+            alternative.map((p) => p.text.replace(/ [↑↓→] \d+/, '')),
             to,
         );
         assert.equal(lines.length, from.length);
@@ -1365,6 +1365,34 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await summary.getByText('Rank-one pairs stayed the same.').waitFor();
     await summary.getByText('↑ 0 · ↓ 0 · → 4').waitFor();
     assert.deepEqual(await extremes.allInnerTexts(), ['None', 'None']);
+
+    step = 'flag one-direction estimates only on the affected endpoints';
+    for (const [index, recoveries] of [
+        [0, 1],
+        [5, 0],
+    ]) {
+        await submitEvidence(page, {
+            control_id: props.control.id,
+            model_id: props.models[index].id,
+            condition_id: props.conditions[0].id,
+            variant_id: wide,
+            acceptable_ms: 50,
+            unacceptable_ms: 50,
+            to_acceptable: recoveries,
+            to_unacceptable: 1 - recoveries,
+        });
+    }
+    await seedVariant(zero, [60, 0, 0, 0, 0, 40]);
+    const extremesChart = new URL(page.url());
+    extremesChart.searchParams.set('models', [props.models[0].id, props.models[5].id].join(','));
+    await page.goto(extremesChart.href);
+    const unflagged = ['Absent All 60.00% 1', 'Void All 40.00% 2'];
+    const flagged = ['Absent All 100.00% 1 One-direction estimate', 'Void All 0.00% 2 One-direction estimate'];
+    await connections(unflagged, flagged);
+    step = 'keep one-direction estimates flagged after Swap';
+    await swap.click();
+    await left.getByRole('button', { name: /Absent All 100.00%/ }).waitFor();
+    await connections(flagged, unflagged);
 
     step = 'carry an archived baseline and an empty model selection into Compare';
     await navigateControl(page, hasTouch, 'Rankings');
