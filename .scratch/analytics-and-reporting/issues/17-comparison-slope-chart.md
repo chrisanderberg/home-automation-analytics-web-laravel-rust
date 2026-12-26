@@ -4,7 +4,9 @@
 
 Blocked by: 16
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: `t3/comparison-slope-chart` from `feature/analytics-and-reporting` at `3f012f5b1679b8a37e8d3999607fb0748d361f93`.
 
 [Analytics and reporting](../spec.md) · Stories 27–30, 34–36 · Decisions 31–33
 
