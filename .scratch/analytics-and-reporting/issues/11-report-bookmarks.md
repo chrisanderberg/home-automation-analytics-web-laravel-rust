@@ -4,7 +4,7 @@
 
 Blocked by: 05, 06, 07, 10
 
-Status: claimed
+Status: resolved
 
 Branch: `t3/report-bookmarks` from `feature/analytics-and-reporting` at `a097a75dcf2bc61e570555f6122804ef4b63fcfc`.
 
@@ -69,4 +69,13 @@ and distinct active alternative. Back still restores the archived choice.
 
 `./verify full` passed in 263976 ms, including formatting, Clippy, 97 Rust
 tests, frontend checks and build, both Chromium sizes and 187 tooling tests.
-`git diff --cached --check` passed. Ticket remains claimed.
+`git diff --cached --check` passed.
+
+## Integration
+
+Independent CI passed full and Docker checks for
+`d39bc38c25e71555cd86f3ac44b7bb99d60e6db1` against
+`8dc92ddb43e2194693799cc6e40bbf3d10f6989a`. After both pending selection
+fixes, Standards, Spec and CodeRabbit each reported zero findings.
+The review receipt passed before and after the fast-forward to
+`feature/analytics-and-reporting`.
