@@ -4,16 +4,16 @@
 
 Blocked by: 16
 
-Status: claimed
+Status: resolved
 
 Branch: `t3/comparison-slope-chart` from `feature/analytics-and-reporting` at `3f012f5b1679b8a37e8d3999607fb0748d361f93`.
 
 [Analytics and reporting](../spec.md) · Stories 27–30, 34–36 · Decisions 31–33
 
-- [ ] Default to the slope chart while honoring explicit views, bookmarks and browser history. Keep the sortable table available and its sorting independent of both chart columns.
-- [ ] Show each shared pair once on each side with model, condition, score and colored competition rank. Sort each side best first, using alphabetical model and condition order within ties. Keep separate tied rows, tie labels and midpoint colors. Keep excluded pairs outside the chart.
-- [ ] Connect each pair’s matching endpoints with a straight solid black line. Place movement on the alternative side. Use black arrows and accessible direction and count labels across chart, table and summary. Preserve rank-based movement even when tied rows shift.
-- [ ] Verify actual endpoint positions and connections, ties, crossings, colors, filtering, Swap and explicit table navigation in desktop and mobile Chromium. Adapt the existing synthetic trial checks to the new default. Preserve existing selection behavior for the tracing work in ticket 18.
+- [x] Default to the slope chart while honoring explicit views, bookmarks and browser history. Keep the sortable table available and its sorting independent of both chart columns.
+- [x] Show each shared pair once on each side with model, condition, score and colored competition rank. Sort each side best first, using alphabetical model and condition order within ties. Keep separate tied rows, tie labels and midpoint colors. Keep excluded pairs outside the chart.
+- [x] Connect each pair’s matching endpoints with a straight solid black line. Place movement on the alternative side. Use black arrows and accessible direction and count labels across chart, table and summary. Preserve rank-based movement even when tied rows shift.
+- [x] Verify actual endpoint positions and connections, ties, crossings, colors, filtering, Swap and explicit table navigation in desktop and mobile Chromium. Adapt the existing synthetic trial checks to the new default. Preserve existing selection behavior for the tracing work in ticket 18.
 
 ## Comments
 
@@ -39,3 +39,12 @@ existing Rankings stale-selection step and another exited 143. No Rankings
 changes were made. The final `./verify full` passed in 327697 ms, including
 99 Rust tests, formatting, Clippy, frontend checks and build, Chromium at
 1280×800 and 375×812, and 187 tooling tests.
+
+## Integration
+
+After launcher interruptions, independent CI passed full and Docker checks for
+1cd7397f7fe105b673d332e85071f30e10b95170 against
+3f012f5b1679b8a37e8d3999607fb0748d361f93.
+Standards, Spec and CodeRabbit reported zero findings.
+The review receipt passed before and after the feature fast-forward.
+Operator acceptance remains pending.
