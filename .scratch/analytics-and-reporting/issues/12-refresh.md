@@ -4,7 +4,9 @@
 
 Blocked by: 11
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: `t3/refresh-analytics-reporting` from `feature/analytics-and-reporting` at `4ec2e248435e27f1b4a40146d855bc318dced672`.
 
 [Analytics and reporting](../spec.md)
 
