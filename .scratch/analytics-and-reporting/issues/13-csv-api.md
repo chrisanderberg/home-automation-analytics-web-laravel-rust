@@ -48,3 +48,9 @@ OpenAPI response checks, authentication requests and example coverage.
 The request builder still substitutes the control identifier. No application
 behavior or test cases changed. ./verify full passed in 268554 ms, including
 99 Rust tests and 187 tooling tests.
+
+Merged feature/analytics-and-reporting at 5fa39f64 into 4ca12b95 without
+conflicts. The original base and CSV changes are unchanged. Ticket 12
+includes both browser history fixes for Rankings and Compare.
+./verify full passed in 278670 ms, including formatting, Clippy, 100 Rust
+tests, frontend checks and build, Chromium and 187 tooling tests.
