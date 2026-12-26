@@ -4,7 +4,7 @@
 
 Blocked by: 03, 08, 09, 10, 12, 13, 14
 
-Status: claimed
+Status: resolved
 
 Branch: `t3/integrated-analytics-walkthrough` from `feature/analytics-and-reporting` at `5ec5bc31819416e354d2402dd1a8cd320d0ca72c`.
 
@@ -56,4 +56,13 @@ fail for extra stderr on success, extra stdout on mismatch and a private field
 name in sender output. All three changes were removed. The timed rerun of
 `./verify full` passed in 271831 ms with 99 Rust tests, frontend checks and
 build, Chromium journeys and 187 tooling tests. The first run also passed all
-suites but the timing wrapper failed afterward. The ticket remains claimed.
+suites but the timing wrapper failed afterward.
+
+## Integration
+
+Independent CI passed full and Docker checks for
+a032309c0f9f44faef676d3fa7c0a337a505bd2d against
+5ec5bc31819416e354d2402dd1a8cd320d0ca72c.
+Standards, Spec and CodeRabbit reported zero findings after corrections
+to the privacy tests and port guide. The review receipt passed before
+and after the feature fast-forward. Operator acceptance remains pending.
