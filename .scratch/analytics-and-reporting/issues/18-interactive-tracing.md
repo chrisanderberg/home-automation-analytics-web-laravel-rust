@@ -10,9 +10,34 @@ Branch: `t3/interactive-tracing` from `feature/analytics-and-reporting` at `47fb
 
 [Analytics and reporting](../spec.md) · Stories 28, 30, 36 and 45 · Decisions 34–35
 
-- [ ] Hovering or focusing either endpoint emphasizes both endpoints and thickens the matching black line. Fade unrelated lines and restore the normal display when temporary highlighting ends.
-- [ ] Pin a pair from either side by click, tap or keyboard. Keep the highlight after focus or pointer leaves, allow switching pairs and provide keyboard and touch dismissal.
-- [ ] Keep both columns and their lines aligned through wrapping, resizing, filtering, refresh and Swap. Support compact spacing and horizontal scrolling when needed on narrow screens. Keep the table accessible.
-- [ ] Verify these interactions and long labels in desktop and mobile Chromium. Update and run the synthetic walkthrough, including the filtered Evening lighting reversal, archived Timer, tracing, Swap and agreement with the table.
+- [x] Hovering or focusing either endpoint emphasizes both endpoints and thickens the matching black line. Fade unrelated lines and restore the normal display when temporary highlighting ends.
+- [x] Pin a pair from either side by click, tap or keyboard. Keep the highlight after focus or pointer leaves, allow switching pairs and provide keyboard and touch dismissal.
+- [x] Keep both columns and their lines aligned through wrapping, resizing, filtering, refresh and Swap. Support compact spacing and horizontal scrolling when needed on narrow screens. Keep the table accessible.
+- [x] Verify these interactions and long labels in desktop and mobile Chromium. Update and run the synthetic walkthrough, including the filtered Evening lighting reversal, archived Timer, tracing, Swap and agreement with the table.
 
 ## Comments
+
+### Implementation and verification
+
+The Chromium journey first failed when hovering a crossing, then on
+dismissal after focus moved, then on local scrolling at 280 px. The focused
+controls run passed at both viewport sizes after each correction. A final
+mixed-input check caught a stationary pointer overriding Tab. Moving focus
+now clears the prior hover. A pin takes precedence until either matching
+endpoint is activated again, Escape is pressed or a different pair is pinned.
+
+The chart retains independent rank ordering and equal-height grid rows.
+Both columns and the SVG scroll together below an 18 rem minimum width.
+Chromium measures line ends against the buttons after refreshing with
+100-character names, scrolling, resizing, filtering and Swap.
+
+The updated synthetic walkthrough passed at both viewport sizes. It traces
+Fixed time / All from third to first with Weekday selected and Weekend
+excluded, switches to archived Timer, dismisses from the opposite end,
+then traces from the alternative after Swap and checks the table.
+
+`./setup --parallel` passed. The feature tip was unchanged. Final
+`./verify full` passed in 336087 ms, including formatting, Clippy, 99 Rust
+tests, frontend checks and build, desktop and mobile Chromium (including
+the mixed-input regression), and 187 tooling tests. Independent CI,
+reviews, integration and operator acceptance remain pending.

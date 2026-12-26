@@ -156,11 +156,18 @@ Sunset leads at ±5 minutes and Fixed time leads at ±30 minutes.
    is ±30 minutes. Of six selected pairs, only the three All pairs can be
    compared. Expand **Excluded pairs** to check the Weekday reasons,
    including Timer with no evidence on either side.
-5. Expect pair counts **↑ 1 · ↓ 2 · → 0**. Fixed time gains 34
-   percentage points and moves from 3 to 1 (**↑ 2**). Sunset moves from 1 to 2
-   despite improving by seven points. Timer falls from 2 to 3. Match these
-   movements and rank colors at both ends of **Slope chart**. Choose **Swap**
-   and return to **Table**. Fixed time now shows **↓ 2** and Sunset **↑ 1**.
+5. Expect pair counts **↑ 1 · ↓ 2 · → 0**. In **Slope chart**, hover over
+   or tab to Fixed time / All on the left (62%, rank 3). Follow the thicker
+   black line to the highlighted result on the right (96%, rank 1, **↑ 2**).
+   Other lines fade. Click, tap or press Enter to pin the pair. Move away,
+   then select Timer (Archived) / All to switch the highlight. Select either
+   highlighted end again or press Escape to clear it. On a narrow screen,
+   scroll the chart horizontally if needed.
+   Check **Table** for the same ranks and a gain of 34 percentage points.
+   Sunset moves from 1 to 2 despite improving by seven points. Timer falls
+   from 2 to 3. Return to **Slope chart**, choose **Swap** and trace Fixed
+   time / All from the right back to the left. Verify the reversed scores
+   and ranks in **Table**. Fixed time now shows **↓ 2** and Sunset **↑ 1**.
 6. Keep Weekend excluded. Choose **Download full control CSV**. Keep the
    original file unchanged. In another terminal in this checkout run
    `./trial check-export analytics < "/path/to/download.csv"` using the

@@ -1,7 +1,7 @@
 import { RankBadge, RankLegend, rankScale } from '../../components/RankBadge';
 import { RefreshReport, ReportFilters, action, label as choiceLabel } from '../../components/ReportFilters';
 import { pendingVariant, usePresentation, useReportSelection } from '../../components/report';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ControlNavigation } from '../../components/ControlNavigation';
 import { EvidenceDownload } from '../../components/EvidenceDownload';
 import { ScoreDetails } from '../../components/ScoreDetails';
@@ -442,6 +442,24 @@ function SlopeChart({
     scales: { baseline: RankScale; alternative: RankScale };
 }) {
     const [selected, setSelected] = useState<Row | null>(null);
+    const [hovered, setHovered] = useState<Row | null>(null);
+    const [focused, setFocused] = useState<Row | null>(null);
+    const highlighted = selected ?? hovered ?? focused;
+
+    function clearTrace() {
+        setSelected(null);
+        setHovered(null);
+        setFocused(null);
+    }
+    useEffect(() => {
+        if (!selected) return;
+        function dismiss(event: KeyboardEvent) {
+            if (event.key === 'Escape') clearTrace();
+        }
+        window.addEventListener('keydown', dismiss);
+        return () => window.removeEventListener('keydown', dismiss);
+    }, [selected]);
+
     function ranked(side: keyof Labels) {
         return [...rows].sort(
             (a, b) =>
@@ -465,8 +483,17 @@ function SlopeChart({
                         <button
                             key={row.model.id + row.condition.id}
                             aria-pressed={selected === row}
-                            onClick={() => setSelected(selected === row ? null : row)}
-                            className="my-1 rounded-lg border border-slate-300 p-2 text-left aria-pressed:border-[#15695f] aria-pressed:bg-[#e2ece8] aria-pressed:ring-1"
+                            onPointerEnter={(event) => {
+                                if (event.pointerType !== 'touch') setHovered(row);
+                            }}
+                            onPointerLeave={() => setHovered(null)}
+                            onFocus={() => {
+                                setHovered(null);
+                                setFocused(row);
+                            }}
+                            onBlur={() => setFocused(null)}
+                            onClick={() => (selected === row ? clearTrace() : setSelected(row))}
+                            className={`my-1 rounded-lg border p-1 text-left sm:p-2 ${highlighted === row ? 'border-[#15695f] bg-[#e2ece8] ring-1' : 'border-slate-300'}`}
                         >
                             <strong className="block">{choiceLabel(row.model)}</strong>
                             <span className="block">{choiceLabel(row.condition)}</span>
@@ -486,30 +513,36 @@ function SlopeChart({
     }
     return (
         <figure aria-label="Shared ranks" className="rounded-xl bg-white p-3 tabular-nums sm:p-6">
-            <p className="mb-3 text-sm">Select a pair to trace its line.</p>
-            <div className="grid grid-cols-2 gap-3 font-semibold">
-                <span>{labels.baseline}</span>
-                <span className="text-right">{labels.alternative}</span>
-            </div>
-            <div className="grid grid-cols-[2fr_1fr_2fr] text-sm sm:text-base">
-                {endpoints('baseline', baseline)}
-                <div className="relative">
-                    <svg aria-hidden="true" className="absolute inset-0 h-full w-full">
-                        {baseline.map((row, index) => (
-                            <line
-                                key={row.model.id + row.condition.id}
-                                x1="0"
-                                x2="100%"
-                                y1={center(index)}
-                                y2={destinations.get(row)}
-                                stroke="black"
-                                strokeWidth={selected === row ? 5 : 3}
-                                opacity={selected && selected !== row ? 0.14 : 1}
-                            />
-                        ))}
-                    </svg>
+            <p className="mb-3 text-sm">
+                Hover or focus to trace a pair. Select either end to pin it. Select it again or press Escape to clear.
+            </p>
+            <div className="-mx-1 overflow-x-auto px-1">
+                <div className="min-w-72">
+                    <div className="grid grid-cols-2 gap-3 font-semibold">
+                        <span>{labels.baseline}</span>
+                        <span className="text-right">{labels.alternative}</span>
+                    </div>
+                    <div className="grid grid-cols-[2fr_1fr_2fr] text-sm sm:text-base">
+                        {endpoints('baseline', baseline)}
+                        <div className="relative">
+                            <svg aria-hidden="true" className="absolute inset-0 h-full w-full">
+                                {baseline.map((row, index) => (
+                                    <line
+                                        key={row.model.id + row.condition.id}
+                                        x1="0"
+                                        x2="100%"
+                                        y1={center(index)}
+                                        y2={destinations.get(row)}
+                                        stroke="black"
+                                        strokeWidth={highlighted === row ? 5 : 3}
+                                        opacity={highlighted && highlighted !== row ? 0.14 : 1}
+                                    />
+                                ))}
+                            </svg>
+                        </div>
+                        {endpoints('alternative', alternative)}
+                    </div>
                 </div>
-                {endpoints('alternative', alternative)}
             </div>
         </figure>
     );

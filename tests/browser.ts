@@ -1113,19 +1113,114 @@ async function compareVariants(page: Page, hasTouch: boolean) {
         }
     }
     await connections(baselineResults, alternativeResults);
-    for (const model of ['Light', 'Sunset']) {
-        const pair = left.getByRole('button', { name: new RegExp(model + ' All') });
-        if (hasTouch) await pair.tap();
-        else await pair.press('Enter');
-        assert.equal(await pair.getAttribute('aria-pressed'), 'true');
-        assert.equal(await slopes.getByRole('button', { pressed: true }).count(), 2);
+    const fixedLeft = left.getByRole('button', { name: /^Fixed All/ });
+    const fixedRight = right.getByRole('button', { name: /^Fixed All/ });
+    const endpoints = slopes.getByRole('button');
+    const normal = await backgrounds(endpoints);
+    const lineStyles = () =>
+        slopes.locator('line').evaluateAll((lines) =>
+            lines.map((line) => {
+                const style = getComputedStyle(line);
+                return { width: parseFloat(style.strokeWidth), opacity: Number(style.opacity) };
+            }),
+        );
+    const ordinary = await lineStyles();
+    async function trace(model?: string, pinned = false) {
+        const colors = await backgrounds(endpoints);
+        const names = await endpoints.allInnerTexts();
+        const lines = await lineStyles();
+        for (const [i, name] of names.entries()) {
+            const active = model !== undefined && name.startsWith(model + '\n');
+            assert.equal(colors[i] !== normal[i], active);
+            if (i < lines.length) {
+                assert.equal(lines[i].width > ordinary[i].width, active);
+                assert.equal(lines[i].opacity < 1, !!model && !active);
+            }
+        }
+        assert.equal(await slopes.getByRole('button', { pressed: true }).count(), pinned ? 2 : 0);
     }
+    step = 'temporarily trace a crossing from either column';
+    for (const endpoint of [fixedLeft, fixedRight]) {
+        if (!hasTouch) {
+            await endpoint.hover();
+            await trace('Fixed');
+            await page.mouse.move(0, 0);
+            await trace();
+        }
+        await endpoint.focus();
+        await trace('Fixed');
+        await chart.focus();
+        await trace();
+    }
+    if (!hasTouch) {
+        step = 'follow keyboard focus with the pointer resting on another pair';
+        await fixedLeft.hover();
+        await fixedLeft.press('Tab');
+        await trace('Light');
+        await page.mouse.move(0, 0);
+        await trace('Light');
+        await chart.focus();
+        await trace();
+    }
+    step = 'hold a trace after leaving the pair and switch sides';
+    if (hasTouch) await fixedRight.tap();
+    else await fixedRight.click();
+    await page.mouse.move(0, 0);
+    await chart.focus();
+    await trace('Fixed', true);
+    const light = left.getByRole('button', { name: /^Light All/ });
+    if (hasTouch) await light.tap();
+    else await light.press('Enter');
+    await fixedRight.focus();
+    await trace('Light', true);
+    step = 'dismiss a trace after focus leaves or by tapping its other end';
+    if (hasTouch) await right.getByRole('button', { name: /^Light All/ }).tap();
+    else await page.keyboard.press('Escape');
+    await trace();
+    await fixedLeft.press('Space');
+    await trace('Fixed', true);
+    await fixedLeft.press('Space');
+    await trace();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await table.click();
     await rows.first().filter({ hasText: 'Light' }).waitFor();
-    step = 'reverse chart slopes with Swap';
     await chart.click();
     await slopes.waitFor();
+    const viewport = page.viewportSize()!;
+    const editor = await isolatedPage(page.context().browser()!, new URL(page.url()), viewport, hasTouch);
+    await editor.page.goto(new URL('/controls/' + props.control.id, page.url()).href);
+    const longModel = 'Fixed' + 'W'.repeat(95);
+    const longCondition = 'All' + 'W'.repeat(97);
+    await editMetadata(editor.page, [
+        ['model', 'Fixed', longModel],
+        ['condition', 'All', longCondition],
+    ]);
+    step = 'refresh crossing lines with wrapped model and condition names';
+    await refreshReport(page, hasTouch);
+    const renamed = (values: string[]) =>
+        values.map((value) => value.replace('Fixed', longModel).replace('All', longCondition));
+    await connections(renamed(baselineResults), renamed(alternativeResults));
+    step = 'scroll the chart without widening the page after resizing';
+    await page.setViewportSize({ width: 280, height: viewport.height });
+    assert(
+        await slopes.evaluate((figure) => {
+            const scroll = [figure, ...figure.querySelectorAll('*')].find(
+                (node) => getComputedStyle(node).overflowX === 'auto' && node.scrollWidth > node.clientWidth,
+            );
+            if (!scroll) return false;
+            scroll.scrollLeft = scroll.scrollWidth;
+            return scroll.scrollLeft > 0 && document.documentElement.scrollWidth <= window.innerWidth;
+        }),
+    );
+    await connections(renamed(baselineResults), renamed(alternativeResults));
+    await page.setViewportSize(viewport);
+    await connections(renamed(baselineResults), renamed(alternativeResults));
+    await editMetadata(editor.page, [
+        ['model', longModel, 'Fixed'],
+        ['condition', longCondition, 'All'],
+    ]);
+    await editor.close();
+    step = 'reverse chart slopes with Swap';
     const swap = page.getByRole('button', { name: 'Swap' });
     if (hasTouch) await swap.tap();
     else await swap.press('Enter');
@@ -2185,17 +2280,31 @@ async function analyticsTrial(page: Page, cwd: string, hasTouch: boolean, restor
     const excluded = page.getByRole('list', { name: 'Excluded pairs' }).getByRole('listitem');
     await excluded.filter({ hasText: /Sunset.*Weekday.*Insufficient evidence/s }).waitFor();
     await excluded.filter({ hasText: /Fixed time.*Weekday.*70.00%.*No evidence/s }).waitFor();
-    step = 'reconcile table and chart before and after swapping variants';
-    const row = (name: RegExp) => page.getByRole('row', { name });
-    await button('Table').click();
-    await row(/Fixed time All 62.00% .* 3 96.00% .* 1 [+]34.00 pp Climb/).waitFor();
-    await button('Slope chart').click();
+    step = 'trace Fixed time from third to first and switch to archived Timer';
     const slopes = page.getByRole('figure', { name: 'Shared ranks' });
-    await slopes.getByRole('button', { name: /Fixed time All 96.00% 1 Climb 2 places/ }).waitFor();
-    await button('Swap').click();
-    await slopes.getByRole('button', { name: /Fixed time All 62.00% 3 Fall 2 places/ }).waitFor();
+    const row = (name: RegExp) => page.getByRole('row', { name });
+    const pinned = (name: RegExp) => slopes.getByRole('button', { name, pressed: true });
+    async function selectEnd(name: RegExp) {
+        const end = slopes.getByRole('button', { name });
+        if (hasTouch) await end.tap();
+        else await end.press('Enter');
+    }
+    await selectEnd(/^Fixed time All 62.00% 3$/);
+    await pinned(/^Fixed time All 96.00% 1 Climb 2 places/).waitFor();
+    await selectEnd(/^Timer \(Archived\) All 80.00% 2$/);
+    await pinned(/^Timer \(Archived\) All 80.00% 3 Fall 1 place/).waitFor();
+    await selectEnd(/^Timer \(Archived\) All 80.00% 3 Fall/);
+    assert.equal(await slopes.getByRole('button', { pressed: true }).count(), 0);
     await button('Table').click();
-    await row(/Fixed time All 96.00% .* 1 62.00% .* 3 -34.00 pp Fall/).waitFor();
+    await row(/Fixed time All 62.00% .* 3 96.00% .* 1 [+]34.00 pp Climb 2 places/).waitFor();
+    step = 'trace from the alternative after Swap and reconcile with the table';
+    await button('Slope chart').click();
+    await slopes.waitFor();
+    await button('Swap').click();
+    await selectEnd(/^Fixed time All 62.00% 3 Fall 2 places/);
+    await pinned(/^Fixed time All 96.00% 1$/).waitFor();
+    await button('Table').click();
+    await row(/Fixed time All 96.00% .* 1 62.00% .* 3 -34.00 pp Fall 2 places/).waitFor();
 
     const csv = await downloadCsv(page, hasTouch);
     const rows = csv.trimEnd().split('\r\n');
