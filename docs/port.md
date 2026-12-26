@@ -33,17 +33,18 @@ conflicts with the operator before changing a domain rule. Resolved Go
 tickets describe work completed in Go. Track Rust acceptance separately in
 the [local tracker](agents/issue-tracker.md).
 
-CSV export, single-variant rankings and two-variant comparisons are planned
-features beyond the reference implementation. Preserve the distinction
+Rust extends the Go reference with CSV export, single-variant rankings and
+two-variant comparisons. See the [analytics spec](../.scratch/analytics-and-reporting/spec.md)
+and [operator walkthrough](trial.md#analytics-walkthrough). Preserve the distinction
 between a pair with no evidence and one with insufficient evidence to rank.
 
 ## Agreed approach
 
 Follow the [development workflow](adr/0001-development-workflow.md),
 [deployment decision](adr/0002-deployment.md) and [porting strategy](adr/0003-porting-strategy.md).
-Start with the [workflow rehearsal](../.scratch/development-workflow/spec.md).
-Then revisit experiment definitions and evidence ingestion in focused interviews.
-Carry forward agreed domain rules and record any intentional differences.
+For changes to ported behavior, check the Rust specs for
+[experiment definitions](../.scratch/experiment-definitions/spec.md) and
+[evidence ingestion](../.scratch/evidence-ingestion/spec.md).
 
 Start with an empty Rust database. Use Go's `POST /api/discovery/controls`,
 `POST /api/discovery/definitions` and `POST /api/evidence` as references.
