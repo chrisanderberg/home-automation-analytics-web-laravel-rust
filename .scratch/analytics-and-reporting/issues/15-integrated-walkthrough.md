@@ -4,7 +4,9 @@
 
 Blocked by: 03, 08, 09, 10, 12, 13, 14
 
-Status: ready-for-agent
+Status: claimed
+
+Branch: `t3/integrated-analytics-walkthrough` from `feature/analytics-and-reporting` at `5ec5bc31819416e354d2402dd1a8cd320d0ca72c`.
 
 [Analytics and reporting](../spec.md)
 
