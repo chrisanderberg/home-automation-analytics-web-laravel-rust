@@ -12,9 +12,34 @@ Branch: `t3/integrated-analytics-walkthrough` from `feature/analytics-and-report
 
 User stories: 1, 21, 24, 36, 37, 43, 45
 
-- [ ] Retire the hardcoded comparison page and links. Update affected launcher behavior, documentation and verification together. Preserve unrelated experiment and evidence trial journeys.
-- [ ] Document and exercise the analytics scenario through the real reports. Inspect scores, switch variants to reverse the leader, rerank a filtered population, include archives and inspect exclusions.
-- [ ] Carry selections into Compare, check summaries, swap variants and reconcile the chart with the table. Download the full CSV while filtered and verify the authenticated export at unchanged state.
-- [ ] Submit evidence, confirm a stable open report, refresh to observe the change, then stop, reset and restart to recover the original results.
-- [ ] Verify desktop and mobile journeys, trial isolation, clean installation, Docker replacement with persistent evidence and private diagnostics. Use synthetic data throughout.
-- [ ] Provide one combined walkthrough for operator acceptance after feature verification and review. Leave main merge and deployment for separate authorization.
+- [x] Retire the hardcoded comparison page and links. Update affected launcher behavior, documentation and verification together. Preserve unrelated experiment and evidence trial journeys.
+- [x] Document and exercise the analytics scenario through the real reports. Inspect scores, switch variants to reverse the leader, rerank a filtered population, include archives and inspect exclusions.
+- [x] Carry selections into Compare, check summaries, swap variants and reconcile the chart with the table. Download the full CSV while filtered and verify the authenticated export at unchanged state.
+- [x] Submit evidence, confirm a stable open report, refresh to observe the change, then stop, reset and restart to recover the original results.
+- [x] Verify desktop and mobile journeys, trial isolation, clean installation, Docker replacement with persistent evidence and private diagnostics. Use synthetic data throughout.
+- [x] Provide one combined walkthrough for operator acceptance after feature verification and review. Leave main merge and deployment for separate authorization.
+
+## Implementation and verification
+
+Commit `d6324ff2734db905f6ec94f4186b4226ed4ec410` removes the static page, link,
+banner selection and model option. A new trial defaults to the empty scenario.
+The [combined walkthrough](../../../docs/trial.md#analytics-walkthrough)
+uses the analytics scenario and a local authenticated CSV comparison via stdin.
+
+The HTTP check initially received 200 at the retired URL. Chromium detected
+the old link and the trial checks caught the obsolete banner and instructions.
+The real journey verified a change of leader, reranking, archives, shared ranks,
+exclusions, table and chart agreement, full export under filters, stale download
+rejection, explicit refresh and restoration after reset.
+
+- `./setup --parallel` passed. The latest feature merge was already up to date.
+- `./verify focused tooling test_analytics_trial` passed all three tests in 10515 ms.
+- `./verify full` passed in 362199 ms, including 99 Rust tests with HTTP,
+  Inertia and OpenAPI coverage, frontend checks and build, Chromium at
+  1280×800 and 375×812 and 187 tooling tests.
+- `./verify docker` passed in 536844 ms with 6 lifecycle, 9 deployment
+  and 16 recovery tests. A fresh installation had no controls. The calculated
+  ranking and CSV bytes survived container replacement. Diagnostics checks passed.
+
+Focused and full verification ran within the Docker interval. The ticket stays
+claimed for independent CI, reviews, integration and operator acceptance.
