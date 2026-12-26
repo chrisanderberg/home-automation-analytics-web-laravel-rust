@@ -4,7 +4,7 @@
 
 Blocked by: 11
 
-Status: claimed
+Status: resolved
 
 Branch: `t3/refresh-analytics-reporting` from `feature/analytics-and-reporting` at `4ec2e248435e27f1b4a40146d855bc318dced672`.
 
@@ -41,7 +41,7 @@ and movement summary and moves the pair into exclusions.
 passed. Full verification took 312522 ms and covered formatting, Clippy,
 98 Rust tests, frontend checks and build, both Chromium sizes and 187
 tooling tests. The feature branch was already merged at the recorded
-base. Ticket remains claimed for independent review and integration.
+base.
 
 ### Review follow-up on browser history
 
@@ -59,4 +59,13 @@ same URL.
 
 `./verify full` passed in 269591 ms with 98 Rust tests, frontend checks
 and build, both Chromium sizes and 187 tooling tests. The staged diff
-passed `git diff --cached --check`. Ticket remains claimed.
+passed `git diff --cached --check`.
+
+## Integration
+
+Independent CI passed full and Docker checks for
+`0bec65dff0dd7ddc4d9b0b0d37ede8a679ec3347` against
+`4ec2e248435e27f1b4a40146d855bc318dced672`. After both browser history
+fixes, Standards, Spec and CodeRabbit each reported zero findings.
+The review receipt passed before and after the fast-forward to
+`feature/analytics-and-reporting`.
