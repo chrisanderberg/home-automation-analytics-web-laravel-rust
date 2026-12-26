@@ -486,11 +486,13 @@ async fn refreshed_reports_show_one_generation_during_submission_and_reset() {
             let generated = props["generatedAt"].take().as_u64().expect("generation time");
             (generated, props)
         };
+        reader.freeze_time();
         let (opened, empty) = read(&rankings).await;
         let (write, (_, during)) = tokio::join!(submit(writer, KEY, &body), read(&rankings));
         write.assert_no_content();
+        reader.travel(1.seconds());
         let (updated, populated) = read(&rankings).await;
-        assert!(updated > opened);
+        assert_eq!(updated, opened + 1000);
         assert_eq!(populated["rows"][0]["cells"][1]["rank"], 1);
         assert!(during == empty || during == populated);
 
@@ -499,8 +501,9 @@ async fn refreshed_reports_show_one_generation_during_submission_and_reset() {
         let review = review_reset(writer, &path).await;
         let (reset, (_, during)) = tokio::join!(writer.delete(format!("{path}/evidence")).json(review), read(&compare));
         reset.assert_redirect();
+        reader.travel(1.seconds());
         let (updated, excluded) = read(&compare).await;
-        assert!(updated > opened);
+        assert_eq!(updated, opened + 1000);
         assert_eq!(excluded["rows"], json!([]));
         assert_eq!(excluded["summary"], Value::Null);
         assert_eq!(excluded["exclusions"].as_array().unwrap().len(), 2);

@@ -54,3 +54,21 @@ conflicts. The original base and CSV changes are unchanged. Ticket 12
 includes both browser history fixes for Rankings and Compare.
 ./verify full passed in 278670 ms, including formatting, Clippy, 100 Rust
 tests, frontend checks and build, Chromium and 187 tooling tests.
+
+### Review follow-up
+
+Freezing the reader clock reproduced the generation-time assertion failure.
+The lifecycle test now advances that clock one second after submission and
+again after reset. Both refreshed reports must advance exactly 1000 ms.
+The focused test passed with the existing snapshot checks intact.
+
+Inertia core 3.11.0 waits for the restored page swap before dispatching
+history navigation. The React 3.11.0 adapter uses flushSync for that swap,
+so the restored page installs its layout effect with the target URL in
+time. Both Chromium sizes confirmed that after switching to Strict and
+adding evidence for Default, Back requested the Default URL and showed
+75.00%. Forward requested the Strict URL and showed 0.00%. The existing
+hook needed no change.
+
+`./verify full` passed in 269767 ms, including formatting, Clippy, 100 Rust
+tests, frontend checks and build, both Chromium sizes and 187 tooling tests.
