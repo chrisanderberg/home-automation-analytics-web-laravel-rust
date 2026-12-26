@@ -1,8 +1,42 @@
 import { Link } from '@inertiajs/react';
+import type { useReportSelection } from './report';
 import type { Choice } from '../types/evidence';
 import type { ReportPopulation } from '../types/results';
 
 export const action = 'cursor-pointer rounded px-2 py-1 font-semibold text-[#15695f] underline';
+
+export function RefreshReport({
+    generatedAt,
+    selection,
+}: {
+    generatedAt: number;
+    selection: ReturnType<typeof useReportSelection>;
+}) {
+    const generated = new Date(generatedAt);
+    const models = selection.unavailable('models', selection.modelIds);
+    const conditions = selection.unavailable('conditions', selection.conditionIds);
+    return (
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+            <button
+                className="rounded-lg bg-[#15695f] px-4 py-2 font-semibold text-white disabled:opacity-60"
+                disabled={!!selection.pending}
+                onClick={() => selection.update({})}
+            >
+                Refresh report
+            </button>
+            <span>
+                Generated <time dateTime={generated.toISOString()}>{generated.toLocaleString()}</time>
+            </span>
+            {(models > 0 || conditions > 0) && (
+                <div role="alert" className="w-full rounded bg-amber-100 p-3">
+                    {models > 0 && <p>Selected models unavailable: {models}.</p>}
+                    {conditions > 0 && <p>Selected conditions unavailable: {conditions}.</p>}
+                    These choices no longer exist in this control or are invalid. They were left out of the report.
+                </div>
+            )}
+        </div>
+    );
+}
 
 export function ReportFilters({
     modelOptions,

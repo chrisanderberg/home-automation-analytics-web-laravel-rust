@@ -20,7 +20,12 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
     let (control, variants, baseline, alternative, options, data) = db::transaction(async |_| {
         let control = Control::find_or_fail(id).await?;
         let variants = rankings::evaluation_variants(id).await?;
-        let baseline = rankings::selected_variant(&variants, selection.baseline.as_deref(), None);
+        let reserved = if selection.baseline.is_none() && selection.alternative.is_some() {
+            rankings::selected_variant(&variants, selection.alternative.as_deref(), None)
+        } else {
+            None
+        };
+        let baseline = rankings::selected_variant(&variants, selection.baseline.as_deref(), reserved);
         let alternative = rankings::selected_variant(&variants, selection.alternative.as_deref(), baseline);
         let options = rankings::population_options(id).await?;
         let data = if let (Some(left), Some(right)) = (baseline, alternative) {
@@ -43,7 +48,7 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
     let summary = rankings::movement_summary(&rows);
     Ok(inertia::render(
         "Controls/Compare",
-        props! {control, variants, baseline, alternative, rows, exclusions, summary,
+        props! {generatedAt => laravel::now().timestamp().as_millisecond(), control, variants, baseline, alternative, rows, exclusions, summary,
         modelOptions => model_options, conditionOptions => condition_options, modelIds => model_ids, conditionIds => condition_ids},
     ))
 }

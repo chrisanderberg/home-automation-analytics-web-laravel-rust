@@ -42,7 +42,7 @@ pub async fn index(control: Control, Query(selection): Query<Selection>) -> lara
     };
     Ok(inertia::render(
         "Controls/Rankings",
-        props! {control, conditions, variants, variantId => variant_id, rows,
+        props! {generatedAt => laravel::now().timestamp().as_millisecond(), control, conditions, variants, variantId => variant_id, rows,
         modelOptions => model_options, conditionOptions => condition_options, modelIds => model_ids},
     ))
 }

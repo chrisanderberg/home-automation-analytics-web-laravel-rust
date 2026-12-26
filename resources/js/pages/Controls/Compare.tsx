@@ -1,11 +1,11 @@
-import { ReportFilters, action, label as choiceLabel } from '../../components/ReportFilters';
+import { RefreshReport, ReportFilters, action, label as choiceLabel } from '../../components/ReportFilters';
 import { pendingVariant, usePresentation, useReportSelection } from '../../components/report';
 import { useState } from 'react';
 import { ControlNavigation } from '../../components/ControlNavigation';
 import { EvidenceDownload } from '../../components/EvidenceDownload';
 import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
-import type { ResultCell, ReportPopulation } from '../../types/results';
+import type { ResultCell, ReportContext, ReportPopulation } from '../../types/results';
 
 type ReportPair = {
     model: Choice;
@@ -29,9 +29,8 @@ type Summary = {
     leadersChanged: boolean;
 };
 type Props = Pair &
+    ReportContext &
     ReportPopulation & {
-        control: Choice;
-        variants: Choice[];
         rows: Row[];
         exclusions: ReportPair[];
         summary: Summary | null;
@@ -39,8 +38,11 @@ type Props = Pair &
 
 export default function Compare(props: Props) {
     const { control, variants, rows, exclusions } = props;
-    const { pending, failed, update, modelIds, conditionIds, custom } = useReportSelection(props);
-    const baseline = pending ? pendingVariant(variants, pending.get('baseline')) : props.baseline;
+    const selection = useReportSelection(props);
+    const { pending, failed, update, modelIds, conditionIds, custom } = selection;
+    const baseline = pending
+        ? pendingVariant(variants, pending.get('baseline'), pending.has('baseline') ? null : pending.get('alternative'))
+        : props.baseline;
     const alternative = pending ? pendingVariant(variants, pending.get('alternative'), baseline) : props.alternative;
     const path = `/controls/${control.id}`;
     function visit(left: string | null, right: string | null) {
@@ -89,6 +91,7 @@ export default function Compare(props: Props) {
                     {control.archived && ' (Archived)'}
                 </p>
                 <EvidenceDownload controlId={control.id} />
+                <RefreshReport generatedAt={props.generatedAt} selection={selection} />
                 <div className="my-6 grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
                     {picker('Baseline', baseline, alternative, (id) => visit(id, alternative))}
                     {picker('Alternative', alternative, baseline, (id) => visit(baseline, id))}
@@ -117,6 +120,12 @@ export default function Compare(props: Props) {
                         update={update}
                     />
                 </div>
+                {selection.unavailable('baseline', [baseline]) > 0 && (
+                    <p role="alert">The selected baseline is unavailable. Choose another variant.</p>
+                )}
+                {selection.unavailable('alternative', [alternative]) > 0 && (
+                    <p role="alert">The selected alternative is unavailable. Choose another variant.</p>
+                )}
                 {failed && <p role="alert">Could not load the comparison. Try again.</p>}
                 {pending ? (
                     <p role="status">Loading comparison…</p>

@@ -1,21 +1,21 @@
 import { compareHref, pendingVariant, usePresentation, useReportSelection } from '../../components/report';
-import { ReportFilters, action, label } from '../../components/ReportFilters';
+import { RefreshReport, ReportFilters, action, label } from '../../components/ReportFilters';
 import { ControlNavigation } from '../../components/ControlNavigation';
 import { EvidenceDownload } from '../../components/EvidenceDownload';
 import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
-import type { ResultCell, ReportPopulation } from '../../types/results';
+import type { ResultCell, ReportContext, ReportPopulation } from '../../types/results';
 
-type RankingsProps = Omit<ReportPopulation, 'conditionIds'> & {
-    control: Choice;
-    variants: Choice[];
-    variantId: string | null;
-    conditions: Choice[];
-    rows: { model: Choice; cells: ResultCell[] }[];
-};
+type RankingsProps = ReportContext &
+    Omit<ReportPopulation, 'conditionIds'> & {
+        variantId: string | null;
+        conditions: Choice[];
+        rows: { model: Choice; cells: ResultCell[] }[];
+    };
 
 export default function Rankings({
     control,
+    generatedAt,
     variants,
     variantId,
     conditions,
@@ -35,7 +35,7 @@ export default function Rankings({
     const selectedVariant = selection.pending ? pendingVariant(variants, query.get('variant')) : variantId;
     const eligible = rows.reduce((count, row) => count + row.cells.filter((cell) => cell.rank !== null).length, 0);
     const activeVariant = variants.some((v) => !v.archived);
-    const unavailable = !selectedVariant && query.has('variant');
+    const unavailable = selection.unavailable('variant', [selectedVariant]) > 0;
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
@@ -49,6 +49,7 @@ export default function Rankings({
                     {label(control)}
                 </p>
                 <EvidenceDownload controlId={control.id} />
+                <RefreshReport generatedAt={generatedAt} selection={selection} />
                 <fieldset className="mt-5 min-w-0 space-y-3">
                     <div className="flex flex-wrap items-end justify-between gap-3">
                         {variants.length > 0 && (

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { Choice } from '../types/evidence';
 import type { ReportPopulation } from '../types/results';
 import { router, usePage } from '@inertiajs/react';
@@ -39,12 +39,16 @@ export function useReportSelection(population: ReportPopulation) {
     function update(changes?: Record<string, string>) {
         const next = new URLSearchParams(changes ? query : '');
         for (const [key, value] of Object.entries(changes ?? {})) next.set(key, value || 'none');
+        load(next);
+    }
+    function load(next: URLSearchParams, replace = false) {
         setPending(next);
         setFailed(false);
         router.get(
             path + (next.size ? '?' + next : ''),
             {},
             {
+                replace,
                 preserveState: true,
                 preserveScroll: true,
                 onNetworkError: () => {
@@ -55,6 +59,22 @@ export function useReportSelection(population: ReportPopulation) {
             },
         );
     }
+    const reopen = useEffectEvent(() => load(reportQuery(search), true));
+    useLayoutEffect(() => {
+        // Inertia emits history navigation immediately after mounting the restored page.
+        const unsubscribe = router.on('navigate', ({ detail }) => {
+            if (detail.type === 'history') reopen();
+        });
+        function onShow(event: PageTransitionEvent) {
+            if (event.persisted) reopen();
+        }
+        window.addEventListener('pageshow', onShow);
+        return () => {
+            unsubscribe();
+            window.removeEventListener('pageshow', onShow);
+        };
+    }, []);
+
     function ids(key: string, options: Choice[], selected: string[]) {
         if (!pending) return selected;
         const explicit = pending.get(key)?.split(',');
@@ -62,8 +82,16 @@ export function useReportSelection(population: ReportPopulation) {
             .filter((option) => (explicit ? explicit.includes(option.id) : !option.archived))
             .map((option) => option.id);
     }
+    function unavailable(key: string, ids: (string | null)[]) {
+        const requested = new Set(query.get(key)?.split(','));
+        requested.delete('none');
+        requested.delete('');
+        for (const id of ids) if (id) requested.delete(id);
+        return pending ? 0 : requested.size;
+    }
     return {
         query,
+        unavailable,
         update,
         failed,
         pending,

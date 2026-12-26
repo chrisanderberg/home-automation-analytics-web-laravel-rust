@@ -13,6 +13,17 @@ async function holdReport(page: Page, pattern: string, change: () => Promise<unk
     return request.promise;
 }
 
+async function refreshReport(page: Page, hasTouch: boolean) {
+    const url = page.url();
+    const generated = page.locator('time');
+    const before = await generated.getAttribute('datetime');
+    const refresh = page.getByRole('button', { name: 'Refresh report' });
+    if (hasTouch) await refresh.tap();
+    else await refresh.press('Enter');
+    await page.locator(`time:not([datetime="${before}"])`).waitFor();
+    assert.equal(page.url(), url);
+}
+
 async function navigateControl(page: Page, hasTouch: boolean, destination: string) {
     step = `navigate within the control to ${destination}`;
     const control = new URL(page.url()).pathname.split('/')[2];
@@ -261,12 +272,24 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     await matrix.getByRole('cell', { name: /20\.13%.*Rank 1/ }).waitFor();
     assert.equal(await matrix.getByRole('cell', { name: 'No evidence' }).count(), 1);
 
-    step = 'reload to see both tied leaders and retain their ranks when sorted';
-    await page.reload();
+    step = 'refresh to see both tied leaders and retain their ranks when sorted';
+    await refreshReport(page, hasTouch);
     const leader = /20\.13%.*Rank 1.*Top rank/;
     await matrix.waitFor();
     assert.equal(await matrix.getByRole('cell', { name: leader }).count(), 2);
-    await list.click();
+    step = 'reopen the sorted Rankings list with current evidence through Back';
+    await page.goBack();
+    await items.filter({ hasText: leader }).nth(1).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('sort'), 'condition');
+    assert.equal(await variant.inputValue(), copied.get('evaluation variant Strict'));
+
+    const sortedRankings = page.url();
+    const generated = await page.locator('time').getAttribute('datetime');
+    await navigateControl(page, hasTouch, 'Experiment');
+    step = 'regenerate Rankings when returning from Experiment';
+    await page.goBack();
+    await page.waitForURL(sortedRankings);
+    await page.locator(`time:not([datetime="${generated}"])`).waitFor();
     await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Model' });
     assert.equal(await items.filter({ hasText: leader }).count(), 2);
 
@@ -278,11 +301,20 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     await warning.waitFor();
     assert.equal(await variant.inputValue(), '');
     assert.equal(await page.getByRole('table').count(), 0);
+    step = 'explain stale model and condition choices without discarding valid selections';
+    staleReport.searchParams.set('models', [copied.get('model Sunset'), crypto.randomUUID()].join(','));
+    staleReport.searchParams.set('conditions', [copied.get('condition All'), crypto.randomUUID()].join(','));
+    await page.goto(staleReport.href);
+    await page.getByText(/Selected models unavailable: 1/).waitFor();
+    await page.getByText(/Selected conditions unavailable: 1/).waitFor();
     await variant.selectOption({ label: 'Default' });
     await items.first().waitFor();
     await grid.click();
     await page.getByRole('table').waitFor();
     assert.equal(await warning.count(), 0);
+    assert.equal(await page.getByRole('cell', { name: 'No evidence' }).count(), 1);
+    await page.getByRole('button', { name: 'Restore defaults' }).click();
+    await page.waitForURL(/rankings$/);
     assert.equal(await page.getByRole('cell', { name: 'No evidence' }).count(), 2);
     await navigateControl(page, hasTouch, 'Evidence');
     step = 'review evidence before a second contribution arrives';
@@ -1025,8 +1057,13 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     assert(await swap.isDisabled());
     await held.continue();
     await page.waitForURL(/alternative=none/);
+    step = 'explain a missing baseline without assigning a default';
+    await page.goto(new URL('?baseline=' + crypto.randomUUID(), page.url()).href);
+    await page.getByRole('alert').filter({ hasText: 'The selected baseline is unavailable' }).waitFor();
+    assert.equal(await baseline.inputValue(), '');
     step = 'keep the missing baseline empty while changing alternative';
     await page.goto(new URL('?baseline=none', page.url()).href);
+    assert.equal(await page.getByRole('alert').count(), 0);
     const missingBaseline = await holdReport(page, '**/compare?*', () =>
         alternative.selectOption({ label: 'Strict (Archived)' }),
     );
@@ -1178,21 +1215,78 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await seedVariant(props.variants[0].id, [0, 20]);
     await table.click();
     await page.getByRole('row', { name: /Fixed.*60.00%/ }).waitFor();
+    step = 'refresh the sorted comparison and retain the current view';
+    await refreshReport(page, hasTouch);
+    await page.getByRole('row', { name: /Fixed.*40.00%/ }).waitFor();
+    await page.locator('th[aria-sort="ascending"]').filter({ hasText: 'Alternative rank' }).waitFor();
     await page.goto(bookmark);
     await slopes.waitFor();
     await table.click();
     await page.getByRole('row', { name: /Fixed.*40.00%/ }).waitFor();
 
-    step = 'identify archived models and conditions throughout a bookmarked comparison';
-    await navigateControl(page, hasTouch, 'Experiment');
-    for (const target of ['model Fixed', 'condition All']) {
-        const archive = page.getByRole('button', { name: 'Archive ' + target, exact: true });
+    const peer = await isolatedPage(page.context().browser()!, new URL(page.url()), page.viewportSize(), hasTouch);
+    const other = peer.page;
+    await other.goto(new URL('/controls/' + props.control.id, page.url()).href);
+    await editMetadata(other, [['model', 'Fixed', 'Corrected']]);
+    step = 'follow renamed and archived selections only on refresh';
+    await create(other, 'model', 'Temporary');
+    for (const target of ['model Corrected', 'condition All']) {
+        const archive = other.getByRole('button', { name: 'Archive ' + target, exact: true });
         await archive.click();
         await archive.waitFor({ state: 'hidden' });
     }
+    await page.getByRole('row', { name: /Fixed.*40.00%/ }).waitFor();
+    await refreshReport(page, hasTouch);
+    await page.getByRole('row', { name: /Corrected \(Archived\).*All \(Archived\).*40.00%/ }).waitFor();
     await page.goto(bookmark);
-    await slopes.getByText('Fixed (Archived)').waitFor();
-    await slopes.getByRole('button', { name: /Fixed \(Archived\) All \(Archived\)/ }).waitFor();
+    await slopes.getByText('Corrected (Archived)').waitFor();
+    await slopes.getByRole('button', { name: /Corrected \(Archived\) All \(Archived\)/ }).waitFor();
+    await table.click();
+    await page.getByRole('row', { name: /Corrected.*40.00%/ }).waitFor();
+    const sortedTable = page.url();
+    await page.goBack();
+    await slopes.waitFor();
+    await navigateControl(other, hasTouch, 'Evidence');
+    step = 'refresh chart, summary and exclusions after a reset';
+    const resetDefault = other.getByRole('button', { name: 'Reset Corrected / All / Default' });
+    await resetDefault.click();
+    await other.getByRole('button', { name: 'Confirm reset' }).click();
+    await resetDefault.waitFor({ state: 'hidden' });
+    assert(await slopes.isVisible());
+    await refreshReport(page, hasTouch);
+    await page.getByText('1 selected · 0 compared · 1 excluded').waitFor();
+    assert(await slopes.isHidden());
+    assert(await summary.isHidden());
+    await excluded
+        .getByText(/No evidence/)
+        .first()
+        .waitFor();
+
+    step = 'reopen the sorted Compare table after reset through Forward';
+    await page.goForward();
+    await page.waitForURL(sortedTable);
+    await page.getByText('1 selected · 0 compared · 1 excluded').waitFor();
+    assert(await summary.isHidden());
+
+    await navigateControl(other, hasTouch, 'Experiment');
+    step = 'leave a deleted selection empty despite a same-name replacement';
+    await models.getByRole('button', { name: 'Clear' }).click();
+    await page.getByText('Choose at least one model.').waitFor();
+    await models.getByLabel('Temporary').check();
+    await page.getByText('1 selected · 0 compared · 1 excluded').waitFor();
+    const stale = page.url();
+    await other.getByRole('button', { name: 'Delete model Temporary' }).click();
+    await other.getByRole('button', { name: 'Confirm deletion' }).click();
+    await other.getByRole('button', { name: 'Edit model Temporary' }).waitFor({ state: 'hidden' });
+    await create(other, 'model', 'Temporary');
+    await peer.close();
+    step = 'reconcile the deleted model on refresh and bookmark reopening';
+    await refreshReport(page, hasTouch);
+    await page.getByText(/Selected models unavailable: 1/).waitFor();
+    await page.goto(stale);
+    await page.getByText(/Selected models unavailable: 1/).waitFor();
+    await page.getByText('Choose at least one model.').waitFor();
+    assert(!(await models.getByLabel('Temporary').isChecked()));
 }
 
 async function retiredDrafts(page: Page, hasTouch: boolean) {

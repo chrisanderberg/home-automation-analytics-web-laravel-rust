@@ -17,6 +17,12 @@ export type ResultCell = {
     } | null;
 };
 
+export type ReportContext = {
+    control: Choice;
+    variants: Choice[];
+    generatedAt: number;
+};
+
 export type ReportPopulation = {
     modelOptions: Choice[];
     conditionOptions: Choice[];
