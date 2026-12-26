@@ -12,6 +12,7 @@ payloads and household data from reviews. Keep review output local.
 
 ## Project workflow
 
+- For acceptance corrections too, use `grill-with-docs`, `to-spec` and `to-tickets` before dispatching `implement-spec`.
 - For dispatch, escalation, handoffs, recording metrics and GitHub CLI access,
   follow the [assignment guide](docs/agents/assignments.md).
 - Use Matt Pocock's `grill-with-docs` to clarify behavior and `domain-modeling`

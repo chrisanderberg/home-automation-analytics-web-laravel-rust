@@ -1,5 +1,11 @@
 import type { Choice } from './evidence';
 
+export type RankScale = {
+    eligible: number;
+    counts: ReadonlyMap<number, number>;
+    fill(rank: number): string;
+};
+
 export type ResultCell = {
     score: string | null;
     precise: string | null;

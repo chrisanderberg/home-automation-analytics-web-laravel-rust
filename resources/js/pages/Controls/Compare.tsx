@@ -1,4 +1,4 @@
-import { RankBadge, RankLegend, rankScale, type RankScale } from '../../components/RankBadge';
+import { RankBadge, RankLegend, rankScale } from '../../components/RankBadge';
 import { RefreshReport, ReportFilters, action, label as choiceLabel } from '../../components/ReportFilters';
 import { pendingVariant, usePresentation, useReportSelection } from '../../components/report';
 import { useState } from 'react';
@@ -6,7 +6,7 @@ import { ControlNavigation } from '../../components/ControlNavigation';
 import { EvidenceDownload } from '../../components/EvidenceDownload';
 import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
-import type { ResultCell, ReportContext, ReportPopulation } from '../../types/results';
+import type { RankScale, ResultCell, ReportContext, ReportPopulation } from '../../types/results';
 
 type ReportPair = {
     model: Choice;
@@ -302,6 +302,10 @@ function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
                 points (pp). Arrows show places gained, lost or unchanged.
             </p>
             <RankLegend />
+            <p className="mt-1 text-sm">
+                Each variant colors the same shared pairs independently. Tied pairs take the color at the midpoint of
+                the places they share, so the same rank can have different colors.
+            </p>
             <div
                 role="group"
                 aria-label="Comparison view"
@@ -396,9 +400,9 @@ function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
     );
 }
 
-const up = { arrow: '↑', stroke: '#15695f', strokeDasharray: undefined };
-const down = { arrow: '↓', stroke: '#a44121', strokeDasharray: '8 5' };
-const level = { arrow: '→', stroke: '#475569', strokeDasharray: undefined };
+const up = { text: 'Climb', arrow: '↑', stroke: '#15695f', strokeDasharray: undefined };
+const down = { text: 'Fall', arrow: '↓', stroke: '#a44121', strokeDasharray: '8 5' };
+const level = { text: 'Unchanged', arrow: '→', stroke: '#475569', strokeDasharray: undefined };
 
 function movementPresentation(movement: number) {
     return movement > 0 ? up : movement < 0 ? down : level;
@@ -427,10 +431,10 @@ function Arrow({
 }
 
 function Movement({ value }: { value: number }) {
+    const direction = movementPresentation(value);
     const count = Math.abs(value);
-    const label =
-        value === 0 ? 'Unchanged' : `${value > 0 ? 'Climb' : 'Fall'} ${count} ${count === 1 ? 'place' : 'places'}`;
-    return <Arrow direction={movementPresentation(value)} count={count} label={label} />;
+    const label = `${direction.text} ${count} ${count === 1 ? 'place' : 'places'}`;
+    return <Arrow direction={direction} count={count} label={label} />;
 }
 
 function SlopeChart({

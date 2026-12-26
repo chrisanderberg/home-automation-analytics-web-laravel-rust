@@ -950,6 +950,12 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     for (const model of ['Light', 'Sunset'])
         await page.getByRole('row', { name: new RegExp(model + ' All 50.00% .* 2 80.00% .* 1') }).waitFor();
     await page.getByRole('row', { name: /Timer.*Unchanged/ }).waitFor();
+    step = 'read how ties affect rank colors in each variant';
+    const legend = page
+        .getByRole('paragraph')
+        .filter({ hasText: /Each variant colors the same shared pairs independently/i });
+    assert(await legend.isVisible());
+    assert.match(await legend.innerText(), /midpoint of the places they share.*same rank can have different colors/i);
     step = 'color each shared rank by its own tie group';
     const fixedRanks = rows.filter({ hasText: 'Fixed' }).getByText(/^[13]$/);
     const firstColor = 'rgb(117, 224, 102)';
@@ -969,7 +975,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     const down = 'rgb(164, 65, 33)';
     await movement(rows.filter({ hasText: 'Fixed' }), 'Fall 2 places', '↓ 2', down);
     await movement(rows.filter({ hasText: 'Light' }), 'Climb 1 place', '↑ 1', up);
-    await movement(rows.filter({ hasText: 'Timer' }), 'Unchanged', '→ 0', 'rgb(71, 85, 105)');
+    await movement(rows.filter({ hasText: 'Timer' }), 'Unchanged 0 places', '→ 0', 'rgb(71, 85, 105)');
     step = 'summarize movements over shared pairs';
     const summary = page.getByRole('region', { name: 'Rank movement' });
     await summary.getByText('↑ 2 · ↓ 1 · → 1').waitFor();
@@ -1045,7 +1051,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     assert.equal(last, unchanged);
     await slopes.getByRole('button', { name: /Fixed All 1 → 3 Fall/ }).waitFor();
     await movement(slopes, 'Fall 2 places', '↓ 2', down);
-    await slopes.getByRole('button', { name: /Timer All 4 → 4 Unchanged/ }).waitFor();
+    await slopes.getByRole('button', { name: /Timer All 4 → 4 Unchanged 0 places/ }).waitFor();
     for (const model of ['Light', 'Sunset']) {
         const pair = slopes.getByRole('button', { name: new RegExp(model + ' All 2 tied → 1 tied Climb') });
         if (hasTouch) await pair.tap();

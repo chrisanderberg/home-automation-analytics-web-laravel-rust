@@ -1,11 +1,11 @@
-import { RankBadge, RankLegend, rankScale, type RankScale } from '../../components/RankBadge';
+import { RankBadge, RankLegend, rankScale } from '../../components/RankBadge';
 import { compareHref, pendingVariant, usePresentation, useReportSelection } from '../../components/report';
 import { RefreshReport, ReportFilters, action, label } from '../../components/ReportFilters';
 import { ControlNavigation } from '../../components/ControlNavigation';
 import { EvidenceDownload } from '../../components/EvidenceDownload';
 import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
-import type { ResultCell, ReportContext, ReportPopulation } from '../../types/results';
+import type { RankScale, ResultCell, ReportContext, ReportPopulation } from '../../types/results';
 
 type RankingsProps = ReportContext &
     Omit<ReportPopulation, 'conditionIds'> & {

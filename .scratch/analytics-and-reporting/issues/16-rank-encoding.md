@@ -31,3 +31,27 @@ accessible names using disposable synthetic data. See the updated
 - `./verify full` passed in 334066 ms with 99 Rust tests, Rust formatting
   and Clippy, frontend types, formatting, lint and build, both Chromium
   viewports and 187 tooling tests.
+
+## Operator follow-up
+
+Keep the written rank color rules and worked examples in the glossary and
+spec. The [project workflow](../../../AGENTS.md#project-workflow) applies
+the full planning and dispatch sequence to acceptance corrections.
+
+## Review corrections
+
+Standards flagged the shared scale type and duplicate direction decisions.
+Both reports and the scale factory now use `RankScale` from `types/results.ts`.
+Compare selects the direction text, arrow and line style together.
+
+Spec flagged the missing accessible count for → 0. The stricter Chromium
+journey failed on the table arrow before the fix. After rebuilding assets,
+`npm run browser -- controls` passed at both viewport sizes with “Unchanged
+0 places” in the table and slope chart. TypeScript, formatting and lint passed.
+
+CodeRabbit flagged the missing explanation under the Compare legend. Both
+views now explain how each variant colors the shared pairs independently
+and how the midpoint of tied places can give the same rank different colors.
+The Chromium controls journey failed on the missing explanation before
+the change. After rebuilding, `npm run browser -- controls` passed at
+1280×800 and 375×812.

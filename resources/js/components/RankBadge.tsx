@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { RankScale } from '../types/results';
 
 function color(position: number) {
     const red = Math.round(71 + 184 * Math.min(1, position * 2));
@@ -6,7 +7,7 @@ function color(position: number) {
     return `rgb(${red}, ${green}, 102)`;
 }
 
-export function rankScale(ranks: (number | null)[]) {
+export function rankScale(ranks: (number | null)[]): RankScale {
     const counts = new Map<number, number>();
     let eligible = 0;
     for (const rank of ranks) {
@@ -22,8 +23,6 @@ export function rankScale(ranks: (number | null)[]) {
         },
     };
 }
-
-export type RankScale = ReturnType<typeof rankScale>;
 
 export function RankBadge({ scale, rank, children }: { scale: RankScale; rank: number; children?: ReactNode }) {
     return (
