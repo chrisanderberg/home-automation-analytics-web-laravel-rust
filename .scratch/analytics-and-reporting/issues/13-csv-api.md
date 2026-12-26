@@ -36,3 +36,9 @@ and after verification reported the original base was current. ./verify
 full passed in 321989 ms, including formatting, Clippy, 94 Rust tests,
 frontend checks and build, Chromium and 187 tooling tests. Independent
 review, CI and integration remain with the coordinator.
+
+Merged feature/analytics-and-reporting at 4ec2e248 into b9642427 without
+conflicts. The original ticket base is unchanged. Only the CSV API, its
+OpenAPI contract, tests and this ticket differ from the feature branch.
+./verify full passed in 297350 ms, including formatting, Clippy, 99 Rust
+tests, frontend checks and build, Chromium and 187 tooling tests.

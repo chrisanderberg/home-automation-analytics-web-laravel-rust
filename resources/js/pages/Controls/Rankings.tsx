@@ -1,21 +1,18 @@
-import { useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { compareHref, pendingVariant, usePresentation, useReportSelection } from '../../components/report';
+import { ReportFilters, action, label } from '../../components/ReportFilters';
+import { ControlNavigation } from '../../components/ControlNavigation';
+import { EvidenceDownload } from '../../components/EvidenceDownload';
 import { ScoreDetails } from '../../components/ScoreDetails';
 import type { Choice } from '../../types/evidence';
-import type { ResultCell } from '../../types/results';
+import type { ResultCell, ReportPopulation } from '../../types/results';
 
-type RankingsProps = {
+type RankingsProps = Omit<ReportPopulation, 'conditionIds'> & {
     control: Choice;
-    modelOptions: Choice[];
-    conditionOptions: Choice[];
-    modelIds: string[];
     variants: Choice[];
     variantId: string | null;
     conditions: Choice[];
     rows: { model: Choice; cells: ResultCell[] }[];
 };
-
-const action = 'cursor-pointer rounded px-2 py-1 font-semibold text-[#15695f] underline';
 
 export default function Rankings({
     control,
@@ -28,43 +25,41 @@ export default function Rankings({
     modelIds,
 }: RankingsProps) {
     const path = `/controls/${control.id}`;
-    const report = `${path}/rankings`;
-    const query = new URLSearchParams(usePage().url.split('?')[1]);
-    const custom = query.has('models') || query.has('conditions');
+    const selection = useReportSelection({
+        modelOptions,
+        conditionOptions,
+        modelIds,
+        conditionIds: conditions.map((c) => c.id),
+    });
+    const { query, custom, update } = selection;
+    const selectedVariant = selection.pending ? pendingVariant(variants, query.get('variant')) : variantId;
     const eligible = rows.reduce((count, row) => count + row.cells.filter((cell) => cell.rank !== null).length, 0);
     const activeVariant = variants.some((v) => !v.archived);
-    const unavailable = !variantId && query.has('variant');
-    const [busy, setBusy] = useState(false);
-    function update(key?: string, value?: string) {
-        if (key) query.set(key, value || 'none');
-        setBusy(true);
-        router.get(
-            key ? `${report}?${query}` : report,
-            {},
-            { preserveScroll: true, preserveState: true, onFinish: () => setBusy(false) },
-        );
-    }
+    const unavailable = !selectedVariant && query.has('variant');
     return (
         <div className="min-h-screen bg-[#f6f5f0] text-[#192f38]">
             <main className="mx-auto max-w-screen-2xl px-5 py-9 wrap-anywhere">
-                <Link className="font-semibold text-[#15695f] underline" href={path}>
-                    Back to control
-                </Link>
+                <ControlNavigation
+                    controlId={control.id}
+                    current="Rankings"
+                    compareHref={compareHref(path, selectedVariant, selection)}
+                />
                 <h1 className="mt-7 mb-3 font-serif text-4xl">Rankings</h1>
                 <p className={control.archived ? 'rounded bg-amber-100 p-3 font-bold text-amber-950' : 'font-semibold'}>
                     {label(control)}
                 </p>
-                <fieldset disabled={busy} className="mt-5 min-w-0 space-y-3">
+                <EvidenceDownload controlId={control.id} />
+                <fieldset className="mt-5 min-w-0 space-y-3">
                     <div className="flex flex-wrap items-end justify-between gap-3">
                         {variants.length > 0 && (
                             <label className="min-w-0 font-semibold">
                                 Evaluation variant
                                 <select
                                     className="mt-1 block max-w-full rounded-lg border border-slate-400 bg-white p-2"
-                                    value={variantId ?? ''}
-                                    onChange={(event) => update('variant', event.target.value)}
+                                    value={selectedVariant ?? ''}
+                                    onChange={(event) => update({ variant: event.target.value })}
                                 >
-                                    {!variantId && (
+                                    {!selectedVariant && (
                                         <option value="" disabled>
                                             Choose a variant
                                         </option>
@@ -92,35 +87,26 @@ export default function Rankings({
                     {unavailable && (
                         <p role="alert">The selected evaluation variant is unavailable. Choose another variant.</p>
                     )}
-                    <div className="grid gap-3 md:grid-cols-2">
-                        <PopulationChoices
-                            kind="model"
-                            options={modelOptions}
-                            ids={modelIds}
-                            change={(ids) => update('models', ids.join(','))}
-                        />
-                        <PopulationChoices
-                            kind="condition"
-                            options={conditionOptions}
-                            ids={conditions.map((c) => c.id)}
-                            change={(ids) => update('conditions', ids.join(','))}
-                        />
-                    </div>
+                    <ReportFilters
+                        modelOptions={modelOptions}
+                        conditionOptions={conditionOptions}
+                        modelIds={selection.modelIds}
+                        conditionIds={selection.conditionIds}
+                        variants={variants}
+                        path={path}
+                        update={update}
+                    />
                 </fieldset>
-                {(!modelOptions.length || !conditionOptions.length || !variants.length) && (
-                    <p className="mt-3">
-                        Add missing definitions in{' '}
-                        <Link className="underline" href={path}>
-                            Experiment
-                        </Link>
-                        .
-                    </p>
+                {selection.failed && <p role="alert">Could not load the rankings. Try again.</p>}
+                {!selection.pending && (
+                    <>
+                        <p role="status" className="mt-4 font-semibold">
+                            {custom ? 'Custom population' : 'Default population'}
+                            {variantId && ` · ${eligible} of ${modelIds.length * conditions.length} pairs eligible`}
+                        </p>
+                        {rows.length > 0 && <Results rows={rows} conditions={conditions} eligible={eligible} />}
+                    </>
                 )}
-                <p role="status" className="mt-4 font-semibold">
-                    {custom ? 'Custom population' : 'Default population'}
-                    {variantId && ` · ${eligible} of ${modelIds.length * conditions.length} pairs eligible`}
-                </p>
-                {rows.length > 0 && <Results rows={rows} conditions={conditions} eligible={eligible} />}
             </main>
         </div>
     );
@@ -165,7 +151,8 @@ function Result({
 type Population = Pick<RankingsProps, 'rows' | 'conditions'> & { eligible: number };
 
 function Results({ rows, conditions, eligible }: Population) {
-    const [view, setView] = useState('Matrix');
+    const { query, present } = usePresentation();
+    const view = query.get('view') === 'list' ? 'List' : 'Matrix';
     return (
         <>
             <div
@@ -178,7 +165,7 @@ function Results({ rows, conditions, eligible }: Population) {
                         type="button"
                         key={name}
                         aria-pressed={view === name}
-                        onClick={() => setView(name)}
+                        onClick={() => present({ view: name.toLowerCase() })}
                         className="min-h-11 rounded-md px-5 font-semibold text-teal-900 aria-pressed:bg-teal-800 aria-pressed:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
                     >
                         {name}
@@ -252,7 +239,8 @@ function Results({ rows, conditions, eligible }: Population) {
 }
 
 function RankingList({ rows, conditions, eligible }: Population) {
-    const [sort, setSort] = useState('rank');
+    const { query, present } = usePresentation();
+    const sort = query.get('sort') ?? 'rank';
     const pairs = rows.flatMap(({ model, cells }) =>
         cells.map((cell, index) => ({ model, condition: conditions[index], cell })),
     );
@@ -268,7 +256,7 @@ function RankingList({ rows, conditions, eligible }: Population) {
                 <select
                     className="min-h-11 rounded-lg border border-slate-400 bg-white p-2"
                     value={sort}
-                    onChange={(event) => setSort(event.target.value)}
+                    onChange={(event) => present({ sort: event.target.value })}
                 >
                     <option value="rank">Global rank</option>
                     <option value="model">Model</option>
@@ -290,72 +278,5 @@ function RankingList({ rows, conditions, eligible }: Population) {
                 ))}
             </ul>
         </>
-    );
-}
-
-function label(choice: Choice) {
-    return choice.name + (choice.archived ? ' (Archived)' : '');
-}
-
-function PopulationChoices({
-    kind,
-    options,
-    ids,
-    change,
-}: {
-    kind: 'model' | 'condition';
-    options: Choice[];
-    ids: string[];
-    change: (ids: string[]) => void;
-}) {
-    const selected = new Set(ids);
-    const excluded = options.filter((option) => option.archived && !selected.has(option.id));
-    return (
-        <fieldset className="min-w-0 rounded-lg border border-slate-300 bg-white p-3">
-            <legend className="font-semibold">{kind === 'model' ? 'Models' : 'Conditions'}</legend>
-            {!options.length ? (
-                <p>No {kind}s defined.</p>
-            ) : (
-                <>
-                    <div className="mb-1 flex flex-wrap gap-2">
-                        <button className={action} onClick={() => change(options.map((o) => o.id))}>
-                            Select all
-                        </button>
-                        <button className={action} onClick={() => change([])}>
-                            Clear
-                        </button>
-                    </div>
-                    {!options.some((o) => !o.archived) && (
-                        <p>
-                            No active {kind}s. Select an archived {kind} to include it.
-                        </p>
-                    )}
-                    <div className="flex flex-wrap gap-x-4">
-                        {options.map((option) => (
-                            <label key={option.id} className="flex items-center gap-2 py-2">
-                                <input
-                                    type="checkbox"
-                                    checked={selected.has(option.id)}
-                                    onChange={(event) =>
-                                        change(
-                                            event.target.checked
-                                                ? [...ids, option.id]
-                                                : ids.filter((id) => id !== option.id),
-                                        )
-                                    }
-                                />
-                                {label(option)}
-                            </label>
-                        ))}
-                    </div>
-                    {excluded.length > 0 && (
-                        <p className="text-sm text-slate-600">
-                            Archived {kind}s excluded: {excluded.map((o) => o.name).join(', ')}
-                        </p>
-                    )}
-                    {!ids.length && <p className="font-semibold">Choose at least one {kind}.</p>}
-                </>
-            )}
-        </fieldset>
     );
 }

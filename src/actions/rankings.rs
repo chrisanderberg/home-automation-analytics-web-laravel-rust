@@ -29,16 +29,16 @@ pub struct Row {
 
 #[derive(Serialize)]
 pub struct Exclusion {
-    model: String,
-    condition: String,
+    model: Choice,
+    condition: Choice,
     baseline: Cell,
     alternative: Cell,
 }
 
 #[derive(Serialize)]
 pub struct Comparison {
-    model: String,
-    condition: String,
+    model: Choice,
+    condition: Choice,
     baseline: Cell,
     alternative: Cell,
     change: String,
@@ -107,16 +107,16 @@ pub fn compare(
             let alternative = Cell::estimate(alternative.get(&pair));
             let (Some(before), Some(after)) = (&baseline.exact, &alternative.exact) else {
                 exclusions.push(Exclusion {
-                    model: model.name.clone(),
-                    condition: condition.name.clone(),
+                    model: model.clone(),
+                    condition: condition.clone(),
                     baseline,
                     alternative,
                 });
                 continue;
             };
             rows.push(Comparison {
-                model: model.name.clone(),
-                condition: condition.name.clone(),
+                model: model.clone(),
+                condition: condition.clone(),
                 change: after.change_from(before),
                 baseline,
                 alternative,
@@ -132,10 +132,45 @@ pub fn compare(
     (rows, exclusions)
 }
 
+pub async fn population_options(id: Uuid) -> laravel::Result<(Vec<Choice>, Vec<Choice>)> {
+    let models = db::query!("SELECT id, name, archived FROM strategy_models WHERE control_id = {id} ORDER BY name_key")
+        .select_as::<Choice>()
+        .await?;
+    let conditions = db::query!("SELECT id, name, archived FROM conditions WHERE control_id = {id} ORDER BY name_key")
+        .select_as::<Choice>()
+        .await?;
+    Ok((models, conditions))
+}
+
+pub fn selected(options: &[Choice], filter: Option<&str>) -> Vec<Choice> {
+    let Some(filter) = filter else {
+        return options.iter().filter(|choice| !choice.archived).cloned().collect();
+    };
+    let ids: std::collections::HashSet<_> = filter.split(',').collect();
+    options
+        .iter()
+        .filter(|choice| ids.contains(choice.id.to_string().as_str()))
+        .cloned()
+        .collect()
+}
+
 pub async fn evaluation_variants(id: Uuid) -> laravel::Result<Vec<Choice>> {
     db::query!("SELECT id, name, archived FROM evaluation_variants WHERE control_id = {id} ORDER BY name_key")
         .select_as::<Choice>()
         .await
+}
+
+pub fn selected_variant(variants: &[Choice], requested: Option<&str>, exclude: Option<Uuid>) -> Option<Uuid> {
+    variants
+        .iter()
+        .find(|v| {
+            Some(v.id) != exclude
+                && match requested {
+                    Some(id) => v.id.to_string() == id,
+                    None => !v.archived,
+                }
+        })
+        .map(|v| v.id)
 }
 
 pub async fn totals(id: Uuid, variant: Uuid) -> laravel::Result<Vec<Totals>> {
