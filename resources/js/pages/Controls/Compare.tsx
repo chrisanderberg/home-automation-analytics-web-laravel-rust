@@ -1,3 +1,4 @@
+import { RankBadge, RankLegend, rankScale, type RankScale } from '../../components/RankBadge';
 import { RefreshReport, ReportFilters, action, label as choiceLabel } from '../../components/ReportFilters';
 import { pendingVariant, usePresentation, useReportSelection } from '../../components/report';
 import { useState } from 'react';
@@ -213,17 +214,22 @@ function MovementSummary({ summary, rows }: { summary: Summary; rows: Row[] }) {
                 Rank movement
             </h2>
             <p>
-                {climbs} {climbs === 1 ? 'climb' : 'climbs'} · {falls} {falls === 1 ? 'fall' : 'falls'} · {unchanged}{' '}
-                unchanged
+                Pairs · <Arrow direction={up} count={climbs} label={`${climbs} ${climbs === 1 ? 'climb' : 'climbs'}`} />{' '}
+                · <Arrow direction={down} count={falls} label={`${falls} ${falls === 1 ? 'fall' : 'falls'}`} /> ·{' '}
+                <Arrow direction={level} count={unchanged} label={`${unchanged} unchanged`} />
             </p>
             <p>{leadersChanged ? 'Rank-one pairs changed.' : 'Rank-one pairs stayed the same.'}</p>
             <dl className="mt-3 grid gap-3 sm:grid-cols-2">
                 <div>
-                    <dt className="font-semibold">Largest climb</dt>
+                    <dt className="font-semibold">
+                        Largest <Arrow direction={up} label="climb" />
+                    </dt>
                     <dd>{largest(summary.largestClimb)}</dd>
                 </div>
                 <div>
-                    <dt className="font-semibold">Largest fall</dt>
+                    <dt className="font-semibold">
+                        Largest <Arrow direction={down} label="fall" />
+                    </dt>
                     <dd>{largest(summary.largestFall)}</dd>
                 </div>
             </dl>
@@ -279,6 +285,10 @@ function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
     const column = (Object.keys(columns) as Column[]).find((key) => key === query.get('sort')) ?? 'Model';
     const sort = { column, descending: query.get('direction') === 'desc' };
     const value = columns[sort.column];
+    const scales = {
+        baseline: rankScale(rows.map((row) => row.baseline.rank)),
+        alternative: rankScale(rows.map((row) => row.alternative.rank)),
+    };
     const sorted = [...rows].sort((a, b) => {
         const left = value(a),
             right = value(b);
@@ -289,8 +299,9 @@ function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
         <>
             <p>
                 Ranks use only pairs rankable in both variants. Change is alternative minus baseline in percentage
-                points (pp). A positive movement means a climb.
+                points (pp). Arrows show places gained, lost or unchanged.
             </p>
+            <RankLegend />
             <div
                 role="group"
                 aria-label="Comparison view"
@@ -308,7 +319,7 @@ function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
                 ))}
             </div>
             {view === 'Slope chart' ? (
-                <SlopeChart rows={sorted} labels={labels} />
+                <SlopeChart scales={scales} rows={sorted} labels={labels} />
             ) : (
                 <div className="overflow-x-auto rounded-xl bg-white">
                     <table className="w-full text-left tabular-nums [&_td]:p-3 [&_th]:p-3">
@@ -356,7 +367,9 @@ function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
                                         <td>
                                             <Score pair={row} side="baseline" labels={labels} eligible={rows.length} />
                                         </td>
-                                        <td>{baseline.rank}</td>
+                                        <td>
+                                            <RankBadge scale={scales.baseline} rank={baseline.rank} />
+                                        </td>
                                         <td>
                                             <Score
                                                 pair={row}
@@ -365,10 +378,12 @@ function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
                                                 eligible={rows.length}
                                             />
                                         </td>
-                                        <td>{alternative.rank}</td>
+                                        <td>
+                                            <RankBadge scale={scales.alternative} rank={alternative.rank} />
+                                        </td>
                                         <td className="whitespace-nowrap">{change} pp</td>
                                         <td className="font-semibold whitespace-nowrap">
-                                            {movementPresentation(movement).label}
+                                            <Movement value={movement} />
                                         </td>
                                     </tr>
                                 );
@@ -381,29 +396,57 @@ function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
     );
 }
 
+const up = { arrow: '↑', stroke: '#15695f', strokeDasharray: undefined };
+const down = { arrow: '↓', stroke: '#a44121', strokeDasharray: '8 5' };
+const level = { arrow: '→', stroke: '#475569', strokeDasharray: undefined };
+
 function movementPresentation(movement: number) {
-    if (movement > 0) {
-        return { direction: 'Climb', label: `Climb +${movement}`, stroke: '#15695f', strokeDasharray: undefined };
-    }
-    if (movement < 0) {
-        return { direction: 'Fall', label: `Fall ${movement}`, stroke: '#a44121', strokeDasharray: '8 5' };
-    }
-    return { direction: 'Unchanged', label: 'Unchanged 0', stroke: '#475569', strokeDasharray: undefined };
+    return movement > 0 ? up : movement < 0 ? down : level;
 }
 
-function SlopeChart({ rows, labels }: { rows: Row[]; labels: Labels }) {
+function Arrow({
+    direction,
+    count,
+    label,
+}: {
+    direction: ReturnType<typeof movementPresentation>;
+    count?: number;
+    label: string;
+}) {
+    return (
+        <span
+            role="img"
+            aria-label={label}
+            className="font-semibold whitespace-nowrap"
+            style={{ color: direction.stroke }}
+        >
+            {direction.arrow}
+            {count !== undefined && ` ${count}`}
+        </span>
+    );
+}
+
+function Movement({ value }: { value: number }) {
+    const count = Math.abs(value);
+    const label =
+        value === 0 ? 'Unchanged' : `${value > 0 ? 'Climb' : 'Fall'} ${count} ${count === 1 ? 'place' : 'places'}`;
+    return <Arrow direction={movementPresentation(value)} count={count} label={label} />;
+}
+
+function SlopeChart({
+    rows,
+    labels,
+    scales,
+}: {
+    rows: Row[];
+    labels: Labels;
+    scales: { baseline: RankScale; alternative: RankScale };
+}) {
     const [selected, setSelected] = useState<Row | null>(null);
-    const counts = { baseline: new Map<number, number>(), alternative: new Map<number, number>() };
-    for (const row of rows) {
-        for (const side of ['baseline', 'alternative'] as const) {
-            const rank = row[side].rank;
-            counts[side].set(rank, (counts[side].get(rank) ?? 0) + 1);
-        }
+    function label(side: keyof typeof scales, rank: number) {
+        return scales[side].counts.get(rank) === 1 ? String(rank) : `${rank} tied`;
     }
-    function label(side: keyof typeof counts, rank: number) {
-        return counts[side].get(rank) === 1 ? String(rank) : `${rank} tied`;
-    }
-    const last = Math.max(...counts.baseline.keys(), ...counts.alternative.keys());
+    const last = Math.max(...scales.baseline.counts.keys(), ...scales.alternative.counts.keys());
     const height = Math.max(144, (last - 1) * 36);
     const y = (rank: number) => (last === 1 ? height / 2 : ((rank - 1) * height) / (last - 1));
     return (
@@ -418,13 +461,15 @@ function SlopeChart({ rows, labels }: { rows: Row[]; labels: Labels }) {
                 </div>
                 <div className="relative mx-16 my-6 text-sm" style={{ height }} aria-hidden="true">
                     {(['baseline', 'alternative'] as const).map((side) =>
-                        Array.from(counts[side].keys(), (rank) => (
+                        Array.from(scales[side].counts.keys(), (rank) => (
                             <span
                                 key={side + rank}
                                 style={{ top: y(rank) }}
                                 className={`absolute -translate-y-1/2 font-semibold whitespace-nowrap ${side === 'baseline' ? 'right-full pr-3' : 'left-full pl-3'}`}
                             >
-                                {label(side, rank)}
+                                <RankBadge scale={scales[side]} rank={rank}>
+                                    {label(side, rank)}
+                                </RankBadge>
                             </span>
                         )),
                     )}
@@ -447,13 +492,14 @@ function SlopeChart({ rows, labels }: { rows: Row[]; labels: Labels }) {
                             );
                         })}
                         {(['baseline', 'alternative'] as const).map((side) =>
-                            Array.from(counts[side].keys(), (rank) => (
+                            Array.from(scales[side].counts.keys(), (rank) => (
                                 <circle
                                     key={side + rank}
                                     cx={side === 'baseline' ? 0 : '100%'}
                                     cy={y(rank)}
                                     r={5}
-                                    fill="#192f38"
+                                    fill={scales[side].fill(rank)}
+                                    stroke="#192f38"
                                 />
                             )),
                         )}
@@ -479,7 +525,7 @@ function SlopeChart({ rows, labels }: { rows: Row[]; labels: Labels }) {
                                     {label('baseline', row.baseline.rank)} →{' '}
                                     {label('alternative', row.alternative.rank)}
                                 </strong>
-                                {movementPresentation(row.movement).direction}
+                                <Movement value={row.movement} />
                             </span>
                         </button>
                     ))}

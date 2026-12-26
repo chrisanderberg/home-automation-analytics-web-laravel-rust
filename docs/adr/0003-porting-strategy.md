@@ -1,5 +1,7 @@
 # Preserve observable behavior on a fresh Rust installation
 
+Status: Historical. The initial port is complete. This Rust project now defines product behavior.
+
 The Go application already captures accepted operator workflows and external client contracts. Plan and deliver equivalent Rust features before adding reports, while allowing the Rust implementation to follow Laravel conventions. A fresh installation avoids coupling the Rust schema to Go storage and migration history.
 
 ## Consequences

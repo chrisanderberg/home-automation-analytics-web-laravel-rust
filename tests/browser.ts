@@ -6,6 +6,10 @@ import { chromium, type Browser, type Locator, type Page, type Route } from 'pla
 
 let step = 'read journey arguments';
 
+async function backgrounds(labels: Locator) {
+    return labels.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundColor));
+}
+
 async function holdReport(page: Page, pattern: string, change: () => Promise<unknown>) {
     const request = Promise.withResolvers<Route>();
     await page.route(pattern, (route) => request.resolve(route), { times: 1 });
@@ -233,6 +237,8 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     assert.equal(await items.count(), 2);
     assert.match(await items.first().innerText(), ranked);
     assert.match(await items.last().innerText(), missing);
+    assert.deepEqual(await backgrounds(items.getByText(/^Rank /)), ['rgb(255, 224, 102)']);
+    assert.deepEqual(await backgrounds(items.getByText('No evidence', { exact: true })), ['rgba(0, 0, 0, 0)']);
     await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Condition' });
     step = 'bookmark the Rankings list with its sort order';
     await page.waitForURL(/sort=condition/);
@@ -258,6 +264,7 @@ async function resetDuringIngestion(page: Page, copied: Map<string, string>, has
     const leader = /20\.13%.*Rank 1.*Top rank/;
     await matrix.waitFor();
     assert.equal(await matrix.getByRole('cell', { name: leader }).count(), 2);
+    assert.deepEqual(await backgrounds(matrix.getByText(/^Rank /)), ['rgb(255, 224, 102)', 'rgb(255, 224, 102)']);
     step = 'reopen the sorted Rankings list with current evidence through Back';
     await page.goBack();
     await items.filter({ hasText: leader }).nth(1).waitFor();
@@ -842,17 +849,20 @@ async function rankingPopulation(page: Page, url: URL, hasTouch: boolean) {
     await link('Rankings').click();
     const weekend = (rank: number) => page.getByRole('cell', { name: new RegExp(`50.00%.*Rank ${rank}`) });
     await weekend(2).waitFor();
+    assert.deepEqual(await backgrounds(weekend(2).getByText(/^Rank /)), ['rgb(255, 164, 102)']);
     const conditions = page.getByRole('group', { name: 'Conditions' });
     const all = conditions.getByRole('checkbox', { name: 'All', exact: true });
     if (hasTouch) await all.tap();
     else await all.press('Space');
     await weekend(1).waitFor();
+    assert.deepEqual(await backgrounds(weekend(1).getByText(/^Rank /)), ['rgb(255, 224, 102)']);
     await page.getByText(/Custom population.*1 of 1 pairs eligible/).waitFor();
     await conditions.getByRole('button', { name: 'Clear' }).click();
     await page.getByText('Choose at least one condition.').waitFor();
     assert.equal(await page.getByRole('table').count(), 0);
     await conditions.getByRole('button', { name: 'Select all' }).click();
     await weekend(2).waitFor();
+    assert.deepEqual(await backgrounds(weekend(2).getByText(/^Rank /)), ['rgb(255, 164, 102)']);
     await navigateControl(page, hasTouch, 'Experiment');
     step = 'include archived-only definitions on a retired control';
     for (const target of ['model Timer', 'condition Weekend', 'evaluation variant Default', 'control']) {
@@ -871,6 +881,7 @@ async function rankingPopulation(page: Page, url: URL, hasTouch: boolean) {
     await page.getByRole('checkbox', { name: 'Weekend (Archived)' }).click();
     await page.getByRole('columnheader', { name: 'Weekend (Archived)' }).waitFor();
     await weekend(2).waitFor();
+    assert.deepEqual(await backgrounds(weekend(2).getByText(/^Rank /)), ['rgb(255, 164, 102)']);
     step = 'inspect archived choices in the custom rankings list';
     await button('List').click();
     const archived = page.getByRole('listitem').filter({ hasText: 'Weekend (Archived)' });
@@ -935,13 +946,35 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     assert(await baseline.locator('option', { hasText: 'Strict' }).isDisabled());
     const rows = page.locator('tbody tr');
     assert.equal(await rows.count(), 4);
-    await page.getByRole('row', { name: /Fixed All 60.00% .* 1 70.00% .* 3 [+]10.00 pp Fall -2/ }).waitFor();
+    await page.getByRole('row', { name: /Fixed All 60.00% .* 1 70.00% .* 3 [+]10.00 pp Fall 2 places/ }).waitFor();
     for (const model of ['Light', 'Sunset'])
         await page.getByRole('row', { name: new RegExp(model + ' All 50.00% .* 2 80.00% .* 1') }).waitFor();
     await page.getByRole('row', { name: /Timer.*Unchanged/ }).waitFor();
+    step = 'color each shared rank by its own tie group';
+    const fixedRanks = rows.filter({ hasText: 'Fixed' }).getByText(/^[13]$/);
+    const firstColor = 'rgb(117, 224, 102)';
+    const thirdColor = 'rgb(255, 194, 102)';
+    const tiedFirst = 'rgb(163, 224, 102)';
+    const middle = 'rgb(255, 224, 102)';
+    assert.deepEqual(await backgrounds(fixedRanks), [firstColor, thirdColor]);
+    const tiedRanks = rows.filter({ hasText: /Light|Sunset/ }).getByText(/^[12]$/);
+    assert.deepEqual(await backgrounds(tiedRanks), [middle, tiedFirst, middle, tiedFirst]);
+    step = 'read colored movement arrows and their accessible names';
+    async function movement(scope: Locator, name: string, arrow: string, color: string) {
+        const indicator = scope.getByRole('img', { name, exact: true });
+        assert.equal(await indicator.innerText(), arrow);
+        assert.equal(await indicator.evaluate((node) => getComputedStyle(node).color), color);
+    }
+    const up = 'rgb(21, 105, 95)';
+    const down = 'rgb(164, 65, 33)';
+    await movement(rows.filter({ hasText: 'Fixed' }), 'Fall 2 places', '↓ 2', down);
+    await movement(rows.filter({ hasText: 'Light' }), 'Climb 1 place', '↑ 1', up);
+    await movement(rows.filter({ hasText: 'Timer' }), 'Unchanged', '→ 0', 'rgb(71, 85, 105)');
     step = 'summarize movements over shared pairs';
     const summary = page.getByRole('region', { name: 'Rank movement' });
-    await summary.getByText('2 climbs · 1 fall · 1 unchanged').waitFor();
+    await summary.getByText('↑ 2 · ↓ 1 · → 1').waitFor();
+    await movement(summary, '2 climbs', '↑ 2', up);
+    await movement(summary, '1 fall', '↓ 1', down);
     const extremes = summary.getByRole('definition');
     assert.deepEqual(await extremes.allInnerTexts(), ['1 place\nLight · All\nSunset · All', '2 places\nFixed · All']);
     step = 'account for excluded pairs and explain each variant';
@@ -979,6 +1012,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     if (hasTouch) await sort.tap();
     else await sort.press('Enter');
     await rows.first().filter({ hasText: 'Light' }).waitFor();
+    assert.deepEqual(await backgrounds(fixedRanks), [firstColor, thirdColor]);
     step = 'trace shared ranks including two pairs on the same slope';
     const chart = page.getByRole('button', { name: 'Slope chart', exact: true });
     const table = page.getByRole('button', { name: 'Table', exact: true });
@@ -986,10 +1020,15 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     else await chart.press('Enter');
     const slopes = page.getByRole('figure', { name: 'Shared ranks' });
     await slopes.waitFor();
-    await summary.getByText('2 climbs · 1 fall · 1 unchanged').waitFor();
+    await summary.getByText('↑ 2 · ↓ 1 · → 1').waitFor();
     assert(await rows.first().isHidden());
     assert.equal(await slopes.getByRole('button').count(), 4);
     assert(await slopes.getByText('Absent').isHidden());
+    const endpointColors = () =>
+        slopes.locator('circle').evaluateAll((dots) => dots.map((dot) => getComputedStyle(dot).fill).sort());
+    const lastColor = 'rgb(255, 134, 102)';
+    assert.deepEqual(await endpointColors(), [firstColor, middle, lastColor, tiedFirst, thirdColor, lastColor].sort());
+    assert.deepEqual(await backgrounds(slopes.getByText('2 tied', { exact: true })), [middle]);
     // Read the rendered slopes from top to bottom on the baseline axis.
     const paths = await slopes.locator('svg line').evaluateAll((lines) =>
         lines
@@ -1005,6 +1044,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     assert.deepEqual(overlap, [second, alternativeLeader]);
     assert.equal(last, unchanged);
     await slopes.getByRole('button', { name: /Fixed All 1 → 3 Fall/ }).waitFor();
+    await movement(slopes, 'Fall 2 places', '↓ 2', down);
     await slopes.getByRole('button', { name: /Timer All 4 → 4 Unchanged/ }).waitFor();
     for (const model of ['Light', 'Sunset']) {
         const pair = slopes.getByRole('button', { name: new RegExp(model + ' All 2 tied → 1 tied Climb') });
@@ -1025,11 +1065,13 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     step = 'read swapped slopes';
     await slopes.getByRole('button', { name: /Fixed All 3 → 1 Climb/ }).waitFor();
     await slopes.getByRole('button', { name: /Light All 1 tied → 2 tied Fall/ }).waitFor();
-    await summary.getByText('1 climb · 2 falls · 1 unchanged').waitFor();
+    await summary.getByText('↑ 1 · ↓ 2 · → 1').waitFor();
     await table.click();
     step = 'read swapped table';
-    await page.getByRole('row', { name: /Fixed All 70.00% .* 3 60.00% .* 1 -10.00 pp Climb [+]2/ }).waitFor();
+    await page.getByRole('row', { name: /Fixed All 70.00% .* 3 60.00% .* 1 -10.00 pp Climb 2 places/ }).waitFor();
     assert.equal(await rows.count(), 4);
+    await movement(rows.filter({ hasText: 'Fixed' }), 'Climb 2 places', '↑ 2', up);
+    assert.deepEqual(await backgrounds(fixedRanks), [thirdColor, firstColor]);
     assert.deepEqual(await extremes.allInnerTexts(), ['2 places\nFixed · All', '1 place\nLight · All\nSunset · All']);
     await disclosure.click();
     assert.match(await absent.innerText(), /Baseline.*Strict.*No evidence.*Alternative.*Default.*90.00%/s);
@@ -1071,7 +1113,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await page.waitForURL('**/compare');
     assert.equal(await alternative.inputValue(), '');
     await alternative.selectOption({ label: 'Strict (Archived)' });
-    await page.getByRole('row', { name: /Fixed.*Fall -2/ }).waitFor();
+    await page.getByRole('row', { name: /Fixed.*Fall 2 places/ }).waitFor();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     step = 'change both variants before the first comparison returns';
     await page.getByRole('link', { name: 'Experiment' }).click();
@@ -1079,7 +1121,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await create(page, 'evaluation variant', 'Zero');
     await compare.click();
     await alternative.selectOption({ label: 'Strict (Archived)' });
-    const original = page.getByRole('row', { name: /Fixed.*Fall -2/ });
+    const original = page.getByRole('row', { name: /Fixed.*Fall 2 places/ });
     await original.waitFor();
     const network = await page.context().newCDPSession(page);
     await network.send('Network.emulateNetworkConditions', {
@@ -1096,6 +1138,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await filters.getByLabel('Light').uncheck();
     await filters.getByLabel('Sunset').uncheck();
     await page.getByText('4 selected · 2 compared · 2 excluded').waitFor();
+    assert.deepEqual(await endpointColors(), [tiedFirst, tiedFirst, 'rgb(255, 164, 102)', 'rgb(255, 164, 102)'].sort());
     await page.goBack();
     await page.getByText('6 selected · 4 compared · 2 excluded').waitFor();
     await slopes.waitFor();
@@ -1144,11 +1187,11 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await seedVariant(zero, [0, 75, 75, 60, 30]);
     await alternative.selectOption({ label: 'Strict (Archived)' });
     await summary.getByText('Rank-one pairs changed.').waitFor();
-    await summary.getByText('1 climb · 1 fall · 2 unchanged').waitFor();
+    await summary.getByText('↑ 1 · ↓ 1 · → 2').waitFor();
     step = 'compare identical ranks with different scores';
     await alternative.selectOption({ label: 'Wide' });
     await summary.getByText('Rank-one pairs stayed the same.').waitFor();
-    await summary.getByText('0 climbs · 0 falls · 4 unchanged').waitFor();
+    await summary.getByText('↑ 0 · ↓ 0 · → 4').waitFor();
     assert.deepEqual(await extremes.allInnerTexts(), ['None', 'None']);
 
     step = 'carry an archived baseline and an empty model selection into Compare';
@@ -2059,7 +2102,7 @@ async function analyticsTrial(page: Page, cwd: string, hasTouch: boolean, restor
     step = 'compare the selected population and inspect exclusions';
     await navigateControl(page, hasTouch, 'Compare');
     await page.getByText('6 selected · 3 compared · 3 excluded').waitFor();
-    await page.getByText('1 climb · 2 falls · 0 unchanged').waitFor();
+    await page.getByText('↑ 1 · ↓ 2 · → 0').waitFor();
     await page.locator('summary').filter({ hasText: 'Excluded pairs' }).click();
     const excluded = page.getByRole('list', { name: 'Excluded pairs' }).getByRole('listitem');
     await excluded.filter({ hasText: /Sunset.*Weekday.*Insufficient evidence/s }).waitFor();

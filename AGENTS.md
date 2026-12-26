@@ -3,7 +3,8 @@
 Read [PROJECT.md](PROJECT.md) for the operator's goals and [GLOSSARY.md](GLOSSARY.md)
 for the agreed language. Both describe the intended product. Check the current
 Rust code, tests and feature spec before claiming a behavior is implemented.
-See the [port guide](docs/port.md) for the Go reference and approved porting strategy.
+This Rust project is authoritative. Keep design decisions here. Other projects
+are experiments described in the [historical port guide](docs/port.md).
 
 Use synthetic examples only. Keep raw events, household observations and
 request logs out of the application. Exclude credentials, databases, request
@@ -32,8 +33,7 @@ payloads and household data from reviews. Keep review output local.
 - Keep work local through acceptance. Obtain operator approval for scope,
   user-facing acceptance and every main merge. Push authorized main merges
   and monitor Actions. Deployment requires separate authorization.
-- Follow the [deployment decision](docs/adr/0002-deployment.md) for production
-  and the [porting decision](docs/adr/0003-porting-strategy.md) for parity.
+- Follow the [deployment decision](docs/adr/0002-deployment.md) for production.
 
 ## Laravel for Rust application
 

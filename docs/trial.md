@@ -140,23 +140,27 @@ Sunset leads at ±5 minutes and Fixed time leads at ±30 minutes.
 1. Open **Rankings** and explicitly select **±5 minutes**. Inspect
    **Sunset / All** at rank 1 and reconcile the durations and transitions
    with the table above. Fixed time / Weekday scores 70%, so Fixed time /
-   All ranks third. Both Weekend pairs tie at 50%. Conditions can overlap.
+   All ranks third. Both Weekend pairs tie at 50% and share a badge color.
+   Check that sorting the list preserves their color. Return to the matrix.
+   Conditions can overlap.
 2. Switch to **±30 minutes**. Fixed time / All leads at 96% and Sunset /
    All follows at 91%. Fixed time / Weekday has no evidence. Inspect
    Sunset / Weekday to see why 40000 ms acceptable and 10000 ms
    unacceptable with no transitions give insufficient evidence.
 3. Return to **±5 minutes**. Deselect Weekday and watch Fixed time / All
-   rise to second. Select Weekday again, deselect Weekend and include
-   **Timer (Archived)**. Timer / All ranks second at 80%.
+   rise to second. Check the colors update with the eligible population
+   from green through yellow to red. Unranked pairs stay neutral.
+   Select Weekday again, deselect Weekend and include **Timer (Archived)**.
+   Timer / All ranks second at 80%.
 4. Follow **Compare**. Check the baseline is ±5 minutes and the alternative
    is ±30 minutes. Of six selected pairs, only the three All pairs can be
    compared. Expand **Excluded pairs** to check the Weekday reasons,
    including Timer with no evidence on either side.
-5. Expect one climb, two falls and none unchanged. Fixed time gains 34
-   percentage points and climbs from 3 to 1. Sunset moves from 1 to 2
+5. Expect pair counts **↑ 1 · ↓ 2 · → 0**. Fixed time gains 34
+   percentage points and moves from 3 to 1 (**↑ 2**). Sunset moves from 1 to 2
    despite improving by seven points. Timer falls from 2 to 3. Match these
-   movements in **Slope chart**, choose **Swap** and return to **Table**.
-   Fixed time now falls from 1 to 3 and Sunset climbs from 2 to 1.
+   movements and rank colors at both ends of **Slope chart**. Choose **Swap**
+   and return to **Table**. Fixed time now shows **↓ 2** and Sunset **↑ 1**.
 6. Keep Weekend excluded. Choose **Download full control CSV**. Keep the
    original file unchanged. In another terminal in this checkout run
    `./trial check-export analytics < "/path/to/download.csv"` using the

@@ -1,3 +1,4 @@
+import { RankBadge, RankLegend, rankScale, type RankScale } from '../../components/RankBadge';
 import { compareHref, pendingVariant, usePresentation, useReportSelection } from '../../components/report';
 import { RefreshReport, ReportFilters, action, label } from '../../components/ReportFilters';
 import { ControlNavigation } from '../../components/ControlNavigation';
@@ -33,7 +34,7 @@ export default function Rankings({
     });
     const { query, custom, update } = selection;
     const selectedVariant = selection.pending ? pendingVariant(variants, query.get('variant')) : variantId;
-    const eligible = rows.reduce((count, row) => count + row.cells.filter((cell) => cell.rank !== null).length, 0);
+    const scale = rankScale(rows.flatMap((row) => row.cells.map((cell) => cell.rank)));
     const activeVariant = variants.some((v) => !v.archived);
     const unavailable = selection.unavailable('variant', [selectedVariant]) > 0;
     return (
@@ -103,9 +104,10 @@ export default function Rankings({
                     <>
                         <p role="status" className="mt-4 font-semibold">
                             {custom ? 'Custom population' : 'Default population'}
-                            {variantId && ` · ${eligible} of ${modelIds.length * conditions.length} pairs eligible`}
+                            {variantId &&
+                                ` · ${scale.eligible} of ${modelIds.length * conditions.length} pairs eligible`}
                         </p>
-                        {rows.length > 0 && <Results rows={rows} conditions={conditions} eligible={eligible} />}
+                        {rows.length > 0 && <Results rows={rows} conditions={conditions} scale={scale} />}
                     </>
                 )}
             </main>
@@ -117,26 +119,22 @@ function Result({
     cell,
     model,
     condition,
-    eligible,
+    scale,
 }: {
     cell: ResultCell;
     model: Choice;
     condition: Choice;
-    eligible: number;
+    scale: RankScale;
 }) {
     const { score, rank, status, reasons } = cell;
     return (
         <>
             {score && <strong className="block text-xl text-[#15695f]">{score}</strong>}
             {rank && (
-                <span
-                    className={
-                        rank === 1 ? 'inline-block rounded bg-teal-100 px-2 font-semibold text-teal-900' : 'block'
-                    }
-                >
+                <RankBadge scale={scale} rank={rank}>
                     Rank {rank}
                     {rank === 1 && ' · Top rank'}
-                </span>
+                </RankBadge>
             )}
             {status && <span className="block font-medium">{status}</span>}
             {reasons.map((reason) => (
@@ -144,14 +142,14 @@ function Result({
                     {reason}
                 </small>
             ))}
-            <ScoreDetails cell={cell} label={`${label(model)} / ${label(condition)}`} eligible={eligible} />
+            <ScoreDetails cell={cell} label={`${label(model)} / ${label(condition)}`} eligible={scale.eligible} />
         </>
     );
 }
 
-type Population = Pick<RankingsProps, 'rows' | 'conditions'> & { eligible: number };
+type Population = Pick<RankingsProps, 'rows' | 'conditions'> & { scale: RankScale };
 
-function Results({ rows, conditions, eligible }: Population) {
+function Results({ rows, conditions, scale }: Population) {
     const { query, present } = usePresentation();
     const view = query.get('view') === 'list' ? 'List' : 'Matrix';
     return (
@@ -173,6 +171,7 @@ function Results({ rows, conditions, eligible }: Population) {
                     </button>
                 ))}
             </div>
+            {scale.eligible > 0 && <RankLegend />}
             {view === 'Matrix' ? (
                 <div
                     role="region"
@@ -223,7 +222,7 @@ function Results({ rows, conditions, eligible }: Population) {
                                                 cell={cell}
                                                 model={model}
                                                 condition={conditions[index]}
-                                                eligible={eligible}
+                                                scale={scale}
                                             />
                                         </td>
                                     ))}
@@ -233,13 +232,13 @@ function Results({ rows, conditions, eligible }: Population) {
                     </table>
                 </div>
             ) : (
-                <RankingList rows={rows} conditions={conditions} eligible={eligible} />
+                <RankingList rows={rows} conditions={conditions} scale={scale} />
             )}
         </>
     );
 }
 
-function RankingList({ rows, conditions, eligible }: Population) {
+function RankingList({ rows, conditions, scale }: Population) {
     const { query, present } = usePresentation();
     const sort = query.get('sort') ?? 'rank';
     const pairs = rows.flatMap(({ model, cells }) =>
@@ -273,7 +272,7 @@ function RankingList({ rows, conditions, eligible }: Population) {
                             {label(condition)}
                         </div>
                         <div>
-                            <Result cell={cell} model={model} condition={condition} eligible={eligible} />
+                            <Result cell={cell} model={model} condition={condition} scale={scale} />
                         </div>
                     </li>
                 ))}

@@ -177,6 +177,12 @@
   (1, 2, 2, 4), even when display rounding hides differences between scores.
 - **Shared-population rank** — Rank recalculated on pairs eligible in both
   variants so that changes in the comparison group cannot move a pair.
+- **Rank color** — Relative position at the midpoint of the places a rank
+  occupies, measured from green (0) through yellow (0.5) to red (1).
+  Divide the number of strictly better pairs plus half the number sharing
+  this rank by the eligible count. Ranks 1, 1, 3, 3 give 0.25, 0.25,
+  0.75, 0.75. Ranks 1, 1, 1, 4 give 0.375, 0.375, 0.375, 0.875.
+  A sole pair or a completely tied population sits at yellow.
 - **Comparison exclusion** — A selected pair that is unrankable under either
   variant remains visible with the reason for each affected variant. It has
   no shared-population rank on either side and no rank movement.
@@ -188,4 +194,5 @@
   **alternative** minus that under the **baseline**, in percentage points.
 - **Rank movement** — A pair’s **shared-population rank** under the **baseline**
   minus its rank in that same population under the **alternative**. Positive
-  values mean a climb, negative values a fall and zero an unchanged rank.
+  values mean a climb (↑ 2 for +2), negative values a fall (↓ 2 for −2)
+  and zero an unchanged rank (→ 0).
