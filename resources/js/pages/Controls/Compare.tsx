@@ -281,7 +281,7 @@ type Column = keyof typeof columns;
 
 function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
     const { query, present } = usePresentation();
-    const view = query.get('view') === 'chart' ? 'Slope chart' : 'Table';
+    const view = query.get('view') === 'table' ? 'Table' : 'Slope chart';
     const column = (Object.keys(columns) as Column[]).find((key) => key === query.get('sort')) ?? 'Model';
     const sort = { column, descending: query.get('direction') === 'desc' };
     const value = columns[sort.column];
@@ -323,7 +323,7 @@ function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
                 ))}
             </div>
             {view === 'Slope chart' ? (
-                <SlopeChart scales={scales} rows={sorted} labels={labels} />
+                <SlopeChart scales={scales} rows={rows} labels={labels} />
             ) : (
                 <div className="overflow-x-auto rounded-xl bg-white">
                     <table className="w-full text-left tabular-nums [&_td]:p-3 [&_th]:p-3">
@@ -400,9 +400,9 @@ function Results({ rows, labels }: { labels: Labels; rows: Row[] }) {
     );
 }
 
-const up = { text: 'Climb', arrow: '↑', stroke: '#15695f', strokeDasharray: undefined };
-const down = { text: 'Fall', arrow: '↓', stroke: '#a44121', strokeDasharray: '8 5' };
-const level = { text: 'Unchanged', arrow: '→', stroke: '#475569', strokeDasharray: undefined };
+const up = { text: 'Climb', arrow: '↑' };
+const down = { text: 'Fall', arrow: '↓' };
+const level = { text: 'Unchanged', arrow: '→' };
 
 function movementPresentation(movement: number) {
     return movement > 0 ? up : movement < 0 ? down : level;
@@ -418,12 +418,7 @@ function Arrow({
     label: string;
 }) {
     return (
-        <span
-            role="img"
-            aria-label={label}
-            className="font-semibold whitespace-nowrap"
-            style={{ color: direction.stroke }}
-        >
+        <span role="img" aria-label={label} className="font-semibold whitespace-nowrap text-black">
             {direction.arrow}
             {count !== undefined && ` ${count}`}
         </span>
@@ -447,93 +442,74 @@ function SlopeChart({
     scales: { baseline: RankScale; alternative: RankScale };
 }) {
     const [selected, setSelected] = useState<Row | null>(null);
-    function label(side: keyof typeof scales, rank: number) {
-        return scales[side].counts.get(rank) === 1 ? String(rank) : `${rank} tied`;
+    function ranked(side: keyof Labels) {
+        return [...rows].sort(
+            (a, b) =>
+                a[side].rank - b[side].rank ||
+                a.model.name.localeCompare(b.model.name) ||
+                a.condition.name.localeCompare(b.condition.name),
+        );
     }
-    const last = Math.max(...scales.baseline.counts.keys(), ...scales.alternative.counts.keys());
-    const height = Math.max(144, (last - 1) * 36);
-    const y = (rank: number) => (last === 1 ? height / 2 : ((rank - 1) * height) / (last - 1));
-    return (
-        <figure
-            aria-label="Shared ranks"
-            className="grid gap-6 rounded-xl bg-white p-4 tabular-nums lg:grid-cols-[3fr_2fr] lg:p-6"
-        >
-            <div>
-                <div className="grid grid-cols-2 gap-3 font-semibold">
-                    <span>{labels.baseline}</span>
-                    <span className="text-right">{labels.alternative}</span>
-                </div>
-                <div className="relative mx-16 my-6 text-sm" style={{ height }} aria-hidden="true">
-                    {(['baseline', 'alternative'] as const).map((side) =>
-                        Array.from(scales[side].counts.keys(), (rank) => (
-                            <span
-                                key={side + rank}
-                                style={{ top: y(rank) }}
-                                className={`absolute -translate-y-1/2 font-semibold whitespace-nowrap ${side === 'baseline' ? 'right-full pr-3' : 'left-full pl-3'}`}
-                            >
-                                <RankBadge scale={scales[side]} rank={rank}>
-                                    {label(side, rank)}
-                                </RankBadge>
-                            </span>
-                        )),
-                    )}
-                    <svg className="h-full w-full overflow-visible">
-                        {rows.map((row, index) => {
-                            const { stroke, strokeDasharray } = movementPresentation(row.movement);
-                            return (
-                                <line
-                                    key={index}
-                                    x1="0"
-                                    x2="100%"
-                                    y1={y(row.baseline.rank)}
-                                    y2={y(row.alternative.rank)}
-                                    stroke={stroke}
-                                    strokeDasharray={strokeDasharray}
-                                    strokeWidth={selected === row ? 5 : 3}
-                                    strokeLinecap="round"
-                                    opacity={selected && selected !== row ? 0.14 : 1}
-                                />
-                            );
-                        })}
-                        {(['baseline', 'alternative'] as const).map((side) =>
-                            Array.from(scales[side].counts.keys(), (rank) => (
-                                <circle
-                                    key={side + rank}
-                                    cx={side === 'baseline' ? 0 : '100%'}
-                                    cy={y(rank)}
-                                    r={5}
-                                    fill={scales[side].fill(rank)}
-                                    stroke="#192f38"
-                                />
-                            )),
-                        )}
-                    </svg>
-                </div>
-            </div>
-            <div>
-                <p className="mb-3 text-sm">Select a pair to trace its line. Pairs tied at both ends share a line.</p>
-                <div className="grid gap-2">
-                    {rows.map((row) => (
+    const baseline = ranked('baseline');
+    const alternative = ranked('alternative');
+    // Equal-height grid rows put each endpoint at the midpoint of its own slot, including ties.
+    const center = (index: number) => `${((index + 0.5) / rows.length) * 100}%`;
+    const destinations = new Map(alternative.map((row, index) => [row, center(index)]));
+    function endpoints(side: keyof Labels, ordered: Row[]) {
+        const scale = scales[side];
+        return (
+            <div role="group" aria-label={labels[side]} className="grid auto-rows-fr">
+                {ordered.map((row) => {
+                    const { rank, score } = row[side];
+                    return (
                         <button
                             key={row.model.id + row.condition.id}
                             aria-pressed={selected === row}
                             onClick={() => setSelected(selected === row ? null : row)}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-slate-300 px-3 py-2 text-left aria-pressed:border-[#15695f] aria-pressed:bg-[#e2ece8] aria-pressed:ring-1"
+                            className="my-1 rounded-lg border border-slate-300 p-2 text-left aria-pressed:border-[#15695f] aria-pressed:bg-[#e2ece8] aria-pressed:ring-1"
                         >
-                            <span>
-                                <strong className="block">{choiceLabel(row.model)}</strong>
-                                {choiceLabel(row.condition)}
-                            </span>
-                            <span className="text-right text-sm whitespace-nowrap">
-                                <strong className="block">
-                                    {label('baseline', row.baseline.rank)} →{' '}
-                                    {label('alternative', row.alternative.rank)}
-                                </strong>
-                                <Movement value={row.movement} />
+                            <strong className="block">{choiceLabel(row.model)}</strong>
+                            <span className="block">{choiceLabel(row.condition)}</span>
+                            <span className="flex flex-wrap items-center gap-1 sm:gap-2">
+                                {score}
+                                <RankBadge scale={scale} rank={rank}>
+                                    {rank}
+                                    {scale.counts.get(rank)! > 1 && ' tied'}
+                                </RankBadge>
+                                {side === 'alternative' && <Movement value={row.movement} />}
                             </span>
                         </button>
-                    ))}
+                    );
+                })}
+            </div>
+        );
+    }
+    return (
+        <figure aria-label="Shared ranks" className="rounded-xl bg-white p-3 tabular-nums sm:p-6">
+            <p className="mb-3 text-sm">Select a pair to trace its line.</p>
+            <div className="grid grid-cols-2 gap-3 font-semibold">
+                <span>{labels.baseline}</span>
+                <span className="text-right">{labels.alternative}</span>
+            </div>
+            <div className="grid grid-cols-[2fr_1fr_2fr] text-sm sm:text-base">
+                {endpoints('baseline', baseline)}
+                <div className="relative">
+                    <svg aria-hidden="true" className="absolute inset-0 h-full w-full">
+                        {baseline.map((row, index) => (
+                            <line
+                                key={row.model.id + row.condition.id}
+                                x1="0"
+                                x2="100%"
+                                y1={center(index)}
+                                y2={destinations.get(row)}
+                                stroke="black"
+                                strokeWidth={selected === row ? 5 : 3}
+                                opacity={selected && selected !== row ? 0.14 : 1}
+                            />
+                        ))}
+                    </svg>
                 </div>
+                {endpoints('alternative', alternative)}
             </div>
         </figure>
     );

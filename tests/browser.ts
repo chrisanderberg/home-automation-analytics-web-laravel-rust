@@ -944,6 +944,14 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     assert.equal(await alternative.inputValue(), props.variants[1].id);
     assert(await alternative.locator('option', { hasText: 'Default' }).isDisabled());
     assert(await baseline.locator('option', { hasText: 'Strict' }).isDisabled());
+    step = 'default to slope chart';
+    const slopes = page.getByRole('figure', { name: 'Shared ranks' });
+    const table = page.getByRole('button', { name: 'Table', exact: true });
+    assert(await slopes.isVisible());
+    await table.click();
+    await page.waitForURL(/view=table/);
+    await page.reload();
+    await page.getByRole('table').waitFor();
     const rows = page.locator('tbody tr');
     assert.equal(await rows.count(), 4);
     await page.getByRole('row', { name: /Fixed All 60.00% .* 1 70.00% .* 3 [+]10.00 pp Fall 2 places/ }).waitFor();
@@ -965,22 +973,23 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     assert.deepEqual(await backgrounds(fixedRanks), [firstColor, thirdColor]);
     const tiedRanks = rows.filter({ hasText: /Light|Sunset/ }).getByText(/^[12]$/);
     assert.deepEqual(await backgrounds(tiedRanks), [middle, tiedFirst, middle, tiedFirst]);
-    step = 'read colored movement arrows and their accessible names';
-    async function movement(scope: Locator, name: string, arrow: string, color: string) {
+    step = 'read black movement arrows and their accessible names';
+    async function movement(scope: Locator, name: string, arrow: string) {
         const indicator = scope.getByRole('img', { name, exact: true });
         assert.equal(await indicator.innerText(), arrow);
-        assert.equal(await indicator.evaluate((node) => getComputedStyle(node).color), color);
+        assert.equal(await indicator.evaluate((node) => getComputedStyle(node).color), 'rgb(0, 0, 0)');
     }
-    const up = 'rgb(21, 105, 95)';
-    const down = 'rgb(164, 65, 33)';
-    await movement(rows.filter({ hasText: 'Fixed' }), 'Fall 2 places', '↓ 2', down);
-    await movement(rows.filter({ hasText: 'Light' }), 'Climb 1 place', '↑ 1', up);
-    await movement(rows.filter({ hasText: 'Timer' }), 'Unchanged 0 places', '→ 0', 'rgb(71, 85, 105)');
+    await movement(rows.filter({ hasText: 'Fixed' }), 'Fall 2 places', '↓ 2');
+    await movement(rows.filter({ hasText: 'Light' }), 'Climb 1 place', '↑ 1');
+    await movement(rows.filter({ hasText: 'Timer' }), 'Unchanged 0 places', '→ 0');
     step = 'summarize movements over shared pairs';
     const summary = page.getByRole('region', { name: 'Rank movement' });
     await summary.getByText('↑ 2 · ↓ 1 · → 1').waitFor();
-    await movement(summary, '2 climbs', '↑ 2', up);
-    await movement(summary, '1 fall', '↓ 1', down);
+    await movement(summary, '2 climbs', '↑ 2');
+    await movement(summary, '1 fall', '↓ 1');
+    await movement(summary, '1 unchanged', '→ 1');
+    await movement(summary, 'climb', '↑');
+    await movement(summary, 'fall', '↓');
     const extremes = summary.getByRole('definition');
     assert.deepEqual(await extremes.allInnerTexts(), ['1 place\nLight · All\nSunset · All', '2 places\nFixed · All']);
     step = 'account for excluded pairs and explain each variant';
@@ -1019,45 +1028,97 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     else await sort.press('Enter');
     await rows.first().filter({ hasText: 'Light' }).waitFor();
     assert.deepEqual(await backgrounds(fixedRanks), [firstColor, thirdColor]);
-    step = 'trace shared ranks including two pairs on the same slope';
+    step = 'trace independently ranked endpoints';
     const chart = page.getByRole('button', { name: 'Slope chart', exact: true });
-    const table = page.getByRole('button', { name: 'Table', exact: true });
     if (hasTouch) await chart.tap();
     else await chart.press('Enter');
-    const slopes = page.getByRole('figure', { name: 'Shared ranks' });
     await slopes.waitFor();
     await summary.getByText('↑ 2 · ↓ 1 · → 1').waitFor();
     assert(await rows.first().isHidden());
-    assert.equal(await slopes.getByRole('button').count(), 4);
+    assert.equal(await slopes.getByRole('button').count(), 8);
     assert(await slopes.getByText('Absent').isHidden());
-    const endpointColors = () =>
-        slopes.locator('circle').evaluateAll((dots) => dots.map((dot) => getComputedStyle(dot).fill).sort());
+    const left = slopes.getByRole('group', { name: /^Baseline/ });
+    const right = slopes.getByRole('group', { name: /^Alternative/ });
     const lastColor = 'rgb(255, 134, 102)';
-    assert.deepEqual(await endpointColors(), [firstColor, middle, lastColor, tiedFirst, thirdColor, lastColor].sort());
-    assert.deepEqual(await backgrounds(slopes.getByText('2 tied', { exact: true })), [middle]);
-    // Read the rendered slopes from top to bottom on the baseline axis.
-    const paths = await slopes.locator('svg line').evaluateAll((lines) =>
-        lines
-            .map((element) => {
-                const line = element as SVGLineElement;
-                return [line.y1.baseVal.value, line.y2.baseVal.value];
-            })
-            .sort(([a], [b]) => a - b),
-    );
-    const [[leader, third], [second, alternativeLeader], overlap, [last, unchanged]] = paths;
-    assert(leader < second && second < third && third < last);
-    assert.equal(leader, alternativeLeader);
-    assert.deepEqual(overlap, [second, alternativeLeader]);
-    assert.equal(last, unchanged);
-    await slopes.getByRole('button', { name: /Fixed All 1 → 3 Fall/ }).waitFor();
-    await movement(slopes, 'Fall 2 places', '↓ 2', down);
-    await slopes.getByRole('button', { name: /Timer All 4 → 4 Unchanged 0 places/ }).waitFor();
+    const endpointColors = (side: Locator) => backgrounds(side.getByText(/^\d+( tied)?$/));
+    assert.deepEqual(await endpointColors(left), [firstColor, middle, middle, lastColor]);
+    assert.deepEqual(await endpointColors(right), [tiedFirst, tiedFirst, thirdColor, lastColor]);
+    assert.equal(await left.getByRole('img').count(), 0);
+    await movement(right, 'Fall 2 places', '↓ 2');
+    await movement(right, 'Unchanged 0 places', '→ 0');
+    const baselineResults = [
+        'Fixed All 60.00% 1',
+        'Light All 50.00% 2 tied',
+        'Sunset All 50.00% 2 tied',
+        'Timer All 40.00% 4',
+    ];
+    const alternativeResults = [
+        'Light All 80.00% 1 tied',
+        'Sunset All 80.00% 1 tied',
+        'Fixed All 70.00% 3',
+        'Timer All 40.00% 4',
+    ];
+    async function connections(from: string[], to: string[]) {
+        await slopes.waitFor();
+        const endpoints = (side: Locator, edge: 'right' | 'left') =>
+            side.getByRole('button').evaluateAll(
+                (buttons, edge) =>
+                    buttons
+                        .map((button) => {
+                            const rect = button.getBoundingClientRect();
+                            return {
+                                x: rect[edge],
+                                y: rect.top + rect.height / 2,
+                                text: (button as HTMLElement).innerText.replace(/\s+/g, ' '),
+                            };
+                        })
+                        .sort((a, b) => a.y - b.y),
+                edge,
+            );
+        const baseline = await endpoints(left, 'right');
+        const alternative = await endpoints(right, 'left');
+        const lines = await slopes.evaluate((figure) => {
+            return Array.from(figure.querySelectorAll('line'), (line) => {
+                const position = (x: SVGAnimatedLength, y: SVGAnimatedLength) => {
+                    const point = new DOMPoint(x.baseVal.value, y.baseVal.value).matrixTransform(line.getScreenCTM()!);
+                    return { x: point.x, y: point.y };
+                };
+                const style = getComputedStyle(line);
+                return {
+                    start: position(line.x1, line.y1),
+                    end: position(line.x2, line.y2),
+                    stroke: style.stroke,
+                    dash: style.strokeDasharray,
+                };
+            }).sort((a, b) => a.start.y - b.start.y);
+        });
+        assert.deepEqual(
+            baseline.map((p) => p.text),
+            from,
+        );
+        assert.deepEqual(
+            alternative.map((p) => p.text.split(/ [↑↓→]/)[0]),
+            to,
+        );
+        assert.equal(lines.length, from.length);
+        for (const [index, line] of lines.entries()) {
+            const start = baseline[index];
+            const pair = start.text.split(/ \d+\.\d+%/)[0];
+            const end = alternative.find((p) => p.text.startsWith(pair + ' '))!;
+            assert(line.start.x < line.end.x);
+            assert(Math.hypot(line.start.x - start.x, line.start.y - start.y) < 1);
+            assert(Math.hypot(line.end.x - end.x, line.end.y - end.y) < 1);
+            assert.equal(line.stroke, 'rgb(0, 0, 0)');
+            assert.equal(line.dash, 'none');
+        }
+    }
+    await connections(baselineResults, alternativeResults);
     for (const model of ['Light', 'Sunset']) {
-        const pair = slopes.getByRole('button', { name: new RegExp(model + ' All 2 tied → 1 tied Climb') });
+        const pair = left.getByRole('button', { name: new RegExp(model + ' All') });
         if (hasTouch) await pair.tap();
         else await pair.press('Enter');
         assert.equal(await pair.getAttribute('aria-pressed'), 'true');
-        assert.equal(await slopes.getByRole('button', { pressed: true }).count(), 1);
+        assert.equal(await slopes.getByRole('button', { pressed: true }).count(), 2);
     }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await table.click();
@@ -1069,14 +1130,14 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     if (hasTouch) await swap.tap();
     else await swap.press('Enter');
     step = 'read swapped slopes';
-    await slopes.getByRole('button', { name: /Fixed All 3 → 1 Climb/ }).waitFor();
-    await slopes.getByRole('button', { name: /Light All 1 tied → 2 tied Fall/ }).waitFor();
+    await right.getByRole('button', { name: /Fixed All 60.00% 1 Climb/ }).waitFor();
+    await connections(alternativeResults, baselineResults);
     await summary.getByText('↑ 1 · ↓ 2 · → 1').waitFor();
     await table.click();
     step = 'read swapped table';
     await page.getByRole('row', { name: /Fixed All 70.00% .* 3 60.00% .* 1 -10.00 pp Climb 2 places/ }).waitFor();
     assert.equal(await rows.count(), 4);
-    await movement(rows.filter({ hasText: 'Fixed' }), 'Climb 2 places', '↑ 2', up);
+    await movement(rows.filter({ hasText: 'Fixed' }), 'Climb 2 places', '↑ 2');
     assert.deepEqual(await backgrounds(fixedRanks), [thirdColor, firstColor]);
     assert.deepEqual(await extremes.allInnerTexts(), ['2 places\nFixed · All', '1 place\nLight · All\nSunset · All']);
     await disclosure.click();
@@ -1119,6 +1180,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await page.waitForURL('**/compare');
     assert.equal(await alternative.inputValue(), '');
     await alternative.selectOption({ label: 'Strict (Archived)' });
+    await table.click();
     await page.getByRole('row', { name: /Fixed.*Fall 2 places/ }).waitFor();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     step = 'change both variants before the first comparison returns';
@@ -1127,6 +1189,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await create(page, 'evaluation variant', 'Zero');
     await compare.click();
     await alternative.selectOption({ label: 'Strict (Archived)' });
+    await table.click();
     const original = page.getByRole('row', { name: /Fixed.*Fall 2 places/ });
     await original.waitFor();
     const network = await page.context().newCDPSession(page);
@@ -1144,7 +1207,8 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await filters.getByLabel('Light').uncheck();
     await filters.getByLabel('Sunset').uncheck();
     await page.getByText('4 selected · 2 compared · 2 excluded').waitFor();
-    assert.deepEqual(await endpointColors(), [tiedFirst, tiedFirst, 'rgb(255, 164, 102)', 'rgb(255, 164, 102)'].sort());
+    for (const side of [left, right]) assert.deepEqual(await endpointColors(side), [tiedFirst, 'rgb(255, 164, 102)']);
+    await connections(['Fixed All 60.00% 1', 'Timer All 40.00% 2'], ['Fixed All 70.00% 1', 'Timer All 40.00% 2']);
     await page.goBack();
     await page.getByText('6 selected · 4 compared · 2 excluded').waitFor();
     await slopes.waitFor();
@@ -1194,6 +1258,13 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await alternative.selectOption({ label: 'Strict (Archived)' });
     await summary.getByText('Rank-one pairs changed.').waitFor();
     await summary.getByText('↑ 1 · ↓ 1 · → 2').waitFor();
+    step = 'trace tied leaders with unchanged rank across different rows';
+    await chart.click();
+    await connections(
+        ['Fixed All 75.00% 1 tied', 'Light All 75.00% 1 tied', 'Sunset All 60.00% 3', 'Timer All 30.00% 4'],
+        alternativeResults,
+    );
+    await right.getByRole('button', { name: /Light All 80.00% 1 tied Unchanged 0 places/ }).waitFor();
     step = 'compare identical ranks with different scores';
     await alternative.selectOption({ label: 'Wide' });
     await summary.getByText('Rank-one pairs stayed the same.').waitFor();
@@ -1235,6 +1306,7 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await page.getByRole('group', { name: 'Conditions' }).getByRole('button', { name: 'Select all' }).click();
     await page.waitForURL(/conditions=/);
     await page.getByText('1 selected · 1 compared · 0 excluded').waitFor();
+    await table.click();
     step = 'sort the single shared pair';
     await page.getByRole('row', { name: /Fixed.*Unchanged/ }).waitFor();
     await sort.click();
@@ -1276,8 +1348,8 @@ async function compareVariants(page: Page, hasTouch: boolean) {
     await refreshReport(page, hasTouch);
     await page.getByRole('row', { name: /Corrected \(Archived\).*All \(Archived\).*40.00%/ }).waitFor();
     await page.goto(bookmark);
-    await slopes.getByText('Corrected (Archived)').waitFor();
-    await slopes.getByRole('button', { name: /Corrected \(Archived\) All \(Archived\)/ }).waitFor();
+    await left.getByText('Corrected (Archived)').waitFor();
+    await right.getByRole('button', { name: /Corrected \(Archived\) All \(Archived\)/ }).waitFor();
     await table.click();
     await page.getByRole('row', { name: /Corrected.*40.00%/ }).waitFor();
     const sortedTable = page.url();
@@ -2115,12 +2187,13 @@ async function analyticsTrial(page: Page, cwd: string, hasTouch: boolean, restor
     await excluded.filter({ hasText: /Fixed time.*Weekday.*70.00%.*No evidence/s }).waitFor();
     step = 'reconcile table and chart before and after swapping variants';
     const row = (name: RegExp) => page.getByRole('row', { name });
+    await button('Table').click();
     await row(/Fixed time All 62.00% .* 3 96.00% .* 1 [+]34.00 pp Climb/).waitFor();
     await button('Slope chart').click();
     const slopes = page.getByRole('figure', { name: 'Shared ranks' });
-    await slopes.getByRole('button', { name: /Fixed time All 3 → 1 Climb/ }).waitFor();
+    await slopes.getByRole('button', { name: /Fixed time All 96.00% 1 Climb 2 places/ }).waitFor();
     await button('Swap').click();
-    await slopes.getByRole('button', { name: /Fixed time All 1 → 3 Fall/ }).waitFor();
+    await slopes.getByRole('button', { name: /Fixed time All 62.00% 3 Fall 2 places/ }).waitFor();
     await button('Table').click();
     await row(/Fixed time All 96.00% .* 1 62.00% .* 3 -34.00 pp Fall/).waitFor();
 

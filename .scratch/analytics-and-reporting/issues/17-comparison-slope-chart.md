@@ -16,3 +16,26 @@ Branch: `t3/comparison-slope-chart` from `feature/analytics-and-reporting` at `3
 - [ ] Verify actual endpoint positions and connections, ties, crossings, colors, filtering, Swap and explicit table navigation in desktop and mobile Chromium. Adapt the existing synthetic trial checks to the new default. Preserve existing selection behavior for the tracing work in ticket 18.
 
 ## Comments
+
+### Implementation and verification
+
+The approved Chromium journey first failed on the table default, then the
+colored movement arrows, then the four shared buttons instead of eight named
+endpoints. Each correction let the journey advance. Both viewport sizes
+passed the focused controls journey and the isolated analytics walkthrough.
+The chart checks compare rendered SVG coordinates with the centers of the
+facing button edges after sorting, Swap and filtering. Light changes rows
+while tied at rank one on both sides and still shows zero movement.
+
+Both columns sort copies of the same shared rows. Each pair keeps one row
+object across its two buttons and line, so selection from either side uses
+the same identity. Ticket 18 can extend that selection with hover, focus,
+dismissal and long-label refinements. The table keeps its own sort.
+
+`./setup --parallel` passed. The feature branch was already up to date.
+The first full run exposed an early read of tied endpoints after switching
+views. The geometry check now waits for the figure. One retry failed in the
+existing Rankings stale-selection step and another exited 143. No Rankings
+changes were made. The final `./verify full` passed in 327697 ms, including
+99 Rust tests, formatting, Clippy, frontend checks and build, Chromium at
+1280×800 and 375×812, and 187 tooling tests.
